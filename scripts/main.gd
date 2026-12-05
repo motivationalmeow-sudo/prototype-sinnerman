@@ -16,10 +16,15 @@ enum State { MENU, PLAYING, WIN, DEAD }
 
 const ARENA_MIN := Vector2(-6.7, -4.6)   # x, z
 const ARENA_MAX := Vector2(6.7, 4.6)
-const PLAYER_SPAWN := Vector3(0.0, 0.0, 3.7)
+const PLAYER_SPAWN := Vector3(0, 0, 2.4)
 const PORTAL_POSITION := Vector3(0.0, 0.0, -4.2)
 const SAVE_PATH := "user://sinnerman_save.cfg"
 const SPAWN_MARGIN := 1.2
+
+# A hound must never appear on top of the player: at 2.85 m/s a spawn 2 m away
+# kills you in the first second, which reads as an unfair start rather than a
+# chase. Rejection-sample the arena edge until the spot is far enough away.
+const ENEMY_SPAWN_MIN_DISTANCE := 4.5
 
 const EnemyScene = preload("res://scenes/enemy.tscn")
 const PickupScene = preload("res://scenes/pickup.tscn")
@@ -245,7 +250,7 @@ func _spawn_pickup(kind: Pickup.Kind, pos: Vector3) -> void:
 
 func _spawn_enemy() -> void:
 	var enemy := EnemyScene.instantiate() as Enemy
-	enemy.position = _random_edge_position()
+	enemy.position = _safe_enemy_spawn()
 	enemy.target = player
 	var speed: float = minf(
 		enemy_speed_start + run_time * enemy_speed_per_second, enemy_speed_max)
@@ -269,6 +274,26 @@ func _random_arena_position(avoid: Array, min_distances: Array) -> Vector2:
 		if ok:
 			return pos
 	return Vector2(_rng.randf_range(-3.0, 3.0), _rng.randf_range(-2.0, 2.0))
+
+
+func _safe_enemy_spawn() -> Vector3:
+	## An edge point at least ENEMY_SPAWN_MIN_DISTANCE from the player.
+	for attempt in 28:
+		var candidate: Vector3 = _random_edge_position()
+		if candidate.distance_to(player.global_position) >= ENEMY_SPAWN_MIN_DISTANCE:
+			return candidate
+	# Last resort: push the hound to the far corner from the player.
+	var far := [
+		Vector3(ARENA_MAX.x - 0.6, 0.0, ARENA_MAX.y - 0.6),
+		Vector3(ARENA_MIN.x + 0.6, 0.0, ARENA_MAX.y - 0.6),
+		Vector3(ARENA_MAX.x - 0.6, 0.0, ARENA_MIN.y + 0.6),
+		Vector3(ARENA_MIN.x + 0.6, 0.0, ARENA_MIN.y + 0.6),
+	]
+	var best: Vector3 = far[0]
+	for corner in far:
+		if corner.distance_to(player.global_position) > best.distance_to(player.global_position):
+			best = corner
+	return best
 
 
 func _random_edge_position() -> Vector3:

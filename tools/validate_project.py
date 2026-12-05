@@ -360,8 +360,14 @@ def _mat4_from_tscn(value: str):
     nums = [float(x) for x in m.group(1).split(",")]
     if len(nums) != 12:
         return None
-    # Godot stores the basis column-major in text: x-axis, y-axis, z-axis.
-    ax, ay, az = nums[0:3], nums[3:6], nums[6:9]
+    # Text form is `Transform3D(basis rows..., origin...)`; the local axes are
+    # the COLUMNS of that matrix (see variant_parser.cpp, TRANSFORM3D).
+    # Reading the nine numbers as axes transposes the basis, which silently
+    # inverts a pitch and hid a camera that pointed at the sky.
+    rows = (nums[0:3], nums[3:6], nums[6:9])
+    ax = tuple(rows[r][0] for r in range(3))
+    ay = tuple(rows[r][1] for r in range(3))
+    az = tuple(rows[r][2] for r in range(3))
     return (ax, ay, az, (nums[9], nums[10], nums[11]))
 
 
@@ -422,6 +428,16 @@ def check_camera_framing(msgs: list[str]) -> None:
     eye = tuple(o + r for o, r in zip(origin, rig_origin))
     # Camera looks down its local -Z; build the view basis.
     fwd = tuple(-c for c in az)
+    # A 2.5D diorama camera has to look down at the shelf. If it is pitched
+    # the other way the engine renders only sky while the HUD still draws —
+    # exactly the "character is not visible" bug this check now prevents.
+    if fwd[1] > -0.2:
+        fail(msgs, f"main.tscn: Camera3D looks UP at the sky "
+                   f"(forward.y={fwd[1]:+.2f}); pitch is inverted")
+        return
+    if az[1] < 0.2:
+        fail(msgs, f"main.tscn: Camera3D is rolled/flipped (up.y={az[1]:+.2f})")
+
     aspect = 1152.0 / 648.0
     t = __import__("math").tan(__import__("math").radians(fov) / 2.0)
 
