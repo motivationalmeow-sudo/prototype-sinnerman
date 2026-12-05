@@ -38,6 +38,12 @@ const SPRITE_BASE_Y := 0.79
 @export_file("*.json") var hit_anim_path: String = ""
 @export_file("*.json") var jump_anim_path: String = ""
 @export_file("*.json") var roll_anim_path: String = ""
+@export_file("*.json") var slide_anim_path: String = ""
+## Which sheet plays for the dash. Slide is the default: it reads as a low
+## burst, and its authored length (5 frames @ 28 fps = 0.179 s) matches the dash
+## window almost exactly. Roll is kept as an alternative (it was authored at
+## 0.29 s, so it has to be compressed to fit).
+@export_enum("Slide", "Roll") var dash_style: int = 0
 ## World height of the drawn character in metres.
 @export var character_height: float = 1.9
 
@@ -70,6 +76,7 @@ var _death_anim: CharacterAnim = null
 var _hit_anim: CharacterAnim = null
 var _jump_anim: CharacterAnim = null
 var _roll_anim: CharacterAnim = null
+var _slide_anim: CharacterAnim = null
 var _current_anim: CharacterAnim = null
 var _moving: bool = false
 var _dying: bool = false
@@ -107,10 +114,11 @@ func _setup_character() -> void:
 	_hit_anim = CharacterAnim.load_into(sprite, hit_anim_path)
 	_jump_anim = CharacterAnim.load_into(sprite, jump_anim_path)
 	_roll_anim = CharacterAnim.load_into(sprite, roll_anim_path)
+	_slide_anim = CharacterAnim.load_into(sprite, slide_anim_path)
 	# Only one of them may own the sprite's texture; the first that loaded wins.
 	_current_anim = null
 	for anim in [_idle_anim, _run_anim, _attack_anim, _hit_anim, _jump_anim,
-			_roll_anim, _death_anim]:
+			_slide_anim, _roll_anim, _death_anim]:
 		if anim != null:
 			_current_anim = anim
 			break
@@ -197,19 +205,25 @@ func play_jump() -> void:
 	_play_reaction(_jump_anim)
 
 
-func play_roll() -> void:
-	## Dash roll. Flipped from the art's facing when travelling left, so the
-	## tumble always reads in the direction of travel.
+func play_dash_visual() -> void:
+	## The dash pose, chosen by `dash_style` (Slide / Roll).
 	##
-	## The roll is retimed to the dash window: 7 hand-drawn frames at 24 fps run
-	## 0.29 s, but the dash and its i-frames last 0.18 s. Stretching the frames
-	## to fit means the animation always ends exactly when the dash does, so it
-	## cannot outlive its gameplay (or leak into the next one).
-	if _roll_anim == null or _dying:
+	## Either sheet is retimed to the dash window: the animation ends exactly
+	## when the dash and its i-frames do, so it can never outlive its gameplay or
+	## leak into the next state. Slide needs almost no retiming (authored 0.179 s
+	## vs 0.18 s); roll compresses from 0.29 s.
+	if _dying:
 		return
-	_roll_anim.fps = float(_roll_anim.frame_count) / maxf(0.05, dash_duration)
+	# Fall back to whichever sheet actually exists.
+	var anim: CharacterAnim = _slide_anim if dash_style == 0 else _roll_anim
+	if anim == null:
+		anim = _roll_anim if dash_style == 0 else _slide_anim
+	if anim == null:
+		return
+	anim.fps = float(anim.frame_count) / maxf(0.05, dash_duration)
+	# Mirror when travelling left so the pose always faces the way we move.
 	sprite.flip_h = _dash_direction.x < 0.0
-	_play_reaction(_roll_anim)
+	_play_reaction(anim)
 
 
 func play_death() -> void:
@@ -301,7 +315,7 @@ func try_dash() -> void:
 	_is_dashing = true
 	_dash_time_left = dash_duration
 	_dash_cooldown_left = dash_cooldown
-	play_roll()
+	play_dash_visual()
 
 
 func _aim_point() -> Vector3:
