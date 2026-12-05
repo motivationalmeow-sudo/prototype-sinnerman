@@ -85,8 +85,8 @@ That writes:
 
 | file | what it is |
 |---|---|
-| `sprites/character/attack_strip.png` | all 13 frames in one row, identical cell size |
-| `sprites/character/attack.json` | frame count, fps, loop, cell size, scale, ink height — read at runtime |
+| `sprites/character/<anim>_strip.png` | all frames in one row, identical cell size |
+| `sprites/character/<anim>.json` | frame count, fps, loop, cell size, scale, ink height — read at runtime |
 | `sprites/character/attack_NN.png` | optional per-frame PNGs (`--frames`) |
 
 Why a strip rather than one file per frame: a `Sprite3D` shows one texture, and
@@ -101,14 +101,20 @@ sits each frame on the bottom padding so the feet stay planted.
 
 ### Pointing the game at it
 
-`scenes/player.tscn` exposes four optional slots —
-`attack_anim_path`, `walk_anim_path`, `idle_anim_path`, `death_anim_path`. Leave them empty and the
+`scenes/player.tscn` exposes five optional slots — `attack_anim_path`,
+`walk_anim_path`, `idle_anim_path`, `death_anim_path`, `hit_anim_path`. Leave them empty and the
 placeholder `player.png` billboard is used. Fill them with the printed json path
 (`res://assets/sprites/character/attack.json`) to switch to hand-drawn art.
 Set `character_height` (metres, default 1.9) to match your art's proportions.
 
 While combat is still being designed, **F** plays the attack animation so it can
-be auditioned in-game. Death plays automatically when HP hits zero, and the
+be auditioned in-game. `hit` plays automatically on damage and flips with the
+knockback direction; `death` plays when HP reaches zero.
+
+**Animation priority:** a one-shot reaction (`hit`, `attack`) holds the sprite
+until its own `finished` signal fires — walk/idle cannot stomp it mid-flinch.
+The lock is signal-driven, not a timer, so retiming an animation needs no code
+change. `death` overrides everything; `reset_player()` restores idle. Death plays automatically when HP hits zero, and the
 "you died" panel waits `Main.death_panel_delay` (0.9 s) so the collapse is seen.
 
 **Size rule:** the drawn character's height is set from the *standing* ink of

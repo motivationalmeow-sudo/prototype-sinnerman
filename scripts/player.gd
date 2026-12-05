@@ -35,6 +35,7 @@ const SPRITE_BASE_Y := 0.79
 @export_file("*.json") var walk_anim_path: String = ""
 @export_file("*.json") var idle_anim_path: String = ""
 @export_file("*.json") var death_anim_path: String = ""
+@export_file("*.json") var hit_anim_path: String = ""
 ## World height of the drawn character in metres.
 @export var character_height: float = 1.9
 
@@ -64,9 +65,14 @@ var _attack_anim: CharacterAnim = null
 var _walk_anim: CharacterAnim = null
 var _idle_anim: CharacterAnim = null
 var _death_anim: CharacterAnim = null
+var _hit_anim: CharacterAnim = null
 var _current_anim: CharacterAnim = null
 var _moving: bool = false
 var _dying: bool = false
+## The current reaction animation (hit / attack) is what the player should be
+## looking at, so walk/idle must not stomp it until it finishes. This is driven
+## by the animation's own `finished` signal rather than a hard-coded timer.
+var _reaction_playing: bool = false
 ## Standing ink height in SOURCE pixels, shared by every animation batch (they
 ## are imported with --scale-from so they all share one scale). Keeping this
 ## fixed is what stops the character changing size between animations.
@@ -90,9 +96,10 @@ func _setup_character() -> void:
 	_walk_anim = CharacterAnim.load_into(sprite, walk_anim_path)
 	_idle_anim = CharacterAnim.load_into(sprite, idle_anim_path)
 	_death_anim = CharacterAnim.load_into(sprite, death_anim_path)
+	_hit_anim = CharacterAnim.load_into(sprite, hit_anim_path)
 	# Only one of them may own the sprite's texture; the first that loaded wins.
 	_current_anim = null
-	for anim in [_idle_anim, _walk_anim, _attack_anim, _death_anim]:
+	for anim in [_idle_anim, _walk_anim, _attack_anim, _hit_anim, _death_anim]:
 		if anim != null:
 			_current_anim = anim
 			break
@@ -116,7 +123,7 @@ func _standing_ink_px() -> float:
 	## Only upright batches count: a death strip's ink box spans the fall, so it
 	## is taller than the character and would make him shrink.
 	var tallest: float = 0.0
-	for anim in [_idle_anim, _walk_anim, _attack_anim]:
+	for anim in [_idle_anim, _walk_anim, _attack_anim, _hit_anim]:
 		if anim != null:
 			tallest = maxf(tallest, float(anim.ink_height_px) * anim.scale)
 	if tallest <= 0.0 and _death_anim != null:
@@ -136,11 +143,40 @@ func _apply_anim(anim: CharacterAnim) -> void:
 	sprite.pixel_size = anim.metres_per_pixel(character_height, _reference_ink_px)
 
 
+func _play_reaction(anim: CharacterAnim) -> void:
+	## Play a one-shot reaction (hit / attack) that walk and idle must not
+	## interrupt. `finished` clears the lock, so the lock never outlives the
+	## animation even if its length changes.
+	if anim == null or sprite == null:
+		return
+	_apply_anim(anim)
+	_current_anim = anim
+	_reaction_playing = true
+	anim.finished.connect(_on_reaction_finished, CONNECT_ONE_SHOT)
+	anim.play(anim.anim_name, false)
+
+
+func _on_reaction_finished() -> void:
+	_reaction_playing = false
+
+
+func play_hit(from_position: Vector3) -> void:
+	## Flinch away from whatever just hit us. The art is drawn facing left (like
+	## the hounds), so mirror it while the knockback pushes us to the right.
+	if _hit_anim == null:
+		return
+	var push: Vector3 = global_position - from_position
+	push.y = 0.0
+	sprite.flip_h = push.x > 0.0
+	_play_reaction(_hit_anim)
+
+
 func play_death() -> void:
 	## Collapse. Locks the player out of walk/idle switching until reset.
 	if _death_anim == null:
 		return
 	_dying = true
+	_reaction_playing = false
 	_current_anim = _death_anim
 	_apply_anim(_death_anim)
 	_death_anim.play("death", false)
@@ -149,10 +185,10 @@ func play_death() -> void:
 func play_attack() -> void:
 	## One-shot attack animation. Used by main.gd/debug input; harmless when no
 	## attack art is configured.
-	if _attack_anim == null:
+	if _attack_anim == null or _dying:
 		return
-	_attack_anim.play("attack", false)
-	_current_anim = _attack_anim
+	sprite.flip_h = false
+	_play_reaction(_attack_anim)
 
 
 func reset_player(spawn_position: Vector3) -> void:
@@ -167,6 +203,9 @@ func reset_player(spawn_position: Vector3) -> void:
 	_squash = 1.0
 	active = true
 	_dying = false
+	_reaction_playing = false
+	_knockback = Vector3.ZERO
+	sprite.flip_h = false
 	_set_sprite_alpha(1.0)
 	if _idle_anim != null:
 		_current_anim = _idle_anim
@@ -265,6 +304,7 @@ func take_damage(from_position: Vector3) -> void:
 	away.y = 0.0
 	if away.length() > 0.05:
 		_knockback = away.normalized() * knockback_strength
+	play_hit(from_position)
 	health_changed.emit(current_hp, max_hp)
 	hit.emit()
 	if current_hp <= 0:
@@ -332,7 +372,7 @@ func _physics_process(delta: float) -> void:
 
 	# Animated character: pick walk / idle from the actual speed and advance.
 	_moving = Vector2(velocity.x, velocity.z).length() > 0.4
-	if _current_anim != null and _current_anim != _attack_anim and not _dying:
+	if _current_anim != null and not _dying and not _reaction_playing:
 		if _moving and _current_anim != _walk_anim and _walk_anim != null:
 			_current_anim = _walk_anim
 			_current_anim.play("walk", true)
