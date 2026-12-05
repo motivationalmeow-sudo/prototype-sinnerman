@@ -426,11 +426,21 @@ def hud_overlay(base: Image.Image, souls=2, total=5, hp=3, t="00:41") -> None:
     d.text((16, 42), f"Souls:  {souls} / {total}", font=small, fill=(115, 230, 255))
     d.text((W // 2 - 42, 16), t, font=big, fill=(235, 240, 255))
     tiny = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 15)
+    # Bottom row mirrors hud.gd's help line: controls left, best run right.
+    keys = "WASD move   LMB/Space dash   RMB/E leap   Q brace   F smite   R restart"
+    d.text((16, 620), keys, font=tiny, fill=(158, 173, 199))
     best = "Best: 3 souls · fastest 01:08 · 2 wins"
     bw = d.textlength(best, font=tiny)
-    d.text((W - 16 - bw, 6), best, font=tiny, fill=(204, 206, 220))
-    d.text((736, 28), "DASH", font=tiny, fill=(180, 205, 230))
-    d.rounded_rectangle([736, 46, W - 16, 58], 6, fill=(60, 210, 255, 220))
+    d.text((W - 16 - bw, 621), best, font=tiny, fill=(184, 189, 209))
+    # Four verb meters, mirroring hud.gd's 2x2 grid: dash / leap / brace / smite.
+    meters = (("DASH  LMB / Space", 736, 20, (60, 210, 255, 230), 1.0),
+              ("LEAP  RMB / E", 942, 20, (130, 255, 180, 230), 0.62),
+              ("BRACE  Q", 736, 46, (255, 216, 115, 230), 1.0),
+              ("SMITE  F", 942, 46, (255, 140, 128, 230), 1.0))
+    for caption, x, y, tint, frac in meters:
+        d.text((x, y - 13), caption, font=tiny, fill=(180, 200, 225))
+        d.rounded_rectangle([x, y, x + 194, y + 8], 4, fill=(255, 255, 255, 26))
+        d.rounded_rectangle([x, y, x + int(194 * frac), y + 8], 4, fill=tint)
 
 
 def vignette(base: Image.Image) -> Image.Image:

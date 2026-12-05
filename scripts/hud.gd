@@ -13,6 +13,9 @@ var _souls_label: Label
 var _time_label: Label
 var _best_label: Label
 var _dash_bar: ProgressBar
+var _leap_bar: ProgressBar
+var _brace_bar: ProgressBar
+var _attack_bar: ProgressBar
 var _message_label: Label
 var _message_timer: float = 0.0
 
@@ -66,11 +69,21 @@ func set_best(text: String) -> void:
 
 
 func set_dash_fraction(fraction: float) -> void:
-	_dash_bar.value = clampf(fraction, 0.0, 1.0) * 100.0
-	if fraction >= 1.0:
-		_dash_bar.modulate = Color(0.4, 0.9, 1.0, 1.0)
-	else:
-		_dash_bar.modulate = Color(0.5, 0.5, 0.6, 0.8)
+	_set_meter(_dash_bar, fraction, Color(0.4, 0.9, 1.0))
+
+
+func set_ability_fractions(leap: float, brace: float, attack: float) -> void:
+	_set_meter(_leap_bar, leap, Color(0.55, 1.0, 0.7))
+	_set_meter(_brace_bar, brace, Color(1.0, 0.85, 0.45))
+	_set_meter(_attack_bar, attack, Color(1.0, 0.55, 0.5))
+
+
+func _set_meter(bar: ProgressBar, fraction: float, tint: Color) -> void:
+	if bar == null:
+		return
+	bar.value = clampf(fraction, 0.0, 1.0) * 100.0
+	var dim: Color = tint.darkened(0.45)
+	bar.modulate = tint if fraction >= 1.0 else dim
 
 
 func show_message(text: String, duration: float = 3.0) -> void:
@@ -136,22 +149,34 @@ func _build_top_bar() -> void:
 	_time_label = _make_label("00:00", 30, Vector2(0, 16), Color.WHITE)
 	_time_label.size = Vector2(1152, 40)
 	_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Best line sits left of the dash meter and is clipped to its slot so a
-	# long save string can never run off the screen.
-	_best_label = _make_label("Best:  —", 15, Vector2(736, 6), Color(0.8, 0.80, 0.86))
-	_best_label.size = Vector2(400, 22)
-	_best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_best_label.clip_text = true
-	_make_label("DASH", 13, Vector2(736, 28), Color(0.7, 0.8, 0.9))
-	_dash_bar = ProgressBar.new()
-	_dash_bar.position = Vector2(736, 46)
-	_dash_bar.size = Vector2(400, 12)
-	_dash_bar.min_value = 0.0
-	_dash_bar.max_value = 100.0
-	_dash_bar.value = 100.0
-	_dash_bar.show_percentage = false
-	_dash_bar.modulate = Color(0.4, 0.9, 1.0, 1.0)
-	add_child(_dash_bar)
+	# Best line sits beside Souls, out of the meters' way, clipped to its slot
+	# so a long save string can never run off the screen or over the timer.
+	# The meters carry the cooldowns, which are the only part that changes
+	# during play, so the save line moves out of the top bar entirely and into
+	# the help line at the bottom of the screen. That frees the whole top-right
+	# block for the 2x2 grid and keeps the controls and the best run on one row.
+	# Four meters, one per verb: dash (slide), leap (jump), brace (roll), smite
+	# (attack). Labels carry the key so the HUD doubles as the control list, in
+	# a 2x2 grid with each label directly above its own bar.
+	_dash_bar = _make_meter("DASH  LMB / Space", 736, 20, Color(0.4, 0.9, 1.0))
+	_leap_bar = _make_meter("LEAP  RMB / E", 942, 20, Color(0.55, 1.0, 0.7))
+	_brace_bar = _make_meter("BRACE  Q", 736, 46, Color(1.0, 0.85, 0.45))
+	_attack_bar = _make_meter("SMITE  F", 942, 46, Color(1.0, 0.55, 0.5))
+
+
+func _make_meter(caption: String, x: float, y: float, tint: Color) -> ProgressBar:
+	var label := _make_label(caption, 12, Vector2(x, y - 13), Color(0.72, 0.8, 0.9))
+	label.size = Vector2(194, 12)
+	var bar := ProgressBar.new()
+	bar.position = Vector2(x, y)
+	bar.size = Vector2(194, 8)
+	bar.min_value = 0.0
+	bar.max_value = 100.0
+	bar.value = 100.0
+	bar.show_percentage = false
+	bar.modulate = tint
+	add_child(bar)
+	return bar
 
 
 func _build_title() -> void:
@@ -172,8 +197,16 @@ func _build_message() -> void:
 
 
 func _build_help() -> void:
-	_make_label("WASD / Arrows: move   •   Mouse: aim   •   Click / Space: dash   •   R: restart",
-		16, Vector2(16, 618), Color(0.65, 0.7, 0.8))
+	var keys := _make_label(
+		"WASD move   LMB/Space dash   RMB/E leap   Q brace   F smite   R restart",
+		14, Vector2(16, 620), Color(0.62, 0.68, 0.78))
+	keys.size = Vector2(700, 20)
+	# Best run, clipped into its own slot so a long save string cannot collide
+	# with the control legend on a narrow window.
+	_best_label = _make_label("Best:  —", 13, Vector2(760, 621), Color(0.72, 0.74, 0.82))
+	_best_label.size = Vector2(376, 18)
+	_best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_best_label.clip_text = true
 
 
 func _make_panel(title: String, body: String, button_text: String, is_start: bool) -> Dictionary:

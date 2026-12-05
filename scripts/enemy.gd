@@ -18,11 +18,14 @@ const SPRITE_BASE_Y := 0.75
 @export var separation_radius: float = 1.05
 @export var separation_strength: float = 2.2
 @export var acceleration: float = 9.0
+## How long a hound is left reeling after the Sinnerman leaps over it.
+@export var stun_duration: float = 1.1
 
 var target: Node3D = null
 var active: bool = true
 
 var _speed: float = 4.1
+var _stun_left: float = 0.0
 var _wobble_phase: float = 0.0
 var _face_left: bool = true
 
@@ -32,6 +35,7 @@ var _face_left: bool = true
 
 
 func _ready() -> void:
+	add_to_group("enemies")
 	# Every hound is slightly different — a small roguelike touch.
 	_speed = base_speed * randf_range(0.85, 1.15)
 	_wobble_phase = randf_range(0.0, TAU)
@@ -54,7 +58,37 @@ func is_target_in_range() -> bool:
 	return to_target.length() <= catch_distance
 
 
+func stun(seconds: float = -1.0) -> void:
+	## Reel. Used when the player vaults over this hound: the leap costs a key
+	## press and gives the hound a reason not to simply keep chasing.
+	_stun_left = maxf(_stun_left, seconds if seconds > 0.0 else stun_duration)
+	velocity = Vector3.ZERO
+
+
+func knock(impulse: Vector3, stun_seconds: float = -1.0) -> void:
+	## Shoved by a swing: slide back and reel for a moment.
+	var flat := Vector3(impulse.x, 0.0, impulse.z)
+	velocity += flat
+	stun(stun_seconds)
+
+
+func is_stunned() -> bool:
+	return _stun_left > 0.0
+
+
 func _physics_process(delta: float) -> void:
+	if _stun_left > 0.0:
+		_stun_left -= delta
+		velocity = velocity.move_toward(Vector3.ZERO, 18.0 * delta)
+		move_and_slide()
+		if sprite != null:
+			# Dazed: rock the billboard so the stagger is visible.
+			sprite.rotation.z = sin(Time.get_ticks_msec() * 0.03) * 0.12
+		if smoke != null:
+			smoke.emitting = false
+		return
+	if sprite != null:
+		sprite.rotation.z = 0.0
 	if not active or target == null or not is_instance_valid(target):
 		velocity = velocity.move_toward(Vector3.ZERO, 12.0 * delta)
 		move_and_slide()
@@ -103,6 +137,10 @@ func _physics_process(delta: float) -> void:
 		sprite.position.y = SPRITE_BASE_Y + trot
 		sprite.scale = Vector3(1.0 - trot * 0.5, 1.0 + trot, 1.0)
 
-	# Catch check (distance-based, no extra Area needed).
+	# Catch check (distance-based, no extra Area needed). A hound that is
+	# reeling from a leap or a smite cannot bite from inside the radius —
+	# that stagger is the whole reward for spending the move.
+	if is_stunned():
+		return
 	if target.has_method("take_damage") and dist <= catch_distance:
 		target.take_damage(global_position)

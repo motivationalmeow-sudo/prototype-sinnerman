@@ -70,6 +70,9 @@ func _ready() -> void:
 
 	player.health_changed.connect(hud.set_health)
 	player.dashed.connect(func() -> void: audio.play("dash"))
+	player.vaulted.connect(_on_vaulted)
+	player.smote.connect(_on_smote)
+	player.brace_absorbed.connect(_on_brace_absorbed)
 	player.hit.connect(_on_player_hit)
 	player.died.connect(_on_player_died)
 	portal.player_entered.connect(_on_portal_entered)
@@ -77,7 +80,6 @@ func _ready() -> void:
 	hud.restart_requested.connect(start_run)
 
 	player.active = false
-	player.attack_preview_pressed.connect(func() -> void: player.play_attack())
 	portal.global_position = PORTAL_POSITION
 	portal.set_closed()
 	hud.set_health(player.max_hp, player.max_hp)
@@ -95,6 +97,8 @@ func _process(delta: float) -> void:
 	run_time += delta
 	hud.set_time(run_time)
 	hud.set_dash_fraction(player.dash_cooldown_fraction())
+	hud.set_ability_fractions(
+		player.leap_fraction(), player.brace_fraction(), player.attack_fraction())
 
 	_enemy_timer -= delta
 	if _enemy_timer <= 0.0 and enemies_node.get_child_count() < max_enemies:
@@ -144,6 +148,26 @@ func start_run() -> void:
 	hud.set_souls(souls_collected, souls_required)
 	hud.set_time(0.0)
 	hud.show_message("Run, Sinnerman! Collect %d souls!" % souls_required, 3.5)
+
+
+func _on_vaulted() -> void:
+	audio.play("dash")
+	if camera_rig != null:
+		camera_rig.add_shake(0.5)
+	hud.show_message("Vaulted!", 0.9)
+
+
+func _on_smote() -> void:
+	audio.play("hit")
+	if camera_rig != null:
+		camera_rig.add_shake(0.45)
+
+
+func _on_brace_absorbed() -> void:
+	audio.play("hit")
+	hud.show_message("Braced!", 0.8)
+	if camera_rig != null:
+		camera_rig.add_shake(0.3)
 
 
 func _on_player_hit() -> void:
@@ -338,9 +362,14 @@ func _setup_input_map() -> void:
 	_add_key_action("move_down", [KEY_S, KEY_DOWN])
 	_add_key_action("dash", [KEY_SPACE, KEY_SHIFT])
 	_add_key_action("restart", [KEY_R])
-	# Preview key for hand-drawn character animation while the combat design
-	# is still being decided; harmless when no attack art is configured.
-	_add_key_action("attack_preview", [KEY_F])
+	# Gameplay verbs, one per animation:
+	#   LMB / Space  dash   -> slide   (i-frames, short)
+	#   RMB / E      leap   -> jump    (long, vaults + staggers a hound)
+	#   Q            brace  -> roll    (defensive stance, longer i-frames)
+	#   F            smite  -> attack  (knock a hound back)
+	_add_key_action("leap", [KEY_E])
+	_add_key_action("brace", [KEY_Q])
+	_add_key_action("attack", [KEY_F])
 
 
 func _add_key_action(action_name: String, keys: Array) -> void:
