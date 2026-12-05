@@ -32,7 +32,7 @@ const SPRITE_BASE_Y := 0.79
 # run tools/import_character_frames.py and paste the printed json path into the
 # matching field below (or select it in the Inspector).
 @export_file("*.json") var attack_anim_path: String = ""
-@export_file("*.json") var walk_anim_path: String = ""
+@export_file("*.json") var run_anim_path: String = ""
 @export_file("*.json") var idle_anim_path: String = ""
 @export_file("*.json") var death_anim_path: String = ""
 @export_file("*.json") var hit_anim_path: String = ""
@@ -64,7 +64,7 @@ var _blink_time: float = 0.0
 var _squash: float = 1.0
 
 var _attack_anim: CharacterAnim = null
-var _walk_anim: CharacterAnim = null
+var _run_anim: CharacterAnim = null
 var _idle_anim: CharacterAnim = null
 var _death_anim: CharacterAnim = null
 var _hit_anim: CharacterAnim = null
@@ -101,7 +101,7 @@ func _setup_character() -> void:
 	## Prefer real character art when it exists; otherwise keep the placeholder
 	## billboard so the game is always playable.
 	_attack_anim = CharacterAnim.load_into(sprite, attack_anim_path)
-	_walk_anim = CharacterAnim.load_into(sprite, walk_anim_path)
+	_run_anim = CharacterAnim.load_into(sprite, run_anim_path)
 	_idle_anim = CharacterAnim.load_into(sprite, idle_anim_path)
 	_death_anim = CharacterAnim.load_into(sprite, death_anim_path)
 	_hit_anim = CharacterAnim.load_into(sprite, hit_anim_path)
@@ -109,7 +109,7 @@ func _setup_character() -> void:
 	_roll_anim = CharacterAnim.load_into(sprite, roll_anim_path)
 	# Only one of them may own the sprite's texture; the first that loaded wins.
 	_current_anim = null
-	for anim in [_idle_anim, _walk_anim, _attack_anim, _hit_anim, _jump_anim,
+	for anim in [_idle_anim, _run_anim, _attack_anim, _hit_anim, _jump_anim,
 			_roll_anim, _death_anim]:
 		if anim != null:
 			_current_anim = anim
@@ -121,8 +121,8 @@ func _setup_character() -> void:
 	if _idle_anim != null:
 		_current_anim = _idle_anim
 		_current_anim.play("idle", true)
-	elif _walk_anim != null:
-		_current_anim = _walk_anim
+	elif _run_anim != null:
+		_current_anim = _run_anim
 		_current_anim.play("walk", true)
 
 
@@ -130,14 +130,16 @@ func _standing_ink_px() -> float:
 	## Ink height (in cell pixels) of the character standing upright, shared as
 	## the size reference by every animation.
 	##
-	## Only upright batches count: a death strip's ink box spans the fall, so it
-	## is taller than the character and would make him shrink.
+	## Only TIGHT (ink-anchored) batches count. A staged or canvas batch spans
+	## whatever the motion needs - a death fall is taller than the character, a
+	## jump is taller still - so using them as the reference would shrink him.
 	var tallest: float = 0.0
-	for anim in [_idle_anim, _walk_anim, _attack_anim, _hit_anim]:
-		if anim != null:
-			tallest = maxf(tallest, float(anim.ink_height_px) * anim.scale)
+	for anim in [_idle_anim, _run_anim, _attack_anim, _hit_anim]:
+		if anim == null or anim.anchor != "ink":
+			continue
+		tallest = maxf(tallest, float(anim.ink_height_px) * anim.scale)
 	if tallest <= 0.0 and _death_anim != null:
-		tallest = float(_death_anim.cell_height)
+		tallest = float(_death_anim.ink_height_px) * _death_anim.scale
 	return maxf(1.0, tallest)
 
 
@@ -417,8 +419,8 @@ func _physics_process(delta: float) -> void:
 	var planar_speed: float = Vector2(velocity.x, velocity.z).length()
 	_moving = planar_speed > 0.4
 	if _current_anim != null and not _dying and not _reaction_playing:
-		if _moving and _current_anim != _walk_anim and _walk_anim != null:
-			_current_anim = _walk_anim
+		if _moving and _current_anim != _run_anim and _run_anim != null:
+			_current_anim = _run_anim
 			_current_anim.play("walk", true)
 		elif not _moving and _current_anim != _idle_anim and _idle_anim != null:
 			_current_anim = _idle_anim
@@ -439,10 +441,24 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_gait(planar_speed: float, delta: float) -> void:
-	## Stand-in for a walk cycle. Without a `walk` batch the character would
-	## slide around in his idle pose, which reads as broken. A vertical stride
-	## bob (faster the quicker you run) plus a lean into the direction of travel
-	## is enough to sell motion until the real frames arrive.
+	## Only used when there is NO run cycle on disk.
+	##
+	## With the run batch imported, footfalls are drawn into the art and a bob
+	## on top of them would double up. So the gait is reduced to the lean (which
+	## no drawing supplies) and any stride bob is dropped.
+	if _run_anim != null:
+		var lean_only: float = 0.0
+		if planar_speed > 0.4:
+			lean_only = clampf(velocity.x / move_speed, -1.0, 1.0) * -0.16
+		_lean = lerpf(_lean, lean_only, clampf(delta * 9.0, 0.0, 1.0))
+		sprite.rotation.z = _lean
+		# Match the stride to the ground speed so the feet do not skate: at full
+		# speed the cycle runs at its authored rate, slower when easing off.
+		if _run_anim != null and _run_anim.fps > 0.0:
+			var authored: float = 16.0
+			var wanted: float = clampf(planar_speed / move_speed, 0.35, 1.25) * authored
+			_run_anim.fps = lerpf(_run_anim.fps, wanted, clampf(delta * 6.0, 0.0, 1.0))
+		return
 	var gait_weight: float = clampf(planar_speed / move_speed, 0.0, 1.0)
 	if gait_weight <= 0.05:
 		_walk_phase = 0.0

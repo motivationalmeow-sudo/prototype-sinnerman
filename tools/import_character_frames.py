@@ -57,6 +57,17 @@ def natural_key(path: Path) -> list:
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", path.name)]
 
 
+def _ground_row(args, cell_h: int, top: int, bottom: int, scale: float) -> int:
+    """Row inside the cell where the feet rest, per anchoring mode."""
+    if args.anchor == "canvas":
+        return int(round((args.baseline / 512.0) * cell_h))
+    if args.anchor == "staged":
+        # top is exactly `up` rows above the baseline
+        return int(round(PADDING + (args.baseline - top) * scale))
+    # ink: the cell bottom padding is the baseline
+    return cell_h - PADDING
+
+
 def ink_bbox(image: Image.Image) -> tuple[int, int, int, int] | None:
     return image.convert("RGBA").getbbox()
 
@@ -100,15 +111,21 @@ def main() -> int:
     ap.add_argument("--scale-from", default=None,
                     help="reuse the px scale of an existing <anim>.json so this "
                          "animation matches that one's character size")
-    ap.add_argument("--anchor", default="ink", choices=["ink", "canvas"],
+    ap.add_argument("--anchor", default="ink", choices=["ink", "canvas", "staged"],
                     help="'ink' (default): keep the batch's shared ink rectangle, "
                          "re-centred on the cell. 'canvas': keep the artist's "
                          "512x512 canvas, so vertical staging (a jump leaving the "
-                         "ground) survives - required for leaps.")
+                         "ground) survives - required for leaps. 'staged' is "
+                         "the tight version: the batch's ink box extended to "
+                         "the baseline, placed exactly, so relative staging is "
+                         "kept without a full-canvas quad.")
     ap.add_argument("--align", default="bottom", choices=["bottom", "union"],
                     help="'+ bottom': each frame's lowest ink sits on the cell "
                          "bottom (feet stay planted when a character falls over); "
                          "'union': one shared box (safer for pure in-place motion)")
+    ap.add_argument("--baseline", type=int, default=360,
+                    help="row where the character's feet rest in the source art "
+                         "(default 360, shared by all batches)")
     ap.add_argument("--trim", type=int, default=0,
                     help="frames to drop from the end (e.g. hold frames)")
     args = ap.parse_args()
@@ -124,6 +141,14 @@ def main() -> int:
         # Use the art's own canvas edges as the crop: the character's position
         # inside the frame IS the animation, so nothing may be re-framed.
         left, top, right, bottom = 0, 0, frames[0].width, frames[0].height
+    elif args.anchor == "staged":
+        # Tight cell that still holds every frame's relation to the baseline:
+        # span the union of the ink plus anything that dips below the baseline.
+        boxes = [ink_bbox(f) for f in frames]
+        up = max(args.baseline - b[1] for b in boxes)      # rows above baseline
+        down = max(b[3] - args.baseline for b in boxes)    # rows below baseline
+        top = args.baseline - up
+        bottom = args.baseline + down
     ink_w, ink_h = right - left, bottom - top
     # One scale for the whole batch, driven by height so motion (a lunging
     # attack) does not shrink the character. `--scale-from` pins the scale to a
@@ -151,7 +176,16 @@ def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     cells: list[Image.Image] = []
     for i, frame in enumerate(frames, 1):
-        if args.align == "bottom":
+        if args.anchor == "staged":
+            # Fixed placement: every frame uses the same crop box, so pasting at
+            # a constant offset keeps the drawn staging exactly.
+            placed = frame.crop((left, top, right, bottom))
+            resized = placed.resize(
+                (int(round((right - left) * scale)), int(round((bottom - top) * scale))),
+                Image.LANCZOS)
+            cell = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
+            cell.alpha_composite(resized, (PADDING, PADDING))
+        elif args.align == "bottom":
             # Horizontal: keep the batch's shared x range so a fall to the left
             # reads as one movement. Vertical: put THIS frame's ink bottom on the
             # cell bottom, so feet stay planted while the body drops.
@@ -199,8 +233,7 @@ def main() -> int:
         # Row inside the cell (px from the top) where the character's feet rest.
         # The sprite is centred on its origin, so the player script uses this to
         # put the feet on the ground for EVERY cell size.
-        "ground_row_px": (cell_h - PADDING) if args.anchor == "ink"
-                         else int(round((360.0 / 512.0) * cell_h)),
+        "ground_row_px": _ground_row(args, cell_h, top, bottom, scale),
         "anchor": args.anchor,
         "align": args.align,
         "scale": round(scale, 6),

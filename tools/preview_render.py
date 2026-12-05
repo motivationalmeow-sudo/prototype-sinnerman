@@ -237,16 +237,32 @@ def character_cell(anim: str):
     return int(data.get("cell_height", 0)) or None
 
 
+def drawn_cell_height(anim: str) -> float:
+    """Drawn height in metres of one animation's cell, matching player.gd.
+
+    pixel_size = character_height / reference_ink_cell_px, and Sprite3D draws
+    the whole cell, so:
+        drawn_height = cell_px * pixel_size
+    which is why a canvas-anchored cell (574 px) is drawn far taller than the
+    character's own 1.9 m of ink.
+    """
+    meta = CHARACTER / f"{anim}.json"
+    if not meta.exists():
+        return 1.9
+    cell = int(json.loads(meta.read_text())["cell_height"])
+    return cell * (1.9 / 188.0)
+
+
 def standing_character_height() -> float:
     """Drawn height (m) of the character's upright ink, matching player.gd.
 
     player.gd sizes the billboard from the STANDING ink of the upright batches
-    (attack/walk/idle) at `character_height` metres. A cell is taller than that
+    (idle/run/attack) at `character_height` metres. A cell is taller than that
     because it also holds the swing, so the drawn sprite is taller than the
     character - convert back so the preview matches.
     """
     body = 1.9
-    upright = ["idle", "walk", "attack"]
+    upright = ["idle", "run", "attack"]
     inks = []
     for anim in upright:
         meta = CHARACTER / f"{anim}.json"
@@ -256,9 +272,50 @@ def standing_character_height() -> float:
     ref = max(inks) if inks else 0.0
     if ref <= 0.0:
         return body
-    cell = character_cell("attack") or 212
+    # Reference cell = the tallest tight (ink-anchored) cell: those are the
+    # cells drawn at "character size". Canvas-anchored cells (run/jump/roll) are
+    # 574 px and would report a wildly wrong height.
+    cells = []
+    for anim in upright:
+        meta = CHARACTER / f"{anim}.json"
+        if meta.exists():
+            d = json.loads(meta.read_text())
+            if d.get("anchor", "ink") == "ink":
+                cells.append(int(d.get("cell_height", 0)))
+    cell = max(cells) if cells else 212
     # pixel_size = body / ref  =>  a cell of `cell` px is `cell * body / ref` m
     return cell * body / ref
+
+
+def character_figure(anim: str, preferred_frame: int = 0):
+    """One frame of a strip, cropped to the character's ink.
+
+    Returns (path, figure_height_m, lift_m) where `lift_m` is how far the ink
+    sits above the shelf in that frame — a canvas-anchored run/jump frame is
+    drawn mid-air, and the preview must show that rather than hanging a huge
+    empty cell (and its glow) off the ground.
+    """
+    meta = CHARACTER / f"{anim}.json"
+    if not meta.exists():
+        return None, 0.0, 0.0
+    data = json.loads(meta.read_text())
+    strip = CHARACTER / str(data.get("strip", ""))
+    if not strip.exists():
+        return None, 0.0, 0.0
+    cw, ch = int(data["cell_width"]), int(data["cell_height"])
+    frames = int(data.get("frames", 1))
+    idx = max(0, min(frames - 1, preferred_frame))
+    cell = Image.open(strip).convert("RGBA").crop((idx * cw, 0, (idx + 1) * cw, ch))
+    box = cell.getbbox()
+    if box is None:
+        return None, 0.0, 0.0
+    px = 1.9 / 188.0                                  # matches player.gd
+    ground_row = float(data.get("ground_row_px", ch))
+    figure_h = (box[3] - box[1]) * px
+    lift = max(0.0, (ground_row - box[3])) * px       # ink above the ground row
+    out = Path(tempfile.gettempdir()) / f"preview_{anim}_{idx}_ink.png"
+    cell.crop(box).save(out)
+    return out, figure_h, lift
 
 
 def character_frame(anim: str, preferred_frame: int = 0):
@@ -452,22 +509,15 @@ def render(seed: int = 1, out: Path | None = None) -> Path:
         shadow_blob(base, cam, (0, 0, -4.2), 0.9, 70),
         billboard_paste(base, cam, SPRITES / "portal_open.png", (0, 0, -4.2), 2.35,
                         glow_color=(90, 235, 255, 1.0), glow_scale=1.5)))
-    # Player: prefer real character art (middle frame of the strip) over the
-    # placeholder billboard, so the preview shows what the game draws.
-    # Player: prefer real character art (a mid-attack pose) over the
-    # placeholder billboard, so the preview shows what the game draws.
+    # Player: the character's own ink, at the size and height the game draws it.
     PLAYER_Z = 2.4  # must match PLAYER_SPAWN in scripts/main.gd
-    # Idle pose with a mid-leap ghost beside it: the reference image shows the
-    # resting state, and the ghost proves vertical staging survives into the
-    # game (a jump cell is far taller than the character, but the feet stay on
-    # the shelf because of ground_row_px).
-    player_tex, player_cell = character_frame("idle", preferred_frame=0), character_cell("idle")
-    player_h = (player_cell or 212) * (1.9 / 188.0)
+    player_tex, player_h, player_lift = character_figure("run", preferred_frame=4)
+    player_cell = None
     if player_tex is None:
-        player_tex, player_h, player_cell = SPRITES / "player.png", 1.35, None
+        player_tex, player_h, player_lift = SPRITES / "player.png", 1.35, 0.0
     add((0, 0, PLAYER_Z), lambda: (
-        shadow_blob(base, cam, (0, 0, PLAYER_Z), 0.45),
-        billboard_paste(base, cam, player_tex, (0, 0, PLAYER_Z), player_h,
+        shadow_blob(base, cam, (0, 0, PLAYER_Z), 0.45 * (1.0 + player_lift)),
+        billboard_paste(base, cam, player_tex, (0, player_lift, PLAYER_Z), player_h,
                         cell_height=player_cell,
                         glow_color=(255, 140, 100, 0.7), glow_scale=1.1)))
 

@@ -4,17 +4,17 @@
   "frames": 7,
   "fps": 24.0,
   "loop": false,
-  "cell_width": 574,
-  "cell_height": 574,
+  "cell_width": 218,
+  "cell_height": 166,
   "source_crop": [
-    0,
-    0,
-    512,
-    512
+    167,
+    233,
+    347,
+    364
   ],
-  "ink_height_px": 512,
-  "ground_row_px": 404,
-  "anchor": "canvas",
+  "ink_height_px": 131,
+  "ground_row_px": 148,
+  "anchor": "staged",
   "align": "union",
   "scale": 1.074286
 }

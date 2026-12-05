@@ -127,14 +127,14 @@ sits each frame on the bottom padding so the feet stay planted.
 | attack | 13 | 16 | **F** (combat still undesigned) |
 | hit | 3 | 12 | damage taken, flips with knockback |
 | death | 5 | 10 | HP reaches 0 |
-| jump | 8 | 14 | imported, not yet bound to gameplay |
+| jump | 8 | 14 | imported with `--anchor staged`; not yet bound to gameplay |
 | roll | 7 | 24 → retimed | dash; retimed to the 0.18 s dash window |
+| run | 8 | 16 (loop) | moving; 0.5 s cycle, frames 4 and 8 are drawn airborne; playback rate follows ground speed (0.35–1.25×) so the feet do not skate |
 
-The only batch still missing is **walk**, so movement is currently sold
-procedurally in `player.gd::_update_gait()`: a stride bob (up to 6 cm, faster
-the quicker you run) plus a lean into the direction of travel (up to ~9°). Drop
-in `walk` art and that code steps aside automatically — the animation branch
-takes over without further changes. Leave them empty and the
+The set is complete: **idle, run, attack, hit, death, jump, roll**. With a run
+cycle on disk the procedural gait in `player.gd::_update_gait()` reduces to the
+lean alone — a stride bob on top of drawn footfalls would double up. Without a
+run batch it falls back to bob + lean. Leave them empty and the
 placeholder `player.png` billboard is used. Fill them with the printed json path
 (`res://assets/sprites/character/attack.json`) to switch to hand-drawn art.
 Set `character_height` (metres, default 1.9) to match your art's proportions.

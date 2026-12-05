@@ -131,9 +131,8 @@ set `attack_anim_path` on the `Player` node to
 `res://assets/sprites/character/attack.json`. **F** plays the attack in-game for
 auditioning. Full details in `assets/README.md`.
 
-`attack`, `idle`, `hit` and `death` are already imported and wired; `walk` is
-the one batch still missing, so running currently uses a procedural stride
-bob + lean.
+`idle`, `run`, `attack`, `hit`, `death`, `jump` and `roll` are all imported and
+wired (see `assets/README.md` for the table).
 
 ---
 
