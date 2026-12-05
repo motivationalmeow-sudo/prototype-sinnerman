@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Static validator for this Godot 4.3 project (no Godot binary needed).
+"""Structural validator for this Godot project (no Godot binary needed).
 
 Checks, for every scene/script in the repo:
   * all res:// paths referenced by .tscn / .gd / project.godot exist
   * gd_scene load_steps == 1 + number of [ext_resource] + [sub_resource]
   * $Node paths used in scripts exist in the matching scene
   * class_name declarations are unique
-  * node property names are valid Godot 4.3 properties for that node type
-    (property table below was extracted from godotengine/godot @ 4.3-stable)
+  * node property names are plausible for that node type (the coarse
+    allow-list below catches typos; for exact per-class checking use
+    tools/check_api.py, which validates against the Godot class reference)
   * SubResource ids referenced are defined, materials/textures resolve
   * ExtResource ids are unique per file and all are used
   * tab-only indentation, balanced brackets in .gd files

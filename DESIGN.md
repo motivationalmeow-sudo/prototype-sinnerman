@@ -105,8 +105,24 @@ look we want.
 ## Scope: tiny prototype (this version)
 
 - 1 floor, 1 player, 1 enemy type, 2 pickups (soul, heart), 1 portal.
-- Code-drawn / Polygon2D visuals, generated WAV SFX, no textures.
-- Godot 4.3, PC first. 1152×648, GL Compatibility renderer.
+- Procedurally generated PNG sprites/textures, generated WAV SFX, no
+  third-party assets.
+- Godot 4.7, PC first. 1152×648, GL Compatibility renderer.
+
+## Engine & verification
+
+- **Godot 4.7** (built against 4.7.2-stable), GDScript, GL Compatibility.
+- `project.godot` declares `config/features=("4.7", "GL Compatibility")`.
+- Three offline gates run before every commit:
+  `gdlint` (parse/style), `tools/validate_project.py` (structure, paths,
+  camera framing) and `tools/check_api.py` (every call and scene property
+  checked against the Godot class reference in `tools/godot_api_4_7.json`).
+  The API gate exists because a 2D-only method
+  (`get_global_mouse_position()`) slipped into `player.gd` during the 2.5D
+  port and only surfaced in the editor.
+- Aiming a 3D game needs a ray, not a mouse position: `player.gd::_aim_point()`
+  casts `Camera3D.project_ray_origin/normal` through the cursor and
+  intersects `Plane(UP, 0)`.
 
 ## Roadmap (in order)
 
@@ -115,7 +131,7 @@ look we want.
    needs a longer dash gap.
 3. **More floors:** after escaping, deal floor 2 with more rocks /
    more souls required. Floor counter in HUD.
-4. **Sprite art:** import PNGs in Godot, replace Polygon2D visuals
+4. **Sprite art:** paint over the generated PNGs (or import your own)
    (keep polygons as shadows/fallbacks).
 5. **Soundtrack:** a simple loop (drums + piano stab, nod to the song)
    via generated audio or imported tracks.

@@ -18,7 +18,8 @@ billboard* standing in it. Physics and the camera are 3D; the art is 2D.
 
 ## Quick start (Godot editor)
 
-1. Install **Godot 4.3** (or newer 4.x) from <https://godotengine.org/download>
+1. Install **Godot 4.7** (built and tested against 4.7.2-stable) from
+   <https://godotengine.org/download>
 2. Godot → **Import…** → select this folder's `project.godot`
 3. Press **F5** (Run Project). Main scene: `scenes/main.tscn`.
 
@@ -58,7 +59,7 @@ them — break the chase behind a rock, then dash across open ground.
 ## What's in the repo
 
 ```
-project.godot            Godot 4.3 project (GL Compatibility, 1152x648)
+project.godot            Godot 4.7 project (GL Compatibility, 1152x648)
 scenes/
   main.tscn              3D world: camera rig, lights, fog, rock shelf,
                          cliff walls, mist, HUD, vignette, spawn containers
@@ -133,21 +134,39 @@ here.
 
 ## Validation without the editor
 
-The authoring environment had no Godot binary, so two checks ship with
+The authoring environment had no Godot binary, so three checks ship with
 the project:
 
 ```sh
-gdlint scripts/*.gd              # GDScript parse + style
-python3 tools/validate_project.py
-python3 tools/preview_render.py  # writes preview/frame.png
+gdlint scripts/*.gd                 # GDScript parse + style
+python3 tools/validate_project.py   # structure: paths, load_steps, nodes
+python3 tools/check_api.py          # engine API: methods, properties, types
+python3 tools/preview_render.py     # writes preview/frame.png
 ```
 
 `validate_project.py` checks every `res://` path exists, `load_steps`
-counts, `$Node` paths match their scenes, `class_name` uniqueness, that
-each node property is a real Godot 4.3 property for that node type (the
-table was extracted from `godotengine/godot@4.3-stable`), that no
+counts, `$Node` paths match their scenes, `class_name` uniqueness, that no
 transform has a mirrored basis, and that the camera actually frames the
 whole shelf inside the 16:9 window without hiding the floor under the HUD.
+
+`check_api.py` is the one that catches editor errors like
+`Function "get_global_mouse_position()" not found in base self`: it parses
+every call in every script and every property in every scene, then verifies
+them against the Godot class reference (methods, members, signals and
+constants, following the inheritance chain). It also checks that
+`@onready var x: SomeType = $Node` matches the node's real type.
+
+The class reference comes from the committed index
+`tools/godot_api_4_7.json` (86 classes, built from
+`godotengine/godot@4.7.2-stable`), so it runs offline on any checkout. When
+you move to a new Godot release, regenerate it:
+
+```sh
+git clone --filter=blob:none --sparse --depth 1 \
+    --branch 4.7.2-stable https://github.com/godotengine/godot /tmp/godot
+cd /tmp/godot && git sparse-checkout set doc/classes && cd -
+python3 tools/sync_api_index.py --docs /tmp/godot/doc/classes --version 4.7
+```
 
 `preview_render.py` projects the *real* camera transform and pastes the
 *real* PNGs as billboards, so the framing in `preview/frame.png` is what
@@ -157,6 +176,10 @@ the game will show (subject to Godot's lighting/shadow nuances).
 
 ## Controls recap / troubleshooting
 
+* **Editor reports a parse error in a script?** Run
+  `python3 tools/check_api.py` — it names the file, line and bad method.
+* **Opening the project with an older Godot?** `project.godot` declares
+  `4.7`; 4.7.x is what this was built against, so use 4.7 or newer.
 * **Nothing happens on F5?** Make sure `scenes/main.tscn` is the main
   scene (Project → Project Settings → Run → Main Scene), or run
   `scenes/main.tscn` directly with F6.
