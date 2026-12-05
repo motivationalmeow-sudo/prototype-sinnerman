@@ -1,0 +1,224 @@
+extends CanvasLayer
+class_name HUD
+## All HUD / menu UI is built in code so the .tscn stays tiny and
+## the whole look can be tweaked here (colours, fonts, layout).
+## In the Godot editor you can also select this CanvasLayer and
+## add your own Control children — they will sit alongside these.
+
+signal start_requested
+signal restart_requested
+
+var _health_label: Label
+var _souls_label: Label
+var _time_label: Label
+var _best_label: Label
+var _dash_bar: ProgressBar
+var _message_label: Label
+var _message_timer: float = 0.0
+
+var _start_panel: PanelContainer
+var _win_panel: PanelContainer
+var _dead_panel: PanelContainer
+var _win_stats: Label
+var _dead_stats: Label
+
+
+func _ready() -> void:
+	layer = 10
+	_build_top_bar()
+	_build_message()
+	_build_panels()
+	_build_help()
+	show_start_panel("")
+
+
+func _process(delta: float) -> void:
+	if _message_timer > 0.0:
+		_message_timer -= delta
+		if _message_timer <= 0.0:
+			_message_label.text = ""
+
+
+# --- Public API (called by main.gd) -------------------------------------
+
+func set_health(current: int, maximum: int) -> void:
+	var hearts := ""
+	for i in maximum:
+		if i < current:
+			hearts += "♥"
+		else:
+			hearts += "♡"
+	_health_label.text = "HP  " + hearts + "  (%d/%d)" % [current, maximum]
+
+
+func set_souls(collected: int, required: int) -> void:
+	_souls_label.text = "Souls:  %d / %d" % [collected, required]
+
+
+func set_time(seconds: float) -> void:
+	var total: int = int(seconds)
+	_time_label.text = "%02d:%02d" % [total / 60, total % 60]
+
+
+func set_best(text: String) -> void:
+	_best_label.text = text
+
+
+func set_dash_fraction(fraction: float) -> void:
+	_dash_bar.value = clampf(fraction, 0.0, 1.0) * 100.0
+	if fraction >= 1.0:
+		_dash_bar.modulate = Color(0.4, 0.9, 1.0, 1.0)
+	else:
+		_dash_bar.modulate = Color(0.5, 0.5, 0.6, 0.8)
+
+
+func show_message(text: String, duration: float = 3.0) -> void:
+	_message_label.text = text
+	_message_timer = duration
+
+
+func hide_panels() -> void:
+	_start_panel.hide()
+	_win_panel.hide()
+	_dead_panel.hide()
+
+
+func show_start_panel(best_text: String) -> void:
+	hide_panels()
+	_start_panel.show()
+	if best_text != "":
+		_best_label.text = best_text
+
+
+func show_win_panel(stats_text: String) -> void:
+	hide_panels()
+	_win_stats.text = stats_text
+	_win_panel.show()
+
+
+func show_dead_panel(stats_text: String) -> void:
+	hide_panels()
+	_dead_stats.text = stats_text
+	_dead_panel.show()
+
+
+# --- Building the UI ------------------------------------------------------
+
+func _make_label(text: String, font_size: int, pos: Vector2, color: Color = Color.WHITE) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.position = pos
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	label.add_theme_constant_override("outline_size", 6)
+	add_child(label)
+	return label
+
+
+func _build_top_bar() -> void:
+	var bar := ColorRect.new()
+	bar.color = Color(0.02, 0.03, 0.08, 0.85)
+	bar.position = Vector2(0, 0)
+	bar.size = Vector2(1152, 80)
+	add_child(bar)
+
+	_health_label = _make_label("HP  ♥♥♥", 26, Vector2(16, 8), Color(1.0, 0.45, 0.5))
+	_souls_label = _make_label("Souls:  0 / 5", 22, Vector2(16, 44), Color(0.45, 0.9, 1.0))
+	_time_label = _make_label("00:00", 30, Vector2(520, 18), Color.WHITE)
+	_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_best_label = _make_label("Best:  —", 18, Vector2(880, 10), Color(0.8, 0.8, 0.85))
+	_make_label("DASH", 14, Vector2(880, 38), Color(0.7, 0.8, 0.9))
+	_dash_bar = ProgressBar.new()
+	_dash_bar.position = Vector2(880, 56)
+	_dash_bar.size = Vector2(220, 14)
+	_dash_bar.min_value = 0.0
+	_dash_bar.max_value = 100.0
+	_dash_bar.value = 100.0
+	_dash_bar.show_percentage = false
+	add_child(_dash_bar)
+
+
+func _build_message() -> void:
+	_message_label = _make_label("", 30, Vector2(176, 300), Color(1.0, 0.95, 0.7))
+	_message_label.size = Vector2(800, 44)
+	_message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+func _build_help() -> void:
+	_make_label("WASD / Arrows: move   •   Mouse: aim   •   Click / Space: dash   •   R: restart",
+		16, Vector2(16, 618), Color(0.65, 0.7, 0.8))
+
+
+func _make_panel(title: String, body: String, button_text: String, is_start: bool) -> Dictionary:
+	var panel := PanelContainer.new()
+	panel.position = Vector2(326, 204)
+	panel.custom_minimum_size = Vector2(500, 240)
+	panel.size = Vector2(500, 240)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.06, 0.14, 0.95)
+	style.border_color = Color(0.4, 0.6, 0.9, 1.0)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 24.0
+	style.content_margin_right = 24.0
+	style.content_margin_top = 20.0
+	style.content_margin_bottom = 20.0
+	panel.add_theme_stylebox_override("panel", style)
+	add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 14)
+	panel.add_child(vbox)
+
+	var title_label := Label.new()
+	title_label.text = title
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_label.add_theme_font_size_override("font_size", 36)
+	title_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.6))
+	vbox.add_child(title_label)
+
+	var body_label := Label.new()
+	body_label.text = body
+	body_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body_label.add_theme_font_size_override("font_size", 18)
+	body_label.add_theme_color_override("font_color", Color(0.9, 0.92, 1.0))
+	vbox.add_child(body_label)
+
+	var button := Button.new()
+	button.text = button_text
+	button.focus_mode = Control.FOCUS_NONE  # Space = dash, must not re-press buttons
+	button.custom_minimum_size = Vector2(0, 48)
+	button.add_theme_font_size_override("font_size", 22)
+	if is_start:
+		button.pressed.connect(func() -> void: start_requested.emit())
+	else:
+		button.pressed.connect(func() -> void: restart_requested.emit())
+	vbox.add_child(button)
+
+	return {"panel": panel, "body": body_label}
+
+
+func _build_panels() -> void:
+	var start := _make_panel(
+		"SINNERMAN: RUN",
+		"Oh, Sinnerman, where you gonna run to?\n\n"
+		+ "The hounds are coming. You cannot fight — only run.\n"
+		+ "Collect 5 souls to open the portal, then escape.\n"
+		+ "Rocks block the hounds. Dash (Click / Space) slips past them.\n"
+		+ "Die, and a new floor is dealt. That is the roguelike.",
+		"▶   Start Run", true)
+	_start_panel = start["panel"] as PanelContainer
+
+	var win := _make_panel(
+		"You escaped!",
+		"", "↻   New Run  (R)", false)
+	_win_panel = win["panel"] as PanelContainer
+	_win_stats = win["body"] as Label
+
+	var dead := _make_panel(
+		"The hounds caught you...",
+		"", "↻   Try Again  (R)", false)
+	_dead_panel = dead["panel"] as PanelContainer
+	_dead_stats = dead["body"] as Label
