@@ -121,6 +121,15 @@ sits each frame on the bottom padding so the feet stay planted.
 `scenes/player.tscn` exposes five optional slots — `attack_anim_path`,
 `walk_anim_path`, `idle_anim_path`, `death_anim_path`, `hit_anim_path`.
 
+| animation | frames | fps | trigger |
+|---|---|---|---|
+| idle | 4 | 6 (loop) | standing still |
+| attack | 13 | 16 | **F** (combat still undesigned) |
+| hit | 3 | 12 | damage taken, flips with knockback |
+| death | 5 | 10 | HP reaches 0 |
+| jump | 8 | 14 | imported, not yet bound to gameplay |
+| roll | 7 | 24 → retimed | dash; retimed to the 0.18 s dash window |
+
 The only batch still missing is **walk**, so movement is currently sold
 procedurally in `player.gd::_update_gait()`: a stride bob (up to 6 cm, faster
 the quicker you run) plus a lean into the direction of travel (up to ~9°). Drop

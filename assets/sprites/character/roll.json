@@ -1,0 +1,20 @@
+{
+  "anim": "roll",
+  "strip": "roll_strip.png",
+  "frames": 7,
+  "fps": 24.0,
+  "loop": false,
+  "cell_width": 574,
+  "cell_height": 574,
+  "source_crop": [
+    0,
+    0,
+    512,
+    512
+  ],
+  "ink_height_px": 512,
+  "ground_row_px": 404,
+  "anchor": "canvas",
+  "align": "union",
+  "scale": 1.074286
+}

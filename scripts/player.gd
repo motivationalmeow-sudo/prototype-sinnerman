@@ -37,6 +37,7 @@ const SPRITE_BASE_Y := 0.79
 @export_file("*.json") var death_anim_path: String = ""
 @export_file("*.json") var hit_anim_path: String = ""
 @export_file("*.json") var jump_anim_path: String = ""
+@export_file("*.json") var roll_anim_path: String = ""
 ## World height of the drawn character in metres.
 @export var character_height: float = 1.9
 
@@ -68,6 +69,7 @@ var _idle_anim: CharacterAnim = null
 var _death_anim: CharacterAnim = null
 var _hit_anim: CharacterAnim = null
 var _jump_anim: CharacterAnim = null
+var _roll_anim: CharacterAnim = null
 var _current_anim: CharacterAnim = null
 var _moving: bool = false
 var _dying: bool = false
@@ -104,9 +106,11 @@ func _setup_character() -> void:
 	_death_anim = CharacterAnim.load_into(sprite, death_anim_path)
 	_hit_anim = CharacterAnim.load_into(sprite, hit_anim_path)
 	_jump_anim = CharacterAnim.load_into(sprite, jump_anim_path)
+	_roll_anim = CharacterAnim.load_into(sprite, roll_anim_path)
 	# Only one of them may own the sprite's texture; the first that loaded wins.
 	_current_anim = null
-	for anim in [_idle_anim, _walk_anim, _attack_anim, _hit_anim, _jump_anim, _death_anim]:
+	for anim in [_idle_anim, _walk_anim, _attack_anim, _hit_anim, _jump_anim,
+			_roll_anim, _death_anim]:
 		if anim != null:
 			_current_anim = anim
 			break
@@ -189,6 +193,21 @@ func play_jump() -> void:
 		return
 	sprite.flip_h = false
 	_play_reaction(_jump_anim)
+
+
+func play_roll() -> void:
+	## Dash roll. Flipped from the art's facing when travelling left, so the
+	## tumble always reads in the direction of travel.
+	##
+	## The roll is retimed to the dash window: 7 hand-drawn frames at 24 fps run
+	## 0.29 s, but the dash and its i-frames last 0.18 s. Stretching the frames
+	## to fit means the animation always ends exactly when the dash does, so it
+	## cannot outlive its gameplay (or leak into the next one).
+	if _roll_anim == null or _dying:
+		return
+	_roll_anim.fps = float(_roll_anim.frame_count) / maxf(0.05, dash_duration)
+	sprite.flip_h = _dash_direction.x < 0.0
+	_play_reaction(_roll_anim)
 
 
 func play_death() -> void:
@@ -280,6 +299,7 @@ func try_dash() -> void:
 	_is_dashing = true
 	_dash_time_left = dash_duration
 	_dash_cooldown_left = dash_cooldown
+	play_roll()
 
 
 func _aim_point() -> Vector3:
