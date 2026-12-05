@@ -36,6 +36,7 @@ const SPRITE_BASE_Y := 0.79
 @export_file("*.json") var idle_anim_path: String = ""
 @export_file("*.json") var death_anim_path: String = ""
 @export_file("*.json") var hit_anim_path: String = ""
+@export_file("*.json") var jump_anim_path: String = ""
 ## World height of the drawn character in metres.
 @export var character_height: float = 1.9
 
@@ -66,6 +67,7 @@ var _walk_anim: CharacterAnim = null
 var _idle_anim: CharacterAnim = null
 var _death_anim: CharacterAnim = null
 var _hit_anim: CharacterAnim = null
+var _jump_anim: CharacterAnim = null
 var _current_anim: CharacterAnim = null
 var _moving: bool = false
 var _dying: bool = false
@@ -101,9 +103,10 @@ func _setup_character() -> void:
 	_idle_anim = CharacterAnim.load_into(sprite, idle_anim_path)
 	_death_anim = CharacterAnim.load_into(sprite, death_anim_path)
 	_hit_anim = CharacterAnim.load_into(sprite, hit_anim_path)
+	_jump_anim = CharacterAnim.load_into(sprite, jump_anim_path)
 	# Only one of them may own the sprite's texture; the first that loaded wins.
 	_current_anim = null
-	for anim in [_idle_anim, _walk_anim, _attack_anim, _hit_anim, _death_anim]:
+	for anim in [_idle_anim, _walk_anim, _attack_anim, _hit_anim, _jump_anim, _death_anim]:
 		if anim != null:
 			_current_anim = anim
 			break
@@ -111,7 +114,6 @@ func _setup_character() -> void:
 		return
 	_reference_ink_px = _standing_ink_px()
 	_apply_anim(_current_anim)
-	sprite.position.y = character_height * 0.5
 	if _idle_anim != null:
 		_current_anim = _idle_anim
 		_current_anim.play("idle", true)
@@ -145,6 +147,10 @@ func _apply_anim(anim: CharacterAnim) -> void:
 	sprite.region_enabled = true
 	sprite.region_rect = Rect2(0, 0, float(anim.cell_width), float(anim.cell_height))
 	sprite.pixel_size = anim.metres_per_pixel(character_height, _reference_ink_px)
+	# Cells differ per animation (and a canvas-anchored jump cell is much
+	# taller), so place the origin from the animation's own ground row instead
+	# of a fixed height. Without this the character sinks into the shelf.
+	sprite.position.y = anim.sprite_offset_y(sprite.pixel_size)
 
 
 func _play_reaction(anim: CharacterAnim) -> void:
@@ -173,6 +179,16 @@ func play_hit(from_position: Vector3) -> void:
 	push.y = 0.0
 	sprite.flip_h = push.x > 0.0
 	_play_reaction(_hit_anim)
+
+
+func play_jump() -> void:
+	## Leap artwork. The hop itself is vertical staging, so the cell is
+	## canvas-anchored and taller than the others; the ground row keeps the
+	## feet planted in the crouch and landing frames.
+	if _jump_anim == null or _dying:
+		return
+	sprite.flip_h = false
+	_play_reaction(_jump_anim)
 
 
 func play_death() -> void:
@@ -413,7 +429,9 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 	else:
 		_walk_phase += delta * (9.0 + 5.0 * gait_weight)
 	var stride: float = absf(sin(_walk_phase)) * 0.06 * gait_weight
-	sprite.position.y = character_height * 0.5 + stride
+	var base_y: float = _current_anim.sprite_offset_y(sprite.pixel_size) \
+		if _current_anim != null else character_height * 0.5
+	sprite.position.y = base_y + stride
 
 	# Lean: tilt the billboard a few degrees toward travel. The sprite is
 	# billboarded, so rotate around its facing axis (the mesh lies in XY).

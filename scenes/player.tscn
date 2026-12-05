@@ -32,6 +32,7 @@ walk_anim_path = ""
 idle_anim_path = "res://assets/sprites/character/idle.json"
 death_anim_path = "res://assets/sprites/character/death.json"
 hit_anim_path = "res://assets/sprites/character/hit.json"
+jump_anim_path = "res://assets/sprites/character/jump.json"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)

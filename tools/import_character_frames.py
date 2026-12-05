@@ -100,6 +100,11 @@ def main() -> int:
     ap.add_argument("--scale-from", default=None,
                     help="reuse the px scale of an existing <anim>.json so this "
                          "animation matches that one's character size")
+    ap.add_argument("--anchor", default="ink", choices=["ink", "canvas"],
+                    help="'ink' (default): keep the batch's shared ink rectangle, "
+                         "re-centred on the cell. 'canvas': keep the artist's "
+                         "512x512 canvas, so vertical staging (a jump leaving the "
+                         "ground) survives - required for leaps.")
     ap.add_argument("--align", default="bottom", choices=["bottom", "union"],
                     help="'+ bottom': each frame's lowest ink sits on the cell "
                          "bottom (feet stay planted when a character falls over); "
@@ -115,6 +120,10 @@ def main() -> int:
         print(f"  trimmed {args.trim} trailing frame(s); {len(frames)} remain")
 
     left, top, right, bottom = common_crop(frames)
+    if args.anchor == "canvas":
+        # Use the art's own canvas edges as the crop: the character's position
+        # inside the frame IS the animation, so nothing may be re-framed.
+        left, top, right, bottom = 0, 0, frames[0].width, frames[0].height
     ink_w, ink_h = right - left, bottom - top
     # One scale for the whole batch, driven by height so motion (a lunging
     # attack) does not shrink the character. `--scale-from` pins the scale to a
@@ -187,6 +196,12 @@ def main() -> int:
         "cell_height": cell_h,
         "source_crop": [left, top, right, bottom],
         "ink_height_px": int(ink_h),
+        # Row inside the cell (px from the top) where the character's feet rest.
+        # The sprite is centred on its origin, so the player script uses this to
+        # put the feet on the ground for EVERY cell size.
+        "ground_row_px": (cell_h - PADDING) if args.anchor == "ink"
+                         else int(round((360.0 / 512.0) * cell_h)),
+        "anchor": args.anchor,
         "align": args.align,
         "scale": round(scale, 6),
     }, indent=2) + "\n")

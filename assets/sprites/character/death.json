@@ -13,6 +13,8 @@
     362
   ],
   "ink_height_px": 193,
+  "ground_row_px": 220,
+  "anchor": "ink",
   "align": "union",
   "scale": 1.074286
 }

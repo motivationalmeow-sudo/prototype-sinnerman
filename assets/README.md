@@ -76,6 +76,23 @@ python3 tools/import_character_frames.py \
     --scale-from attack.json --align union
 ```
 
+**`--anchor canvas`** for anything with vertical staging — a jump, a fall, a
+bounce. By default each batch is cropped to its own ink and re-centred, which is
+right for in-place motion but destroys a leap: the artist drew the character
+*higher in the frame* as he left the ground, and re-cropping throws that away.
+Canvas mode keeps the 512×512 frame intact so the staging plays as drawn:
+
+```sh
+python3 tools/import_character_frames.py \
+    --source "/path/to/uploads" --anim jump \
+    --pattern "jump (*).png" --fps 14 --loop false \
+    --scale-from attack.json --anchor canvas --align union
+```
+
+Every json also records `ground_row_px` — the row inside the cell where the
+feet rest. `player.gd` uses it to put the feet exactly on the shelf for any
+cell size, which matters because cells differ a lot (212 px idle, 574 px jump).
+
 `--scale-from` reuses the first batch's px scale (one character, one size);
 `--align union` keeps one shared crop rectangle, which is right for in-place
 motion. Use `--align bottom` when the pose travels vertically (a fall) and you

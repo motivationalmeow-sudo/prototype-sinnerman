@@ -35,6 +35,10 @@ var cell_height: int = 0
 ## Scale the importer used (source px -> cell px), and this batch's ink height.
 var scale: float = 1.0
 var ink_height_px: int = 0
+## "ink" (tight, re-centred) or "canvas" (the artist's frame is the staging).
+var anchor: String = "ink"
+## Row inside the cell where the character's feet rest (px from cell top).
+var ground_row_px: float = 0.0
 
 var _texture: Texture2D = null
 var _frame: int = 0
@@ -67,6 +71,8 @@ static func load_into(target: Sprite3D, meta_path: String) -> CharacterAnim:
 	anim.cell_height = int(data.get("cell_height", 0))
 	anim.scale = maxf(0.0001, float(data.get("scale", 1.0)))
 	anim.ink_height_px = int(data.get("ink_height_px", anim.cell_height))
+	anim.anchor = str(data.get("anchor", "ink"))
+	anim.ground_row_px = float(data.get("ground_row_px", anim.cell_height))
 
 	var strip: String = str(data.get("strip", ""))
 	if not strip.is_empty():
@@ -90,6 +96,14 @@ static func load_into(target: Sprite3D, meta_path: String) -> CharacterAnim:
 func sprite_texture() -> Texture2D:
 	## The strip this animation plays (null if the PNG was not found).
 	return _texture
+
+
+func sprite_offset_y(pixel_size: float) -> float:
+	## Height of the sprite's origin above the ground, so the feet land on the
+	## shelf. Sprite3D is centred on its origin, so a cell of height H whose
+	## ground sits G rows from the top must be shifted up by
+	## (H/2 - (H - G)) * pixel_size = (G - H/2) * pixel_size.
+	return (ground_row_px - cell_height * 0.5) * pixel_size
 
 
 func metres_per_pixel(body_height_m: float, reference_ink_px: float) -> float:

@@ -457,8 +457,12 @@ def render(seed: int = 1, out: Path | None = None) -> Path:
     # Player: prefer real character art (a mid-attack pose) over the
     # placeholder billboard, so the preview shows what the game draws.
     PLAYER_Z = 2.4  # must match PLAYER_SPAWN in scripts/main.gd
+    # Idle pose with a mid-leap ghost beside it: the reference image shows the
+    # resting state, and the ghost proves vertical staging survives into the
+    # game (a jump cell is far taller than the character, but the feet stay on
+    # the shelf because of ground_row_px).
     player_tex, player_cell = character_frame("idle", preferred_frame=0), character_cell("idle")
-    player_h = standing_character_height()
+    player_h = (player_cell or 212) * (1.9 / 188.0)
     if player_tex is None:
         player_tex, player_h, player_cell = SPRITES / "player.png", 1.35, None
     add((0, 0, PLAYER_Z), lambda: (
