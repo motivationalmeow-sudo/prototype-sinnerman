@@ -7,8 +7,9 @@ extends CharacterBody3D
 ## registers move_* actions at runtime (see main.gd).
 ##
 ## The player cannot fight: 3 hearts, run and dash (i-frames) only.
-## Internally everything is 3D. get_global_mouse_position() returns a
-## point on the ground plane, which is all the aiming we need.
+## Everything here is 3D, so aiming is done by casting a ray from the camera
+## through the cursor onto the shelf (`_aim_point`); there is no 2D mouse
+## position in a 3D scene.
 
 signal health_changed(current: int, maximum: int)
 signal dashed
@@ -91,9 +92,10 @@ func try_dash() -> void:
 	if not active or _is_dashing or _dash_cooldown_left > 0.0:
 		return
 	# Dash toward the mouse cursor (aim), like a runner leaning into the run.
-	var to_mouse: Vector2 = get_global_mouse_position() - global_position
+	var to_mouse: Vector3 = _aim_point() - global_position
+	to_mouse.y = 0.0
 	if to_mouse.length() > 0.2:
-		_dash_direction = Vector3(to_mouse.x, 0.0, to_mouse.y).normalized()
+		_dash_direction = to_mouse.normalized()
 	else:
 		var input_dir: Vector2 = _get_input_direction()
 		if input_dir != Vector2.ZERO:
@@ -101,6 +103,28 @@ func try_dash() -> void:
 	_is_dashing = true
 	_dash_time_left = dash_duration
 	_dash_cooldown_left = dash_cooldown
+
+
+func _aim_point() -> Vector3:
+	## Where the cursor lands on the shelf.
+	##
+	## In 3D there is no "global mouse position": the cursor is a 2D point on
+	## the screen, so we cast a ray from the active camera through it and
+	## intersect it with the ground plane at y = 0.
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return global_position
+	var screen: Vector2 = get_viewport().get_mouse_position()
+	var from: Vector3 = camera.project_ray_origin(screen)
+	var direction: Vector3 = camera.project_ray_normal(screen)
+	# Ray/plane intersection with y = 0, solved directly so the result stays
+	# statically typed (Plane.intersects_ray returns a Variant).
+	if absf(direction.y) < 0.0001:
+		return global_position
+	var distance: float = -from.y / direction.y
+	if distance <= 0.0:
+		return global_position
+	return from + direction * distance
 
 
 func dash_cooldown_fraction() -> float:
