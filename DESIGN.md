@@ -10,6 +10,49 @@ run deals you a new floor.
 
 > *“Oh, Sinnerman, where you gonna run to?”*
 
+## Presentation: 2.5D, 3D world + 2D billboards
+
+The game is not 2D with fake depth and not 3D with fake art — it is a
+**real 3D stage with 2D characters standing in it**, the *Don't Starve /
+Paper Mario* trick:
+
+```
+                 camera (tilted 44°, FOV 34°, 14.5 m up)
+                                                     \        moonlight, fog, glow, shadows
+                            v
+  ┌─────────────────── 3D ────────────────────┐
+  │ cliff walls (stone-box meshes + moon rims)│
+  │  rock shelf (textured 3D plane)           │
+  │                                           │
+  │   ▮ player.png   ▮ hound.png   ▮ soul.png │  <- camera-facing
+  │      Sprite3D billboards (2D PNG art)     │     quads
+  │   (cylinder/sphere/capsule colliders)     │
+  └───────────────────────────────────────────┘
+```
+
+* **Physics is 3D.** `CharacterBody3D` for the Sinnerman and hounds,
+  `StaticBody3D` cylinders for rocks, `Area3D` boxes/spheres for pickups
+  and the portal. Movement, collisions, line-of-sight blocking and the
+  arena walls are ordinary 3D.
+* **Art is 2D.** Every visible thing that isn't the shelf is a
+  `Sprite3D` with `billboard = 1`: it always faces the camera, so a flat
+  PNG reads as a standing figure. `pixel_size` sets its height in metres.
+* **Why it works here:** the camera is fixed-pitch and never orbits, so
+  billboards never expose their flatness. Depth still matters: hounds
+  really are behind rocks, and the painter's-algorithm feel of nearer
+  sprites overlapping further ones comes for free from the depth buffer.
+* **Small 3D-only touches** sell the depth cheaply: shadow casting from
+  the moon light, `OmniLight3D` glows on the Sinnerman's eyes, hound eye
+  coals and souls, `CPUParticles3D` smoke on the hounds and mist drifting
+  along the north wall, fog, glow/bloom in the environment.
+* **Facing:** the hound PNG is drawn facing left, so the script flips
+  `flip_h` based on horizontal velocity — that single trick makes a flat
+  sprite feel like it is running in a direction.
+* **The stage is deliberately small:** 14 × 9.6 m of shelf. With 2D
+  billboards the value of a big arena is negative (everything shrinks);
+  a stage this size keeps a 1.8 m character ~50 px tall on a 1152×648
+  window while still leaving room to dodge.
+
 ## Song → mechanics mapping
 
 | Song verse | Game translation |
@@ -20,6 +63,17 @@ run deals you a new floor.
 | *Run to the Lord* | The portal (top of the floor) is the escape — it opens only after you gather souls. |
 | *Where you gonna run to?* (repeated, accelerating) | Waves of hounds, speeding up the longer the run lasts. The pressure never stops. |
 | *Sinnerman, where you gonna run to?* | The whole game: a pure chase. No combat, only movement mastery. |
+
+## Framing (why the camera looks like that)
+
+The camera is a fixed diorama view: eye 14.5 m up, pitched 44° down,
+34° FOV, slight follow of the player (max ±0.7 m) and a slow idle drift.
+That pitch was chosen from a fit search over pitch/height/FOV to
+**maximise character size while keeping the whole shelf in frame**:
+steeper pitch (the classic 60° "top-down" view) makes billboards
+foreshorten badly and shrinks characters by ~40%. The trade is a little
+more sky and a little more visible wall — which is exactly the diorama
+look we want.
 
 ## Core loop (one floor, ~2–4 minutes)
 

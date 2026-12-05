@@ -1,5 +1,5 @@
-extends CanvasLayer
 class_name HUD
+extends CanvasLayer
 ## All HUD / menu UI is built in code so the .tscn stays tiny and
 ## the whole look can be tweaked here (colours, fonts, layout).
 ## In the Godot editor you can also select this CanvasLayer and
@@ -26,6 +26,7 @@ var _dead_stats: Label
 func _ready() -> void:
 	layer = 10
 	_build_top_bar()
+	_build_title()
 	_build_message()
 	_build_panels()
 	_build_help()
@@ -117,30 +118,55 @@ func _make_label(text: String, font_size: int, pos: Vector2, color: Color = Colo
 
 
 func _build_top_bar() -> void:
+	# Translucent band with a bright hairline underneath, so the 2.5D
+	# diorama reads as the main event and the HUD floats above it.
 	var bar := ColorRect.new()
-	bar.color = Color(0.02, 0.03, 0.08, 0.85)
+	bar.color = Color(0.02, 0.03, 0.08, 0.62)
 	bar.position = Vector2(0, 0)
-	bar.size = Vector2(1152, 80)
+	bar.size = Vector2(1152, 74)
 	add_child(bar)
+	var line := ColorRect.new()
+	line.color = Color(0.35, 0.62, 0.95, 0.35)
+	line.position = Vector2(0, 74)
+	line.size = Vector2(1152, 2)
+	add_child(line)
 
-	_health_label = _make_label("HP  ♥♥♥", 26, Vector2(16, 8), Color(1.0, 0.45, 0.5))
-	_souls_label = _make_label("Souls:  0 / 5", 22, Vector2(16, 44), Color(0.45, 0.9, 1.0))
-	_time_label = _make_label("00:00", 30, Vector2(520, 18), Color.WHITE)
+	_health_label = _make_label("HP  ♥♥♥", 26, Vector2(16, 6), Color(1.0, 0.45, 0.5))
+	_souls_label = _make_label("Souls:  0 / 5", 22, Vector2(16, 42), Color(0.45, 0.9, 1.0))
+	_time_label = _make_label("00:00", 30, Vector2(0, 16), Color.WHITE)
+	_time_label.size = Vector2(1152, 40)
 	_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_best_label = _make_label("Best:  —", 18, Vector2(880, 10), Color(0.8, 0.8, 0.85))
-	_make_label("DASH", 14, Vector2(880, 38), Color(0.7, 0.8, 0.9))
+	# Best line sits left of the dash meter and is clipped to its slot so a
+	# long save string can never run off the screen.
+	_best_label = _make_label("Best:  —", 15, Vector2(736, 6), Color(0.8, 0.80, 0.86))
+	_best_label.size = Vector2(400, 22)
+	_best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_best_label.clip_text = true
+	_make_label("DASH", 13, Vector2(736, 28), Color(0.7, 0.8, 0.9))
 	_dash_bar = ProgressBar.new()
-	_dash_bar.position = Vector2(880, 56)
-	_dash_bar.size = Vector2(220, 14)
+	_dash_bar.position = Vector2(736, 46)
+	_dash_bar.size = Vector2(400, 12)
 	_dash_bar.min_value = 0.0
 	_dash_bar.max_value = 100.0
 	_dash_bar.value = 100.0
 	_dash_bar.show_percentage = false
+	_dash_bar.modulate = Color(0.4, 0.9, 1.0, 1.0)
 	add_child(_dash_bar)
 
 
+func _build_title() -> void:
+	var ankh := TextureRect.new()
+	ankh.texture = load("res://assets/sprites/ankh.png")
+	ankh.position = Vector2(544, 86)
+	ankh.size = Vector2(64, 64)
+	ankh.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ankh.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ankh.modulate = Color(1, 0.9, 0.6, 0.55)
+	add_child(ankh)
+
+
 func _build_message() -> void:
-	_message_label = _make_label("", 30, Vector2(176, 300), Color(1.0, 0.95, 0.7))
+	_message_label = _make_label("", 30, Vector2(176, 474), Color(1.0, 0.95, 0.7))
 	_message_label.size = Vector2(800, 44)
 	_message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -175,7 +201,9 @@ func _make_panel(title: String, body: String, button_text: String, is_start: boo
 	title_label.text = title
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_label.add_theme_font_size_override("font_size", 36)
-	title_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.6))
+	title_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.55))
+	title_label.add_theme_color_override("font_outline_color", Color(0.25, 0.1, 0.05, 0.85))
+	title_label.add_theme_constant_override("outline_size", 6)
 	vbox.add_child(title_label)
 
 	var body_label := Label.new()

@@ -17,3 +17,7 @@ exports/
 Thumbs.db
 *~
 *.swp
+
+# Python tooling
+__pycache__/
+*.pyc

@@ -1,5 +1,5 @@
-extends Node
 class_name AudioManager
+extends Node
 ## Tiny sound effects generated with tools/generate_audio.py
 ## (plain WAV files in assets/audio/). No audio files = no crash:
 ## missing sounds are simply skipped. Edit the sounds by replacing
@@ -16,9 +16,10 @@ const SOUND_PATHS := {
 	"click": "res://assets/audio/click.wav",
 }
 
+const PLAYER_COUNT := 6
+
 var _streams: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
-const PLAYER_COUNT := 6
 
 
 func _ready() -> void:
