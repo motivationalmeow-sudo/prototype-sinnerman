@@ -75,6 +75,7 @@ func _ready() -> void:
 	hud.restart_requested.connect(start_run)
 
 	player.active = false
+	player.attack_preview_pressed.connect(func() -> void: player.play_attack())
 	portal.global_position = PORTAL_POSITION
 	portal.set_closed()
 	hud.set_health(player.max_hp, player.max_hp)
@@ -331,6 +332,9 @@ func _setup_input_map() -> void:
 	_add_key_action("move_down", [KEY_S, KEY_DOWN])
 	_add_key_action("dash", [KEY_SPACE, KEY_SHIFT])
 	_add_key_action("restart", [KEY_R])
+	# Preview key for hand-drawn character animation while the combat design
+	# is still being decided; harmless when no attack art is configured.
+	_add_key_action("attack_preview", [KEY_F])
 
 
 func _add_key_action(action_name: String, keys: Array) -> void:

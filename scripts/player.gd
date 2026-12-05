@@ -12,6 +12,8 @@ extends CharacterBody3D
 ## position in a 3D scene.
 
 signal health_changed(current: int, maximum: int)
+## F was pressed: show the attack animation (preview while combat is undecided).
+signal attack_preview_pressed
 signal dashed
 signal hit
 signal died
@@ -24,6 +26,16 @@ const ARENA_MAX := Vector2(6.9, 4.8)
 # Centre height of the billboard (Sprite3D is centred, so half its world
 # height: 184 px * 0.0086 m/px / 2).
 const SPRITE_BASE_Y := 0.79
+
+# Hand-drawn character animation (optional). When empty the placeholder
+# player.png billboard is used, so the game always runs. When you have frames,
+# run tools/import_character_frames.py and paste the printed json path into the
+# matching field below (or select it in the Inspector).
+@export_file("*.json") var attack_anim_path: String = ""
+@export_file("*.json") var walk_anim_path: String = ""
+@export_file("*.json") var idle_anim_path: String = ""
+## World height of the drawn character in metres.
+@export var character_height: float = 1.9
 
 @export var max_hp: int = 3
 @export var move_speed: float = 4.4
@@ -47,6 +59,12 @@ var _knockback: Vector3 = Vector3.ZERO
 var _blink_time: float = 0.0
 var _squash: float = 1.0
 
+var _attack_anim: CharacterAnim = null
+var _walk_anim: CharacterAnim = null
+var _idle_anim: CharacterAnim = null
+var _current_anim: CharacterAnim = null
+var _moving: bool = false
+
 @onready var sprite: Sprite3D = $Sprite
 @onready var glow: OmniLight3D = $Glow
 @onready var trail: CPUParticles3D = $DashTrail
@@ -55,6 +73,46 @@ var _squash: float = 1.0
 func _ready() -> void:
 	current_hp = max_hp
 	health_changed.emit(current_hp, max_hp)
+	_setup_character()
+
+
+func _setup_character() -> void:
+	## Prefer real character art when it exists; otherwise keep the placeholder
+	## billboard so the game is always playable.
+	_attack_anim = CharacterAnim.load_into(sprite, attack_anim_path)
+	_walk_anim = CharacterAnim.load_into(sprite, walk_anim_path)
+	_idle_anim = CharacterAnim.load_into(sprite, idle_anim_path)
+	# Only one of them may own the sprite's texture; the first that loaded wins.
+	_current_anim = null
+	for anim in [_idle_anim, _walk_anim, _attack_anim]:
+		if anim != null:
+			_current_anim = anim
+			break
+	if _current_anim == null:
+		return
+	# The static PNG's scale is meaningless for a strip; size by cell instead.
+	sprite.hframes = _current_anim.frame_count
+	sprite.vframes = 1
+	sprite.region_enabled = true
+	sprite.region_rect = Rect2(
+		0, 0, float(_current_anim.cell_width), float(_current_anim.cell_height))
+	sprite.pixel_size = character_height / float(maxi(1, _current_anim.cell_height))
+	sprite.position.y = character_height * 0.5
+	if _idle_anim != null:
+		_current_anim = _idle_anim
+		_current_anim.play("idle", true)
+	elif _walk_anim != null:
+		_current_anim = _walk_anim
+		_current_anim.play("walk", true)
+
+
+func play_attack() -> void:
+	## One-shot attack animation. Used by main.gd/debug input; harmless when no
+	## attack art is configured.
+	if _attack_anim == null:
+		return
+	_attack_anim.play("attack", false)
+	_current_anim = _attack_anim
 
 
 func reset_player(spawn_position: Vector3) -> void:
@@ -72,6 +130,14 @@ func reset_player(spawn_position: Vector3) -> void:
 	if trail != null:
 		trail.emitting = false
 	health_changed.emit(current_hp, max_hp)
+
+
+func _process(_delta: float) -> void:
+	# Keyboard shortcut to audition the attack animation.
+	if active and InputMap.has_action("attack_preview") \
+			and Input.is_action_just_pressed("attack_preview"):
+		attack_preview_pressed.emit()
+		play_attack()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -216,17 +282,27 @@ func _physics_process(delta: float) -> void:
 	pos.y = 0.0
 	global_position = pos
 
-	# Billboard lean: squash/stretch + a slight hop while dashing.
-	if sprite != null:
+	# Animated character: pick walk / idle from the actual speed and advance.
+	_moving = Vector2(velocity.x, velocity.z).length() > 0.4
+	if _current_anim != null and _current_anim != _attack_anim:
+		if _moving and _current_anim != _walk_anim and _walk_anim != null:
+			_current_anim = _walk_anim
+			_current_anim.play("walk", true)
+		elif not _moving and _current_anim != _idle_anim and _idle_anim != null:
+			_current_anim = _idle_anim
+			_current_anim.play("idle", true)
+	if _current_anim != null:
+		_current_anim.tick(delta)
+	elif sprite != null:
+		# Placeholder art only: squash/stretch + a slight hop while dashing.
 		var s: float = lerpf(1.0, _squash, 0.8)
 		sprite.scale = Vector3(s, 2.0 - s, 1.0)
 		var bob: float = sin(Time.get_ticks_msec() * 0.012) * 0.02
 		sprite.position.y = SPRITE_BASE_Y + bob + (0.05 if _is_dashing else 0.0)
-		# Small hue shift while invulnerable.
-		if _invuln_time_left > 0.0:
-			glow.light_energy = 2.4
-		else:
-			glow.light_energy = 1.4
+
+	# Glow reacts to i-frames whether or not the character is animated.
+	if glow != null:
+		glow.light_energy = 2.4 if _invuln_time_left > 0.0 else 1.4
 
 
 func _set_sprite_alpha(a: float) -> void:

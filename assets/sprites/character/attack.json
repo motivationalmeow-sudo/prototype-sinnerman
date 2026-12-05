@@ -1,0 +1,16 @@
+{
+  "anim": "attack",
+  "strip": "attack_strip.png",
+  "frames": 13,
+  "fps": 16.0,
+  "loop": false,
+  "cell_width": 272,
+  "cell_height": 212,
+  "source_crop": [
+    164,
+    185,
+    394,
+    360
+  ],
+  "scale": 1.0743
+}

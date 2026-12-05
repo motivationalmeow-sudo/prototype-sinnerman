@@ -24,6 +24,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# ext_resource id -> script source text, filled per scene while parsing.
+SCRIPT_SOURCES: dict[str, str] = {}
+
 # Properties that are valid on *every* Object / Node (so always allowed).
 COMMON = {
     "name", "unique_name_in_owner", "owner", "script", "metadata/_edit_lock_",
@@ -151,6 +154,10 @@ def parse_tscn(path: Path) -> tuple[list[str], list[str], list[str], list[str]]:
     text = path.read_text()
     sections = [x for x in re.split(r"^\[", text, flags=re.M) if x.strip()][1:]
     ext_ids, sub_ids, node_headers, prop_sections = [], [], [], []
+    SCRIPT_SOURCES.clear()
+    for m in re.finditer(r'\[ext_resource type="Script" path="res://([^"]+)" id="([^"]+)"\]', text):
+        f = ROOT / m.group(1)
+        SCRIPT_SOURCES[m.group(2)] = f.read_text() if f.exists() else ""
     for sec in sections:
         head, _, body = sec.partition("]\n")
         head = "[" + head + "]"
@@ -181,6 +188,17 @@ def props_of(body: str) -> list[tuple[str, str]]:
         if m:
             out.append((m.group(1), m.group(2)))
     return out
+
+
+EXPORT_RE = re.compile(r"^@export[^\n]*\bvar\s+(\w+)", re.M)
+
+
+def script_exports(body: str) -> set[str]:
+    """`@export`ed variable names of a node's attached script (scene-settable)."""
+    m = re.search(r'script = ExtResource\("([^"]+)"\)', body)
+    if not m:
+        return set()
+    return set(EXPORT_RE.findall(SCRIPT_SOURCES.get(m.group(1), "")))
 
 
 def check_scene(path: Path, msgs: list[str]) -> None:
@@ -223,8 +241,9 @@ def check_scene(path: Path, msgs: list[str]) -> None:
                 continue
             if ntype not in KNOWN_TYPES:
                 fail(msgs, f"{rel}: unknown node type {ntype} ({nname})")
+            exported = script_exports(body)
             for key, val in props_of(body):
-                if key in COMMON:
+                if key in COMMON or key in exported:
                     pass
                 elif key.startswith("metadata/") or key.startswith("theme_override_"):
                     pass
@@ -309,8 +328,11 @@ def check_scripts(msgs: list[str]) -> None:
             if cm.group(1) in class_names:
                 fail(msgs, f"{rel}: duplicate class_name {cm.group(1)}")
             class_names[cm.group(1)] = path
-        # res:// refs
-        for ref in re.findall(r'res://([^"\']+)', text):
+        # res:// refs, ignoring comment lines (documentation may name a path
+        # that does not exist yet, e.g. an optional art slot).
+        code = "\n".join(ln for ln in text.split("\n")
+                         if not ln.lstrip().startswith("#"))
+        for ref in re.findall(r'res://([^"\']+)', code):
             if "*" in ref or ref.endswith("/"):
                 continue
             if not (ROOT / ref).exists() and not ref.endswith(".uid"):

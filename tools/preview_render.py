@@ -19,8 +19,10 @@ from __future__ import annotations
 import argparse
 import math
 import random
+import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -223,11 +225,45 @@ def draw_walls(base: Image.Image, cam: Camera, half_x: float, half_z: float) -> 
     return base
 
 
+CHARACTER = ROOT / "assets" / "sprites" / "character"
+
+
+def character_cell(anim: str):
+    """Cell height (px) of an imported animation strip, or None."""
+    meta = CHARACTER / f"{anim}.json"
+    if not meta.exists():
+        return None
+    data = json.loads(meta.read_text())
+    return int(data.get("cell_height", 0)) or None
+
+
+def character_frame(anim: str, preferred_frame: int = 0):
+    """Extract one cell of an imported strip as a temp PNG; returns its path."""
+    meta = CHARACTER / f"{anim}.json"
+    if not meta.exists():
+        return None
+    data = json.loads(meta.read_text())
+    strip = CHARACTER / str(data.get("strip", ""))
+    if not strip.exists():
+        return None
+    cw, ch = int(data["cell_width"]), int(data["cell_height"])
+    frames = int(data.get("frames", 1))
+    idx = max(0, min(frames - 1, preferred_frame))
+    img = Image.open(strip).convert("RGBA").crop((idx * cw, 0, (idx + 1) * cw, ch))
+    out = Path(tempfile.gettempdir()) / f"preview_{anim}_{idx}.png"
+    img.save(out)
+    return out
+
+
 def billboard_paste(base: Image.Image, cam: Camera, path: Path, pos, size_m,
                     flip=False, modulate=(1.0, 1.0, 1.0, 1.0), glow_color=None,
-                    glow_scale=1.0) -> None:
+                    glow_scale=1.0, cell_height: int | None = None) -> None:
     """Paste a sprite as a camera-facing billboard standing on `pos`."""
     sprite = Image.open(path).convert("RGBA")
+    if cell_height:
+        # Strip cell: the sprite is N cells wide, so the *cell* is the quad.
+        sprite = sprite.crop((0, 0, int(sprite.width * cell_height / sprite.height),
+                              cell_height))
     aspect = sprite.width / sprite.height
     world_h = size_m
     # pixel_size = size_m / sprite height (metres per pixel)
@@ -392,9 +428,18 @@ def render(seed: int = 1, out: Path | None = None) -> Path:
         shadow_blob(base, cam, (0, 0, -4.2), 0.9, 70),
         billboard_paste(base, cam, SPRITES / "portal_open.png", (0, 0, -4.2), 2.35,
                         glow_color=(90, 235, 255, 1.0), glow_scale=1.5)))
-    add((0, 0, 3.7), lambda: (
-        shadow_blob(base, cam, (0, 0, 3.7), 0.45),
-        billboard_paste(base, cam, SPRITES / "player.png", (0, 0, 3.7), 1.35,
+    # Player: prefer real character art (middle frame of the strip) over the
+    # placeholder billboard, so the preview shows what the game draws.
+    PLAYER_Z = 2.4  # must match PLAYER_SPAWN in scripts/main.gd
+    player_tex, player_h = character_frame("idle", preferred_frame=0), 1.9
+    if player_tex is None:
+        player_tex, player_h = character_frame("attack", preferred_frame=6), 1.66
+    if player_tex is None:
+        player_tex, player_h = SPRITES / "player.png", 1.35
+    add((0, 0, PLAYER_Z), lambda: (
+        shadow_blob(base, cam, (0, 0, PLAYER_Z), 0.45),
+        billboard_paste(base, cam, player_tex, (0, 0, PLAYER_Z), player_h,
+                        cell_height=character_cell("idle") or character_cell("attack"),
                         glow_color=(255, 140, 100, 0.7), glow_scale=1.1)))
 
     # Far objects first.

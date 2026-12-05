@@ -238,7 +238,8 @@ def check_script(path: Path, classes: dict[str, dict], by_class: dict[str, str],
                 msgs.append(f"{rel}:{line_no}: {cls}.{meth}() is not a method of {cls}")
         # Unqualified calls: could be a local func/variable or an inherited method
         for name in CALL_RE.findall(line):
-            if name in NOT_METHODS or name in BUILTIN_TYPES or name in known:
+            if name in NOT_METHODS or name in ANNOTATIONS or name in BUILTIN_TYPES \
+                    or name in known:
                 continue
             if name[0].isupper():
                 continue  # likely a type/cast/enum constructor
@@ -296,6 +297,15 @@ def scene_node_types(path: Path) -> dict[str, str]:
 GLOBAL_FUNCS: set[str] = set()
 
 # GDScript language constructs, not engine methods (and not in @GlobalScope).
+# GDScript annotations are keywords, not methods (`@export_file("*.json")`).
+ANNOTATIONS = {"export", "export_range", "export_enum", "export_exp_easing",
+               "export_flags", "export_file", "export_dir", "export_multiline",
+               "export_color_no_alpha", "export_node_path", "export_placeholder",
+               "export_storage", "export_custom", "export_group", "export_subgroup",
+               "export_tool_button", "export_category", "onready", "tool", "icon",
+               "warning_ignore", "warning_ignore_start", "warning_ignore_restore",
+               "rpc", "static_unload", "abstract"}
+
 SCRIPT_BUILTINS = {"preload", "load", "print", "printerr", "printraw", "prints",
                    "printt", "push_error", "push_warning", "assert", "str", "int",
                    "float", "bool", "range", "len", "sign", "abs", "min", "max",

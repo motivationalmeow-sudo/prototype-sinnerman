@@ -116,6 +116,21 @@ Want a different art style? Replace the PNGs in `assets/sprites/` — the
 scenes reference them by path, so nothing else changes. Or edit
 `tools/generate_sprites.py` and re-run it to regenerate all of them.
 
+### Hand-drawn character animation
+
+Drop a batch of frames (one PNG per frame, transparent background, shared
+baseline) and run:
+
+```sh
+python3 tools/import_character_frames.py \
+    --source ~/Downloads --anim attack --pattern "attack (*).png" --fps 16 --loop false
+```
+
+It writes `assets/sprites/character/attack_strip.png` plus `attack.json`, then
+set `attack_anim_path` on the `Player` node to
+`res://assets/sprites/character/attack.json`. **F** plays the attack in-game for
+auditioning. Full details in `assets/README.md`.
+
 ---
 
 ## Regenerating assets
