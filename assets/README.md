@@ -124,6 +124,7 @@ sits each frame on the bottom padding so the feet stay planted.
 | animation | frames | fps | trigger |
 |---|---|---|---|
 | idle | 4 | 6 (loop) | standing still |
+| walk | 8 | 12 (loop) | moving slowly; 0.667 s cycle |
 | attack | 13 | 16 | **F** (combat still undesigned) |
 | hit | 3 | 12 | damage taken, flips with knockback |
 | death | 5 | 10 | HP reaches 0 |
@@ -136,7 +137,7 @@ kept for a tumble variant. Either way the sheet is retimed to `dash_duration`,
 so the animation and the i-frames end together.
 | slide | 5 | 28 → retimed | **dash (default)**; authored 0.179 s vs the 0.18 s dash, so retiming is negligible |
 | roll | 7 | 24 → retimed | dash (alternative, `dash_style = Roll`); compressed from 0.29 s |
-| run | 8 | 16 (loop) | moving; 0.5 s cycle, frames 4 and 8 are drawn airborne; playback rate follows ground speed (0.35–1.25×) so the feet do not skate |
+| run | 8 | 16 (loop) | moving fast; 0.5 s cycle, frames 4 and 8 are drawn airborne; playback rate follows ground speed (0.35–1.25×) so the feet do not skate |
 
 The set is complete: **idle, run, attack, hit, death, jump, roll**. With a run
 cycle on disk the procedural gait in `player.gd::_update_gait()` reduces to the

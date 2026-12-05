@@ -511,7 +511,7 @@ def render(seed: int = 1, out: Path | None = None) -> Path:
                         glow_color=(90, 235, 255, 1.0), glow_scale=1.5)))
     # Player: the character's own ink, at the size and height the game draws it.
     PLAYER_Z = 2.4  # must match PLAYER_SPAWN in scripts/main.gd
-    player_tex, player_h, player_lift = character_figure("run", preferred_frame=4)
+    player_tex, player_h, player_lift = character_figure("run", preferred_frame=3)
     player_cell = None
     if player_tex is None:
         player_tex, player_h, player_lift = SPRITES / "player.png", 1.35, 0.0

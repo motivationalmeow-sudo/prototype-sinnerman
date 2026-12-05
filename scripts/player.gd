@@ -33,6 +33,7 @@ const SPRITE_BASE_Y := 0.79
 # matching field below (or select it in the Inspector).
 @export_file("*.json") var attack_anim_path: String = ""
 @export_file("*.json") var run_anim_path: String = ""
+@export_file("*.json") var walk_anim_path: String = ""
 @export_file("*.json") var idle_anim_path: String = ""
 @export_file("*.json") var death_anim_path: String = ""
 @export_file("*.json") var hit_anim_path: String = ""
@@ -71,6 +72,7 @@ var _squash: float = 1.0
 
 var _attack_anim: CharacterAnim = null
 var _run_anim: CharacterAnim = null
+var _walk_anim: CharacterAnim = null
 var _idle_anim: CharacterAnim = null
 var _death_anim: CharacterAnim = null
 var _hit_anim: CharacterAnim = null
@@ -109,6 +111,7 @@ func _setup_character() -> void:
 	## billboard so the game is always playable.
 	_attack_anim = CharacterAnim.load_into(sprite, attack_anim_path)
 	_run_anim = CharacterAnim.load_into(sprite, run_anim_path)
+	_walk_anim = CharacterAnim.load_into(sprite, walk_anim_path)
 	_idle_anim = CharacterAnim.load_into(sprite, idle_anim_path)
 	_death_anim = CharacterAnim.load_into(sprite, death_anim_path)
 	_hit_anim = CharacterAnim.load_into(sprite, hit_anim_path)
@@ -117,8 +120,8 @@ func _setup_character() -> void:
 	_slide_anim = CharacterAnim.load_into(sprite, slide_anim_path)
 	# Only one of them may own the sprite's texture; the first that loaded wins.
 	_current_anim = null
-	for anim in [_idle_anim, _run_anim, _attack_anim, _hit_anim, _jump_anim,
-			_slide_anim, _roll_anim, _death_anim]:
+	for anim in [_idle_anim, _walk_anim, _run_anim, _attack_anim, _hit_anim,
+			_jump_anim, _slide_anim, _roll_anim, _death_anim]:
 		if anim != null:
 			_current_anim = anim
 			break
@@ -142,7 +145,7 @@ func _standing_ink_px() -> float:
 	## whatever the motion needs - a death fall is taller than the character, a
 	## jump is taller still - so using them as the reference would shrink him.
 	var tallest: float = 0.0
-	for anim in [_idle_anim, _run_anim, _attack_anim, _hit_anim]:
+	for anim in [_idle_anim, _run_anim, _walk_anim, _attack_anim, _hit_anim]:
 		if anim == null or anim.anchor != "ink":
 			continue
 		tallest = maxf(tallest, float(anim.ink_height_px) * anim.scale)
@@ -454,6 +457,25 @@ func _physics_process(delta: float) -> void:
 		glow.light_energy = 2.4 if _invuln_time_left > 0.0 else 1.4
 
 
+func _movement_anim(speed: float) -> CharacterAnim:
+	## Walk at a stroll, run at full tilt, idle when stopped.
+	##
+	## Hysteresis: the switch between walk and run happens at a different speed
+	## depending on which one is playing, so hovering exactly on the threshold
+	## cannot flicker between the two sheets every frame.
+	var ratio: float = speed / maxf(0.001, move_speed)
+	if ratio <= 0.06:
+		return null
+	var threshold: float = 0.62
+	if _current_anim == _run_anim:
+		threshold = 0.52
+	if ratio >= threshold and _run_anim != null:
+		return _run_anim
+	if _walk_anim != null:
+		return _walk_anim
+	return _run_anim
+
+
 func _update_gait(planar_speed: float, delta: float) -> void:
 	## Only used when there is NO run cycle on disk.
 	##
@@ -468,10 +490,12 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 		sprite.rotation.z = _lean
 		# Match the stride to the ground speed so the feet do not skate: at full
 		# speed the cycle runs at its authored rate, slower when easing off.
-		if _run_anim != null and _run_anim.fps > 0.0:
-			var authored: float = 16.0
+		if _current_anim != null and _current_anim.fps > 0.0:
+			# Cadence tracks ground speed so the feet do not skate; each sheet
+			# scales from its own authored rate (walk 12 fps, run 16 fps).
+			var authored: float = 12.0 if _current_anim == _walk_anim else 16.0
 			var wanted: float = clampf(planar_speed / move_speed, 0.35, 1.25) * authored
-			_run_anim.fps = lerpf(_run_anim.fps, wanted, clampf(delta * 6.0, 0.0, 1.0))
+			_current_anim.fps = lerpf(_current_anim.fps, wanted, clampf(delta * 6.0, 0.0, 1.0))
 		return
 	var gait_weight: float = clampf(planar_speed / move_speed, 0.0, 1.0)
 	if gait_weight <= 0.05:
