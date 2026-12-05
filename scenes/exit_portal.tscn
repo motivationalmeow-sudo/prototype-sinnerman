@@ -1,30 +1,43 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/exit_portal.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/portal_closed.png" id="2"]
 
-[sub_resource type="CircleShape2D" id="CircleShape2D_1"]
-radius = 36.0
+[sub_resource type="BoxShape3D" id="BoxShape3D_gate"]
+size = Vector3(1.6, 2.2, 1.0)
 
-[node name="ExitPortal" type="Area2D"]
+[node name="ExitPortal" type="Area3D"]
 collision_layer = 8
 collision_mask = 1
 script = ExtResource("1")
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
-shape = SubResource("CircleShape2D_1")
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
+shape = SubResource("BoxShape3D_gate")
 
-[node name="Visual" type="Polygon2D" parent="."]
-color = Color(0.3, 0.3, 0.35, 0.85)
-polygon = PackedVector2Array(32, 0, 27.7, 16, 16, 27.7, 0, 32, -16, 27.7, -27.7, 16, -32, 0, -27.7, -16, -16, -27.7, 0, -32, 16, -27.7, 27.7, -16)
+[node name="Sprite" type="Sprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.42, 0)
+texture = ExtResource("2")
+pixel_size = 0.0092
+alpha_cut = 0
+texture_filter = 3
+billboard = 1
+render_priority = 1
+modulate = Color(0.8, 0.82, 0.92, 1)
 
-[node name="Inner" type="Polygon2D" parent="."]
-color = Color(0.15, 0.15, 0.2, 0.9)
-polygon = PackedVector2Array(20, 0, 17.3, 10, 10, 17.3, 0, 20, -10, 17.3, -17.3, 10, -20, 0, -17.3, -10, -10, -17.3, 0, -20, 10, -17.3, 17.3, -10)
+[node name="Light" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+light_color = Color(0.4, 0.9, 1, 1)
+light_energy = 0.2
+omni_range = 2.5
 
-[node name="Label" type="Label" parent="."]
-offset_left = -50.0
-offset_top = -12.0
-offset_right = 50.0
-offset_bottom = 28.0
+[node name="Label" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.15, 0)
+pixel_size = 0.006
+billboard = 1
+no_depth_test = true
 text = "PORTAL (closed)"
-horizontal_alignment = 1
+font_size = 64
+outline_size = 18
+outline_modulate = Color(0.02, 0.02, 0.06, 0.9)
+modulate = Color(0.6, 0.62, 0.7, 1)

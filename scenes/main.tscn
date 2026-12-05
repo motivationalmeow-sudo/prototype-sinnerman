@@ -1,64 +1,262 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=29 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
-[ext_resource type="Script" path="res://scripts/background.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/camera_rig.gd" id="11"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://scenes/exit_portal.tscn" id="4"]
 [ext_resource type="Script" path="res://scripts/hud.gd" id="5"]
 [ext_resource type="Script" path="res://scripts/audio_manager.gd" id="6"]
+[ext_resource type="Texture2D" path="res://assets/textures/ground.png" id="7"]
+[ext_resource type="Texture2D" path="res://assets/textures/sea.png" id="8"]
+[ext_resource type="Texture2D" path="res://assets/textures/vignette.png" id="9"]
+[ext_resource type="Texture2D" path="res://assets/textures/smoke.png" id="10"]
+[ext_resource type="Texture2D" path="res://assets/textures/cliff.png" id="12"]
+[ext_resource type="Texture2D" path="res://assets/textures/cliff_cap.png" id="13"]
 
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_top"]
-size = Vector2(1152, 88)
+[sub_resource type="Environment" id="Environment_night"]
+background_mode = 1
+background_color = Color(0.015, 0.02, 0.045, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.32, 0.4, 0.68, 1)
+ambient_light_energy = 0.9
+tonemap_mode = 2
+glow_enabled = true
+glow_intensity = 0.9
+glow_strength = 1.1
+glow_bloom = 0.12
+glow_blend_mode = 1
+fog_enabled = true
+fog_light_color = Color(0.05, 0.09, 0.18, 1)
+fog_density = 0.012
+adjustment_enabled = true
+adjustment_contrast = 1.08
+adjustment_saturation = 1.12
 
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_bottom"]
-size = Vector2(1152, 40)
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sea"]
+uv1_scale = Vector3(9, 9, 1)
+albedo_texture = ExtResource("8")
+roughness = 0.2
+metallic = 0.35
+emission_enabled = true
+emission = Color(0.02, 0.05, 0.1, 1)
 
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_left"]
-size = Vector2(40, 648)
+[sub_resource type="PlaneMesh" id="PlaneMesh_sea"]
+material = SubResource("StandardMaterial3D_sea")
+size = Vector2(70, 70)
 
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_right"]
-size = Vector2(40, 648)
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
+uv1_scale = Vector3(3.6, 2.4, 1)
+albedo_texture = ExtResource("7")
+albedo_color = Color(1.15, 1.18, 1.25, 1)
+roughness = 0.6
+metallic = 0.1
 
-[node name="Main" type="Node2D"]
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+material = SubResource("StandardMaterial3D_ground")
+size = Vector2(14.0, 9.6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_smoke"]
+transparency = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+billboard_mode = 1
+albedo_texture = ExtResource("10")
+albedo_color = Color(0.5, 0.55, 0.75, 0.18)
+
+[sub_resource type="QuadMesh" id="QuadMesh_smoke"]
+material = SubResource("StandardMaterial3D_smoke")
+size = Vector2(1, 1)
+
+[sub_resource type="Gradient" id="Gradient_mist"]
+offsets = PackedFloat32Array(0, 0.6, 1)
+colors = PackedColorArray(0.5, 0.6, 0.85, 0.16, 0.4, 0.5, 0.75, 0.1, 0.3, 0.4, 0.6, 0)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cliff"]
+uv1_scale = Vector3(6, 3, 1)
+albedo_texture = ExtResource("12")
+roughness = 0.8
+metallic = 0.05
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cap"]
+transparency = 1
+shading_mode = 0
+albedo_texture = ExtResource("13")
+albedo_color = Color(0.9, 1.0, 1.1, 0.85)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wall_north"]
+material = SubResource("StandardMaterial3D_cliff")
+size = Vector3(14.4, 2.6, 0.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wall_south"]
+material = SubResource("StandardMaterial3D_cliff")
+size = Vector3(14.4, 2.6, 0.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wall_east"]
+material = SubResource("StandardMaterial3D_cliff")
+size = Vector3(0.6, 2.6, 10.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wall_west"]
+material = SubResource("StandardMaterial3D_cliff")
+size = Vector3(0.6, 2.6, 10.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wall_ns"]
+size = Vector3(25.6, 2.6, 0.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wall_ew"]
+size = Vector3(0.8, 2.6, 15.8)
+
+[node name="Main" type="Node3D"]
 script = ExtResource("1")
 
-[node name="Background" type="Node2D" parent="."]
-script = ExtResource("2")
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_night")
 
-[node name="Walls" type="StaticBody2D" parent="."]
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.788011, 0, 0.615661, 0.522111, 0.529919, -0.668271, -0.326251, 0.848048, 0.417582, 0, 12, 0)
+light_color = Color(0.62, 0.72, 1, 1)
+light_energy = 1.15
+shadow_enabled = true
+
+[node name="Fill" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.766044, 0, -0.642788, -0.368688, 0.819152, 0.439385, 0.526541, 0.573576, -0.627507, 0, 8, 0)
+light_color = Color(1, 0.45, 0.3, 1)
+light_energy = 0.18
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("11")
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+transform = Transform3D(1, 0, 0, 0, 0.71934, -0.694658, 0, 0.694658, 0.71934, 0, 14.5, 13.25)
+current = true
+fov = 34.0
+near = 0.5
+far = 90.0
+
+[node name="Arena" type="Node3D" parent="."]
+
+[node name="Sea" type="MeshInstance3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.16, 0)
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_sea")
+
+[node name="Ground" type="MeshInstance3D" parent="Arena"]
+mesh = SubResource("PlaneMesh_ground")
+
+[node name="Mist" type="CPUParticles3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, -4.9)
+amount = 60
+lifetime = 7.0
+local_coords = false
+mesh = SubResource("QuadMesh_smoke")
+emission_shape = 3
+emission_box_extents = Vector3(7.0, 0.4, 1.6)
+direction = Vector3(0, 1, 0)
+spread = 25.0
+gravity = Vector3(0, 0.05, 0)
+initial_velocity_min = 0.05
+initial_velocity_max = 0.3
+scale_amount_min = 2.0
+scale_amount_max = 4.0
+color_initial_ramp = SubResource("Gradient_mist")
+
+[node name="Walls" type="StaticBody3D" parent="Arena"]
 collision_layer = 2
 collision_mask = 0
 
-[node name="Top" type="CollisionShape2D" parent="Walls"]
-position = Vector2(576, 44)
-shape = SubResource("RectangleShape2D_top")
+[node name="North" type="CollisionShape3D" parent="Arena/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, -5.1)
+shape = SubResource("BoxShape3D_wall_ns")
 
-[node name="Bottom" type="CollisionShape2D" parent="Walls"]
-position = Vector2(576, 628)
-shape = SubResource("RectangleShape2D_bottom")
+[node name="South" type="CollisionShape3D" parent="Arena/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 5.1)
+shape = SubResource("BoxShape3D_wall_ns")
 
-[node name="Left" type="CollisionShape2D" parent="Walls"]
-position = Vector2(20, 324)
-shape = SubResource("RectangleShape2D_left")
+[node name="East" type="CollisionShape3D" parent="Arena/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.2, 1.3, 0)
+shape = SubResource("BoxShape3D_wall_ew")
 
-[node name="Right" type="CollisionShape2D" parent="Walls"]
-position = Vector2(1132, 324)
-shape = SubResource("RectangleShape2D_right")
+[node name="West" type="CollisionShape3D" parent="Arena/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.2, 1.3, 0)
+shape = SubResource("BoxShape3D_wall_ew")
 
-[node name="Rocks" type="Node2D" parent="."]
+[node name="NorthMesh" type="MeshInstance3D" parent="Arena/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, -5.1)
+mesh = SubResource("BoxMesh_wall_north")
 
-[node name="Pickups" type="Node2D" parent="."]
+[node name="SouthMesh" type="MeshInstance3D" parent="Arena/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 5.1)
+mesh = SubResource("BoxMesh_wall_south")
 
-[node name="Enemies" type="Node2D" parent="."]
+[node name="EastMesh" type="MeshInstance3D" parent="Arena/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.2, 1.3, 0)
+mesh = SubResource("BoxMesh_wall_east")
+
+[node name="WestMesh" type="MeshInstance3D" parent="Arena/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.2, 1.3, 0)
+mesh = SubResource("BoxMesh_wall_west")
+
+[node name="Caps" type="Node3D" parent="Arena"]
+
+[node name="North" type="Sprite3D" parent="Arena/Caps"]
+transform = Transform3D(11.25, 0, 0, 0, 1, 0, 0, 0, 0.9, 0.0, 2.63, -5.1)
+texture = ExtResource("13")
+pixel_size = 0.01
+alpha_cut = 0
+billboard = 0
+axis = 1
+modulate = Color(0.55, 0.62, 0.78, 1)
+
+[node name="South" type="Sprite3D" parent="Arena/Caps"]
+transform = Transform3D(11.25, 0, 0, 0, 1, 0, 0, 0, 0.9, 0.0, 2.63, 5.1)
+texture = ExtResource("13")
+pixel_size = 0.01
+alpha_cut = 0
+billboard = 0
+axis = 1
+modulate = Color(0.55, 0.62, 0.78, 1)
+
+[node name="East" type="Sprite3D" parent="Arena/Caps"]
+transform = Transform3D(0, 0, -8.0, 0, 1, 0, 0.9, 0, 0, 7.2, 2.63, 0.0)
+texture = ExtResource("13")
+pixel_size = 0.01
+alpha_cut = 0
+billboard = 0
+axis = 1
+modulate = Color(0.55, 0.62, 0.78, 1)
+
+[node name="West" type="Sprite3D" parent="Arena/Caps"]
+transform = Transform3D(0, 0, 8.0, 0, 1, 0, -0.9, 0, 0, -7.2, 2.63, 0.0)
+texture = ExtResource("13")
+pixel_size = 0.01
+alpha_cut = 0
+billboard = 0
+axis = 1
+modulate = Color(0.55, 0.62, 0.78, 1)
+
+[node name="Rocks" type="Node3D" parent="."]
+
+[node name="Pickups" type="Node3D" parent="."]
+
+[node name="Enemies" type="Node3D" parent="."]
 
 [node name="ExitPortal" parent="." instance=ExtResource("4")]
-position = Vector2(576, 150)
 
 [node name="Player" parent="." instance=ExtResource("3")]
-position = Vector2(576, 520)
 
 [node name="AudioManager" type="Node" parent="."]
 script = ExtResource("6")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 script = ExtResource("5")
+
+[node name="Vignette" type="CanvasLayer" parent="."]
+layer = 5
+
+[node name="Image" type="TextureRect" parent="Vignette"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("9")
+expand_mode = 1
+stretch_mode = 6

@@ -1,35 +1,39 @@
-extends Node2D
-## SINNERMAN: RUN — game manager / roguelike loop.
+extends Node3D
+## SINNERMAN: RUN — game manager / roguelike loop (2.5D build).
 ##
-## One floor, dealt fresh every run:
+## One floor, dealt fresh every run on a 3D rock shelf:
 ##   rocks (random) -> souls (random) -> hounds (waves) -> portal.
 ## Collect souls, open the portal, escape. Die, and the floor is
 ## re-dealt. Best souls / fastest escape are saved to
 ## user://sinnerman_save.cfg.
 ##
-## Edit difficulty in the Inspector: souls_required, rock_count,
-## enemy_spawn_interval, max_enemies, enemy_speed_start, etc.
+## The world is 3D (physics + camera); everything you see standing on it
+## is a 2D PNG billboard. Edit difficulty in the Inspector:
+## souls_required, rock_count, enemy_spawn_interval, max_enemies, etc.
 
 enum State { MENU, PLAYING, WIN, DEAD }
 
-@export var souls_required: int = 5
-@export var rock_count: int = 7
-@export var heart_count: int = 1
-@export var enemy_spawn_interval: float = 11.0
-@export var max_enemies: int = 6
-@export var initial_enemies: int = 2
-@export var enemy_speed_start: float = 135.0
-@export var enemy_speed_per_second: float = 0.35
-@export var enemy_speed_max: float = 190.0
 
-const ARENA_RECT := Rect2(56, 104, 1040, 488)
-const PLAYER_SPAWN := Vector2(576, 520)
-const PORTAL_POSITION := Vector2(576, 150)
+const ARENA_MIN := Vector2(-6.7, -4.6)   # x, z
+const ARENA_MAX := Vector2(6.7, 4.6)
+const PLAYER_SPAWN := Vector3(0.0, 0.0, 3.7)
+const PORTAL_POSITION := Vector3(0.0, 0.0, -4.2)
 const SAVE_PATH := "user://sinnerman_save.cfg"
+const SPAWN_MARGIN := 1.2
 
 const EnemyScene = preload("res://scenes/enemy.tscn")
 const PickupScene = preload("res://scenes/pickup.tscn")
 const RockScene = preload("res://scenes/rock.tscn")
+
+@export var souls_required: int = 5
+@export var rock_count: int = 6
+@export var heart_count: int = 1
+@export var enemy_spawn_interval: float = 11.0
+@export var max_enemies: int = 6
+@export var initial_enemies: int = 2
+@export var enemy_speed_start: float = 2.8
+@export var enemy_speed_per_second: float = 0.009
+@export var enemy_speed_max: float = 4.0
 
 var state: State = State.MENU
 var souls_collected: int = 0
@@ -42,13 +46,14 @@ var _best_time: float = 0.0  # 0 = no win yet
 var _runs_played: int = 0
 var _wins: int = 0
 
+@onready var camera_rig = $CameraRig
 @onready var player: Player = $Player
 @onready var portal: ExitPortal = $ExitPortal
 @onready var hud: HUD = $HUD
 @onready var audio: AudioManager = $AudioManager
-@onready var rocks_node: Node2D = $Rocks
-@onready var pickups_node: Node2D = $Pickups
-@onready var enemies_node: Node2D = $Enemies
+@onready var rocks_node: Node3D = $Rocks
+@onready var pickups_node: Node3D = $Pickups
+@onready var enemies_node: Node3D = $Enemies
 
 
 func _ready() -> void:
@@ -65,6 +70,7 @@ func _ready() -> void:
 	hud.restart_requested.connect(start_run)
 
 	player.active = false
+	portal.global_position = PORTAL_POSITION
 	portal.set_closed()
 	hud.set_health(player.max_hp, player.max_hp)
 	hud.set_souls(0, souls_required)
@@ -134,12 +140,16 @@ func start_run() -> void:
 
 func _on_player_hit() -> void:
 	audio.play("hit")
+	if camera_rig != null:
+		camera_rig.add_shake(0.9)
 	hud.show_message("The hounds got you!", 1.2)
 
 
 func _on_player_died() -> void:
 	state = State.DEAD
 	audio.play("lose")
+	if camera_rig != null:
+		camera_rig.add_shake(1.4)
 	_freeze_enemies()
 	if souls_collected > _best_souls:
 		_best_souls = souls_collected
@@ -164,9 +174,12 @@ func _on_portal_entered() -> void:
 	player.active = false
 	_freeze_enemies()
 	hud.set_best(_best_text())
-	hud.show_win_panel(
-		"You ran to the Lord and escaped.\n\nTime:  %s\nSouls:  %d / %d\nRuns played:  %d\n\n%s\n\nPress R or click below for a new floor."
-		% [_format_time(run_time), souls_collected, souls_required, _runs_played, _best_text()])
+	var stats := (
+		"You ran to the Lord and escaped.\n\n"
+		+ "Time:  %s\nSouls:  %d / %d\nRuns played:  %d\n\n%s\n\n"
+		+ "Press R or click below for a new floor."
+	) % [_format_time(run_time), souls_collected, souls_required, _runs_played, _best_text()]
+	hud.show_win_panel(stats)
 
 
 func _on_pickup_collected(pickup: Pickup) -> void:
@@ -191,30 +204,38 @@ func _on_pickup_collected(pickup: Pickup) -> void:
 # --- Spawning (the procedural floor) --------------------------------------
 
 func _spawn_rocks() -> void:
-	var placed: Array[Vector2] = [PLAYER_SPAWN, PORTAL_POSITION]
+	var placed: Array[Vector2] = [
+		Vector2(PLAYER_SPAWN.x, PLAYER_SPAWN.z),
+		Vector2(PORTAL_POSITION.x, PORTAL_POSITION.z),
+	]
 	for i in rock_count:
-		var pos: Vector2 = _random_arena_position(placed, [170.0, 130.0])
+		var pos: Vector2 = _random_arena_position(placed, [2.4, 1.9])
 		placed.append(pos)
-		var rock := RockScene.instantiate() as Node2D
-		rock.position = pos
+		var rock := RockScene.instantiate() as Rock
+		rock.position = Vector3(pos.x, 0.0, pos.y)
 		rocks_node.add_child(rock)
 
 
 func _spawn_souls() -> void:
-	var avoid: Array[Vector2] = [PLAYER_SPAWN, PORTAL_POSITION]
+	var avoid: Array[Vector2] = [
+		Vector2(PLAYER_SPAWN.x, PLAYER_SPAWN.z),
+		Vector2(PORTAL_POSITION.x, PORTAL_POSITION.z),
+	]
 	for child in rocks_node.get_children():
-		avoid.append((child as Node2D).position)
+		var rock_node := child as Node3D
+		if rock_node != null:
+			avoid.append(Vector2(rock_node.position.x, rock_node.position.z))
 	for i in souls_required:
-		var pos: Vector2 = _random_arena_position(avoid, [90.0, 90.0])
+		var pos: Vector2 = _random_arena_position(avoid, [1.4, 1.4])
 		avoid.append(pos)
-		_spawn_pickup(Pickup.Kind.SOUL, pos)
+		_spawn_pickup(Pickup.Kind.SOUL, Vector3(pos.x, 0.0, pos.y))
 	for i in heart_count:
-		var pos: Vector2 = _random_arena_position(avoid, [90.0, 90.0])
+		var pos: Vector2 = _random_arena_position(avoid, [1.4, 1.4])
 		avoid.append(pos)
-		_spawn_pickup(Pickup.Kind.HEART, pos)
+		_spawn_pickup(Pickup.Kind.HEART, Vector3(pos.x, 0.0, pos.y))
 
 
-func _spawn_pickup(kind: Pickup.Kind, pos: Vector2) -> void:
+func _spawn_pickup(kind: Pickup.Kind, pos: Vector3) -> void:
 	var pickup := PickupScene.instantiate() as Pickup
 	pickup.kind = kind
 	pickup.position = pos
@@ -226,7 +247,8 @@ func _spawn_enemy() -> void:
 	var enemy := EnemyScene.instantiate() as Enemy
 	enemy.position = _random_edge_position()
 	enemy.target = player
-	var speed: float = minf(enemy_speed_start + run_time * enemy_speed_per_second, enemy_speed_max)
+	var speed: float = minf(
+		enemy_speed_start + run_time * enemy_speed_per_second, enemy_speed_max)
 	enemy.set_speed(speed)
 	enemies_node.add_child(enemy)
 
@@ -235,8 +257,8 @@ func _random_arena_position(avoid: Array, min_distances: Array) -> Vector2:
 	# Try a few times to find a spot far enough from everything in `avoid`.
 	for attempt in 24:
 		var pos := Vector2(
-			_rng.randf_range(ARENA_RECT.position.x + 40.0, ARENA_RECT.end.x - 40.0),
-			_rng.randf_range(ARENA_RECT.position.y + 40.0, ARENA_RECT.end.y - 40.0))
+			_rng.randf_range(ARENA_MIN.x + SPAWN_MARGIN, ARENA_MAX.x - SPAWN_MARGIN),
+			_rng.randf_range(ARENA_MIN.y + SPAWN_MARGIN, ARENA_MAX.y - SPAWN_MARGIN))
 		var ok := true
 		for j in avoid.size():
 			var needed: float = float(min_distances[mini(j, min_distances.size() - 1)])
@@ -246,20 +268,20 @@ func _random_arena_position(avoid: Array, min_distances: Array) -> Vector2:
 				break
 		if ok:
 			return pos
-	return Vector2(_rng.randf_range(200.0, 950.0), _rng.randf_range(200.0, 500.0))
+	return Vector2(_rng.randf_range(-3.0, 3.0), _rng.randf_range(-2.0, 2.0))
 
 
-func _random_edge_position() -> Vector2:
+func _random_edge_position() -> Vector3:
 	var edge: int = _rng.randi_range(0, 3)
 	match edge:
 		0:
-			return Vector2(_rng.randf_range(ARENA_RECT.position.x, ARENA_RECT.end.x), ARENA_RECT.position.y + 24.0)
+			return Vector3(_rng.randf_range(ARENA_MIN.x, ARENA_MAX.x), 0.0, ARENA_MIN.y + 0.6)
 		1:
-			return Vector2(_rng.randf_range(ARENA_RECT.position.x, ARENA_RECT.end.x), ARENA_RECT.end.y - 24.0)
+			return Vector3(_rng.randf_range(ARENA_MIN.x, ARENA_MAX.x), 0.0, ARENA_MAX.y - 0.6)
 		2:
-			return Vector2(ARENA_RECT.position.x + 24.0, _rng.randf_range(ARENA_RECT.position.y, ARENA_RECT.end.y))
+			return Vector3(ARENA_MIN.x + 0.6, 0.0, _rng.randf_range(ARENA_MIN.y, ARENA_MAX.y))
 		_:
-			return Vector2(ARENA_RECT.end.x - 24.0, _rng.randf_range(ARENA_RECT.position.y, ARENA_RECT.end.y))
+			return Vector3(ARENA_MAX.x - 0.6, 0.0, _rng.randf_range(ARENA_MIN.y, ARENA_MAX.y))
 
 
 func _freeze_enemies() -> void:
@@ -300,7 +322,7 @@ func _add_key_action(action_name: String, keys: Array) -> void:
 
 func _best_text() -> String:
 	var best_time_text: String = _format_time(_best_time) if _best_time > 0.0 else "—"
-	return "Best:  %d souls  •  fastest escape: %s  •  wins: %d" % [_best_souls, best_time_text, _wins]
+	return "Best: %d souls · fastest %s · %d wins" % [_best_souls, best_time_text, _wins]
 
 
 func _format_time(seconds: float) -> String:

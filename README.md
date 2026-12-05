@@ -1,35 +1,36 @@
 # SINNERMAN: RUN
 
-A tiny **roguelike chase-escape prototype** inspired by the song
+A tiny **2.5D roguelike chase-escape prototype** inspired by the song
 *"Sinnerman"* — *“Oh, Sinnerman, where you gonna run to?”*
 
 You are the Sinnerman. The hounds are coming. You cannot fight —
 you can only **run**. Collect souls, open the portal, escape.
 Die, and a new floor is dealt. That is the roguelike.
 
-Built with **Godot 4.3** for **PC** (Windows / Linux / macOS).
-All assets are Godot-editable: scenes, scripts, and colours live
-in the editor — no baked-in binary assets required.
+**2.5D** here means what it says: the world is a real 3D scene — a
+raised sea-rock shelf with stone walls, moonlight, fog and a tilted
+camera — and every *character, rock, soul and portal is a 2D PNG
+billboard* standing in it. Physics and the camera are 3D; the art is 2D.
+
+![SINNERMAN: RUN](preview/frame.png)
 
 ---
 
 ## Quick start (Godot editor)
 
 1. Install **Godot 4.3** (or newer 4.x) from <https://godotengine.org/download>
-2. Open Godot → **Import…** → select this folder's `project.godot`
-3. Press **F5** (Run Project) or the ▶ button. The main scene is
-   `scenes/main.tscn`.
+2. Godot → **Import…** → select this folder's `project.godot`
+3. Press **F5** (Run Project). Main scene: `scenes/main.tscn`.
 
 No export templates or addons needed to play in the editor.
 
 ### Export a PC build
 
-1. In Godot: **Project → Export… → Add… → Windows Desktop** (or Linux/macOS)
+1. **Project → Export… → Add… → Windows Desktop** (or Linux/macOS)
 2. Set the export path (e.g. `build/sinnerman.exe`)
 3. Install the matching export templates when prompted, then **Export Project**
 
-A starter `export_presets.cfg` is included — edit it in the
-Export dialog if needed.
+A starter `export_presets.cfg` is included.
 
 ---
 
@@ -37,83 +38,140 @@ Export dialog if needed.
 
 | Input | Action |
 |---|---|
-| **WASD / Arrow keys** | Move |
-| **Mouse** | Aim (you face the cursor) |
-| **Left Click / Space / Shift** | **Dash** toward the mouse — brief i-frames, slips past hounds |
-| **R** | Restart run (new floor) |
-| **Enter** | Start / restart from menu |
+| **WASD / Arrow keys** | Move (3D ground plane) |
+| **Mouse** | Aim — your dash goes toward the cursor |
+| **Left click / Space / Shift** | Dash (brief i-frames: slip *through* hounds) |
+| **R** | Restart the run |
+| **Enter** | Start / restart |
 
-**Goal:** collect **5 souls** → the portal opens → touch the portal to escape.
+**Goal:** collect **5 souls** to open the portal at the top of the shelf,
+then stand in the portal to escape. Hounds cannot be killed. Rocks block
+them — break the chase behind a rock, then dash across open ground.
 
-**Rules of the run:**
-- Hounds (black, red eyes) chase you. Touch = lose 1 ♥ (3 ♥ total).
-- You have **no attack**. Rocks block hounds — run behind them.
-- Dash has a cooldown (see the DASH bar, top right).
-- New hounds spawn in waves, and they get faster the longer you run.
-- A heart pickup heals 1 ♥.
-- Death = permadeath. A fresh floor (new rocks, souls, spawns) is dealt every run.
-- Your best souls / fastest escape are saved (`user://sinnerman_save.cfg`).
+- 3 hearts. Each hound touch costs one. No hearts = permadeath, new floor.
+- Hound waves get faster and more frequent the longer a run lasts.
+- Best souls / fastest escape / runs / wins persist in
+  `user://sinnerman_save.cfg`.
 
 ---
 
-## Project layout
+## What's in the repo
 
 ```
-project.godot            Godot 4.3 project (1152×648, GL Compatibility)
-icon.svg                 Project icon (edit in any SVG editor / Godot)
+project.godot            Godot 4.3 project (GL Compatibility, 1152x648)
 scenes/
-  main.tscn              Root scene: background, walls, containers, HUD
-  player.tscn            The Sinnerman (CharacterBody2D + Polygon2D cloak)
-  enemy.tscn             A Hound (chase AI, red eyes)
-  pickup.tscn            Soul / Heart (Area2D, `kind` in Inspector)
-  rock.tscn              Rock obstacle (random shape per spawn)
-  exit_portal.tscn       Portal to the Lord (closed → open)
+  main.tscn              3D world: camera rig, lights, fog, rock shelf,
+                         cliff walls, mist, HUD, vignette, spawn containers
+  player.tscn            CharacterBody3D + Sprite3D billboard + dash trail
+  enemy.tscn             Hound: CharacterBody3D + billboard + eye light + smoke
+  rock.tscn              Cylinder collision + boulder billboard (random art)
+  pickup.tscn            Area3D + soul/heart billboard + halo + ground glow
+  exit_portal.tscn       Area3D + portal billboard (closed/open) + Label3D
 scripts/
-  main.gd                Game manager: states, procedural floor, waves, save
-  player.gd              Movement, dash, HP, knockback, i-frames
-  enemy.gd               Chase AI, separation, wobble, catch check
-  pickup.gd              Bob / spin / collect
-  rock.gd                Random rock shape, size, colour
-  exit_portal.gd         Closed/open states, spin / pulse
-  hud.gd                 All UI built in code (labels, panels, buttons)
-  background.gd          Sea/rock floor drawn in code (colours editable)
-  audio_manager.gd       Loads assets/audio/*.wav by name
+  main.gd                game states, procedural floor, waves, save file
+  player.gd              movement, mouse-aimed dash, i-frames, knockback
+  enemy.gd               chase AI, separation, wobble, flip-to-run billboard
+  camera_rig.gd          framed diorama camera: drift, follow, shake
+  rock.gd                per-rock random size/height/art/tint
+  pickup.gd              bob/spin/pulse billboard, collection
+  exit_portal.gd         closed/open states, glow, win trigger
+  hud.gd                 all HUD/menus built in code
+  audio_manager.gd       generated SFX, loaded by name
 assets/
-  audio/*.wav            Generated SFX (see tools/generate_audio.py)
+  sprites/*.png          2D billboards (player, hound, rocks, soul, heart,
+                         portal closed/open, ankh)
+  textures/*.png         ground, sea, cliff, cliff cap, smoke, soft dot,
+                         vignette
+  audio/*.wav            8 generated sound effects
 tools/
-  generate_audio.py      Regenerate the WAV sound effects (stdlib only)
-DESIGN.md                Game design doc: theme, loop, roadmap
+  generate_sprites.py    regenerates every PNG billboard/texture
+  generate_audio.py      regenerates every WAV
+  preview_render.py      offline composition render of the 3D framing
+  validate_project.py    static validator (see below)
+preview/frame.png        rendered preview of the actual camera framing
 ```
-
-### Editing assets in Godot
-
-Everything visual is a **Polygon2D** node in a scene, or a colour
-export in a script — select any node in the editor and tweak it:
-
-- **Player cloak / face / eyes:** `scenes/player.tscn` → `Visual`, `Face`, `EyeL/R`
-- **Hound look:** `scenes/enemy.tscn` → `Visual`, `EarL/R`, `EyeL/R`
-- **Soul / heart colours:** `scenes/pickup.tscn` (or `scripts/pickup.gd`)
-- **Rock size:** `scenes/rock.tscn` → `min_radius` / `max_radius` in Inspector
-- **Floor / sea colours:** `scripts/background.gd` exports
-- **Difficulty:** `scenes/main.tscn` → `Main` node exports
-  (`souls_required`, `rock_count`, `enemy_spawn_interval`, speeds…)
-- **Sounds:** replace files in `assets/audio/` (WAV/OGG), or re-run
-  `python3 tools/generate_audio.py`
-
-To add real sprite textures later: import a PNG into `assets/`,
-then add a `Sprite2D` child to `player.tscn` / `enemy.tscn` and
-assign the texture in the Inspector. The Polygon2D visuals can
-stay as a fallback / shadow.
 
 ---
 
-## Design notes
+## Editing the look (all in Godot)
 
-See [DESIGN.md](DESIGN.md) for the full design doc: song verses →
-mechanics mapping, the roguelike loop, and a roadmap (more floors,
-hound types, a proper soundtrack, sprite art, export presets…).
+Everything is data in scenes, no code changes needed for art passes:
 
-## Status
+* **Camera** — `Main/CameraRig/Camera3D`: pitch (currently 44° down),
+  FOV 34°, eye height 14.5 m. `CameraRig` exports follow strength and
+  screen-shake feel.
+* **Light & mood** — `Main/WorldEnvironment`: moonlight colour/energy,
+  ambient, glow/bloom, fog density, contrast/saturation.
+* **Shelf & walls** — `Arena/Ground`, `Arena/Walls/*Mesh` and
+  `Arena/Caps` (moonlit wall rims).
+* **Characters** — each `.tscn` has a `Sprite3D` with `billboard = 1`
+  (always faces the camera) and a `pixel_size` that sets its height in
+  metres. Swap the PNG in the Inspector to reskin instantly.
+* **Difficulty** — select `Main` in `main.tscn`: `souls_required`,
+  `rock_count`, `heart_count`, `enemy_spawn_interval`, `max_enemies`,
+  `enemy_speed_start/_per_second/_max`.
 
-Tiny prototype: **1 floor, fully playable loop** (menu → run →
-win/dead → new run). Next steps are listed in DESIGN.md.
+Want a different art style? Replace the PNGs in `assets/sprites/` — the
+scenes reference them by path, so nothing else changes. Or edit
+`tools/generate_sprites.py` and re-run it to regenerate all of them.
+
+---
+
+## Regenerating assets
+
+```sh
+pip install --break-system-packages Pillow numpy
+python3 tools/generate_sprites.py   # all PNGs
+python3 tools/generate_audio.py     # all WAVs
+```
+
+Godot imports the PNGs on first open. Set **Filter** on the Sprite3D
+(`texture_filter = 3` = linear mipmaps) for smooth downscaling, as done
+here.
+
+---
+
+## Validation without the editor
+
+The authoring environment had no Godot binary, so two checks ship with
+the project:
+
+```sh
+gdlint scripts/*.gd              # GDScript parse + style
+python3 tools/validate_project.py
+python3 tools/preview_render.py  # writes preview/frame.png
+```
+
+`validate_project.py` checks every `res://` path exists, `load_steps`
+counts, `$Node` paths match their scenes, `class_name` uniqueness, that
+each node property is a real Godot 4.3 property for that node type (the
+table was extracted from `godotengine/godot@4.3-stable`), that no
+transform has a mirrored basis, and that the camera actually frames the
+whole shelf inside the 16:9 window without hiding the floor under the HUD.
+
+`preview_render.py` projects the *real* camera transform and pastes the
+*real* PNGs as billboards, so the framing in `preview/frame.png` is what
+the game will show (subject to Godot's lighting/shadow nuances).
+
+---
+
+## Controls recap / troubleshooting
+
+* **Nothing happens on F5?** Make sure `scenes/main.tscn` is the main
+  scene (Project → Project Settings → Run → Main Scene), or run
+  `scenes/main.tscn` directly with F6.
+* **Sprites look blurry?** Lower `pixel_size`, or set the Sprite3D
+  `texture_filter` to *Nearest* for a pixel-art look.
+* **Too easy / too hard?** The `Main` exports scale the whole difficulty
+  curve; `enemy_speed_start` and `enemy_spawn_interval` are the two big
+  levers.
+* **Window too small?** `display/window/size/viewport_*` in
+  `project.godot`; the game stretches with `canvas_items` + `keep`.
+
+---
+
+## Roadmap
+
+See `DESIGN.md` for the song-verse → mechanic mapping and the next steps
+(hound variants, floors 2+, a soundtrack loop, real painted sprite
+sheets).

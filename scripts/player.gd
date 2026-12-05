@@ -1,25 +1,36 @@
-extends CharacterBody2D
 class_name Player
-## The Sinnerman. You cannot fight — you can only run and dash.
-## Movement is read from physical keys (WASD / arrows) so the game
-## works even before InputMap actions are defined in Project Settings.
-## Main also registers move_* actions at runtime (see main.gd).
+extends CharacterBody3D
+## The Sinnerman — a 3D physics body wearing a 2D billboard sprite.
+##
+## Movement is read from physical keys (WASD / arrows) so the game works
+## even before InputMap actions are defined in Project Settings; Main also
+## registers move_* actions at runtime (see main.gd).
+##
+## The player cannot fight: 3 hearts, run and dash (i-frames) only.
+## Internally everything is 3D. get_global_mouse_position() returns a
+## point on the ground plane, which is all the aiming we need.
 
 signal health_changed(current: int, maximum: int)
 signal dashed
 signal hit
 signal died
 
+
+# Arena bounds in metres (must match the walls in scenes/main.tscn).
+const ARENA_MIN := Vector2(-6.9, -4.8)
+const ARENA_MAX := Vector2(6.9, 4.8)
+
+# Centre height of the billboard (Sprite3D is centred, so half its world
+# height: 184 px * 0.0086 m/px / 2).
+const SPRITE_BASE_Y := 0.79
+
 @export var max_hp: int = 3
-@export var move_speed: float = 230.0
-@export var dash_speed: float = 680.0
+@export var move_speed: float = 4.4
+@export var dash_speed: float = 13.5
 @export var dash_duration: float = 0.18
 @export var dash_cooldown: float = 1.1
 @export var invulnerability_time: float = 0.9
-
-# Arena bounds (must match the walls in scenes/main.tscn).
-const ARENA_MIN := Vector2(56, 104)
-const ARENA_MAX := Vector2(1096, 592)
+@export var knockback_strength: float = 6.0
 
 var current_hp: int = 3
 var active: bool = false
@@ -28,12 +39,14 @@ var _is_dashing: bool = false
 var _dash_time_left: float = 0.0
 var _dash_cooldown_left: float = 0.0
 var _invuln_time_left: float = 0.0
-var _dash_direction: Vector2 = Vector2.RIGHT
-var _knockback: Vector2 = Vector2.ZERO
+var _dash_direction: Vector3 = Vector3.FORWARD
+var _knockback: Vector3 = Vector3.ZERO
 var _blink_time: float = 0.0
+var _squash: float = 1.0
 
-@onready var visual: Polygon2D = $Visual
-@onready var face: Polygon2D = $Face
+@onready var sprite: Sprite3D = $Sprite
+@onready var glow: OmniLight3D = $Glow
+@onready var trail: CPUParticles3D = $DashTrail
 
 
 func _ready() -> void:
@@ -41,16 +54,20 @@ func _ready() -> void:
 	health_changed.emit(current_hp, max_hp)
 
 
-func reset_player(spawn_position: Vector2) -> void:
+func reset_player(spawn_position: Vector3) -> void:
 	global_position = spawn_position
+	velocity = Vector3.ZERO
 	current_hp = max_hp
 	_is_dashing = false
 	_dash_time_left = 0.0
 	_dash_cooldown_left = 0.0
 	_invuln_time_left = 0.0
-	_knockback = Vector2.ZERO
+	_knockback = Vector3.ZERO
+	_squash = 1.0
 	active = true
-	visual.modulate = Color(1, 1, 1, 1)
+	_set_sprite_alpha(1.0)
+	if trail != null:
+		trail.emitting = false
 	health_changed.emit(current_hp, max_hp)
 
 
@@ -73,18 +90,17 @@ func _unhandled_input(event: InputEvent) -> void:
 func try_dash() -> void:
 	if not active or _is_dashing or _dash_cooldown_left > 0.0:
 		return
-	# Dash toward the mouse (aim), like a runner leaning into the run.
+	# Dash toward the mouse cursor (aim), like a runner leaning into the run.
 	var to_mouse: Vector2 = get_global_mouse_position() - global_position
-	if to_mouse.length() > 4.0:
-		_dash_direction = to_mouse.normalized()
+	if to_mouse.length() > 0.2:
+		_dash_direction = Vector3(to_mouse.x, 0.0, to_mouse.y).normalized()
 	else:
 		var input_dir: Vector2 = _get_input_direction()
 		if input_dir != Vector2.ZERO:
-			_dash_direction = input_dir
+			_dash_direction = Vector3(input_dir.x, 0.0, input_dir.y).normalized()
 	_is_dashing = true
 	_dash_time_left = dash_duration
 	_dash_cooldown_left = dash_cooldown
-	dashed.emit()
 
 
 func dash_cooldown_fraction() -> float:
@@ -94,20 +110,21 @@ func dash_cooldown_fraction() -> float:
 	return clampf(1.0 - (_dash_cooldown_left / dash_cooldown), 0.0, 1.0)
 
 
-func take_damage(from_position: Vector2) -> void:
+func take_damage(from_position: Vector3) -> void:
 	if not active or _invuln_time_left > 0.0 or _is_dashing:
 		# Dashing gives brief i-frames: you slip past the hounds.
 		return
 	current_hp -= 1
 	_invuln_time_left = invulnerability_time
-	var away: Vector2 = global_position - from_position
-	if away.length() > 0.1:
-		_knockback = away.normalized() * 340.0
+	var away: Vector3 = global_position - from_position
+	away.y = 0.0
+	if away.length() > 0.05:
+		_knockback = away.normalized() * knockback_strength
 	health_changed.emit(current_hp, max_hp)
 	hit.emit()
 	if current_hp <= 0:
 		active = false
-		velocity = Vector2.ZERO
+		velocity = Vector3.ZERO
 		died.emit()
 
 
@@ -126,36 +143,66 @@ func _physics_process(delta: float) -> void:
 		_blink_time += delta
 		# Blink while invulnerable so the player reads the hit.
 		if fmod(_blink_time, 0.16) < 0.08:
-			visual.modulate = Color(1, 1, 1, 0.45)
+			_set_sprite_alpha(0.4)
 		else:
-			visual.modulate = Color(1, 1, 1, 1)
+			_set_sprite_alpha(1.0)
 	else:
-		visual.modulate = Color(1, 1, 1, 1)
+		_set_sprite_alpha(1.0)
 
 	if not active:
-		velocity = Vector2.ZERO
+		velocity.x = 0.0
+		velocity.z = 0.0
 		move_and_slide()
 		return
 
-	# Face the mouse: the cloak polygon points up (-Y) in the scene,
-	# so rotate by mouse angle + 90 degrees.
-	var to_mouse: Vector2 = get_global_mouse_position() - global_position
-	if to_mouse.length() > 4.0:
-		rotation = to_mouse.angle() + PI / 2.0
-
 	if _is_dashing:
-		velocity = _dash_direction * dash_speed
+		velocity.x = _dash_direction.x * dash_speed
+		velocity.z = _dash_direction.z * dash_speed
 		_dash_time_left -= delta
 		if _dash_time_left <= 0.0:
 			_is_dashing = false
+		# Lean into the dash: stretch the billboard along motion, and kick
+		# out a little dust/light trail.
+		_squash = lerpf(_squash, 1.16, delta * 18.0)
+		if trail != null:
+			trail.emitting = true
 	else:
 		var input_dir: Vector2 = _get_input_direction()
-		velocity = input_dir * move_speed + _knockback
-		_knockback = _knockback.move_toward(Vector2.ZERO, 1400.0 * delta)
+		velocity.x = input_dir.x * move_speed + _knockback.x
+		velocity.z = input_dir.y * move_speed + _knockback.z
+		_knockback = _knockback.move_toward(Vector3.ZERO, 42.0 * delta)
+		_squash = lerpf(_squash, 1.0, delta * 10.0)
+		if trail != null:
+			trail.emitting = false
 
 	move_and_slide()
+
 	# Safety clamp in case a wall is missing / edited away.
-	global_position = global_position.clamp(ARENA_MIN, ARENA_MAX)
+	var pos := global_position
+	pos.x = clampf(pos.x, ARENA_MIN.x, ARENA_MAX.x)
+	pos.z = clampf(pos.z, ARENA_MIN.y, ARENA_MAX.y)
+	pos.y = 0.0
+	global_position = pos
+
+	# Billboard lean: squash/stretch + a slight hop while dashing.
+	if sprite != null:
+		var s: float = lerpf(1.0, _squash, 0.8)
+		sprite.scale = Vector3(s, 2.0 - s, 1.0)
+		var bob: float = sin(Time.get_ticks_msec() * 0.012) * 0.02
+		sprite.position.y = SPRITE_BASE_Y + bob + (0.05 if _is_dashing else 0.0)
+		# Small hue shift while invulnerable.
+		if _invuln_time_left > 0.0:
+			glow.light_energy = 2.4
+		else:
+			glow.light_energy = 1.4
+
+
+func _set_sprite_alpha(a: float) -> void:
+	if sprite == null:
+		return
+	var c: Color = sprite.modulate
+	c.a = a
+	sprite.modulate = c
 
 
 func _get_input_direction() -> Vector2:
