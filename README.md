@@ -149,6 +149,16 @@ counts, `$Node` paths match their scenes, `class_name` uniqueness, that no
 transform has a mirrored basis, and that the camera actually frames the
 whole shelf inside the 16:9 window without hiding the floor under the HUD.
 
+The transforms deserve one warning: `.tscn` stores `Transform3D` as basis
+**rows** followed by the origin, so a node's local axes are the *columns* of
+those nine numbers. Reading them as axes transposes the basis, and a transposed
+rotation matrix is the inverse — a camera pitched 44° down becomes one pitched
+44° up. That is precisely what happened here: the preview tool transposed them,
+drew a convincing diorama while the engine rendered nothing but sky, and the
+validator's framing maths agreed with the preview. Both readers are fixed, and
+both now refuse a camera whose forward vector does not point down
+(`validate_project.py` reports `Camera3D looks UP at the sky`).
+
 `check_api.py` is the one that catches editor errors like
 `Function "get_global_mouse_position()" not found in base self`: it parses
 every call in every script and every property in every scene, then verifies

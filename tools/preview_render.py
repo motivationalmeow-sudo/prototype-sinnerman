@@ -40,7 +40,11 @@ def read_transform(block: str) -> tuple[np.ndarray, np.ndarray]:
     if not m:
         return np.eye(3), np.zeros(3)
     n = [float(x) for x in m.group(1).split(",")]
-    basis = np.array([n[0:3], n[3:6], n[6:9]]).T  # columns = local axes
+    # Godot writes Transform3D as basis ROWS followed by the origin
+    # (core/variant/variant_parser.cpp, case Variant::TRANSFORM3D), so the
+    # matrix is used directly and the local axes are its COLUMNS:
+    # axis_i = basis[:, i]. Do not transpose.
+    basis = np.array([n[0:3], n[3:6], n[6:9]], dtype=float)
     return basis, np.array(n[9:12])
 
 
@@ -73,12 +77,20 @@ def load_shapes():
 # ---------------------------------------------------------------- projection
 class Camera:
     def __init__(self, cam, rig, fov, w=W, h=H):
+        # `basis` maps local axes to world columns (see read_transform).
         basis, origin = cam
         self.basis = basis
         self.eye = origin + rig[1]
-        self.fwd = -basis[:, 2]
+        self.fwd = -basis[:, 2]   # Godot cameras look down local -Z
         self.right = basis[:, 0]
         self.up = basis[:, 1]
+        # Sanity: a diorama camera must look down at the shelf. If this ever
+        # fails the scene camera is pitched the wrong way and the engine shows
+        # nothing but sky (that is exactly what shipped once).
+        if self.fwd[1] >= -0.2:
+            raise SystemExit(
+                f"preview: camera is not looking down at the shelf "
+                f"(forward={np.round(self.fwd, 3)}). Check main.tscn/Camera3D.")
         self.t = math.tan(math.radians(fov) / 2.0)
         self.aspect = w / h
         self.w, self.h = w, h

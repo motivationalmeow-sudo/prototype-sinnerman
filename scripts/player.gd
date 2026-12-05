@@ -31,6 +31,8 @@ const SPRITE_BASE_Y := 0.79
 @export var dash_duration: float = 0.18
 @export var dash_cooldown: float = 1.1
 @export var invulnerability_time: float = 0.9
+## Grace period at the start of a run, before the hounds can land a hit.
+@export var spawn_grace_time: float = 1.4
 @export var knockback_strength: float = 6.0
 
 var current_hp: int = 3
@@ -62,7 +64,7 @@ func reset_player(spawn_position: Vector3) -> void:
 	_is_dashing = false
 	_dash_time_left = 0.0
 	_dash_cooldown_left = 0.0
-	_invuln_time_left = 0.0
+	_invuln_time_left = spawn_grace_time
 	_knockback = Vector3.ZERO
 	_squash = 1.0
 	active = true
@@ -123,7 +125,13 @@ func _aim_point() -> Vector3:
 		return global_position
 	var distance: float = -from.y / direction.y
 	if distance <= 0.0:
-		return global_position
+		# Cursor is above the horizon: aim at the shelf point under the middle
+		# of the screen instead of losing the dash entirely.
+		var forward: Vector3 = -camera.global_transform.basis.z
+		forward.y = 0.0
+		if forward.length() < 0.001:
+			return global_position
+		return global_position + forward.normalized() * 2.0
 	return from + direction * distance
 
 

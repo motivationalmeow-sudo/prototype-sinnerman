@@ -121,8 +121,17 @@ look we want.
   (`get_global_mouse_position()`) slipped into `player.gd` during the 2.5D
   port and only surfaced in the editor.
 - Aiming a 3D game needs a ray, not a mouse position: `player.gd::_aim_point()`
-  casts `Camera3D.project_ray_origin/normal` through the cursor and
-  intersects `Plane(UP, 0)`.
+  casts `Camera3D.project_ray_origin/normal` through the cursor and intersects
+  y = 0 directly (typed, no Variant).
+- **Transform3D text form is `basis rows..., origin...`** — local axes are the
+  columns. Any Python-side reader must not treat the nine numbers as axes; a
+  transpose inverts every rotation. `validate_project.py` and
+  `preview_render.py` both enforce that the camera actually looks down at the
+  shelf, because a sky-facing camera renders an empty frame while the HUD
+  still draws, which looks exactly like "the character is not visible".
+- Spawn rules: hounds never spawn within 4.5 m of the player
+  (`ENEMY_SPAWN_MIN_DISTANCE`), and a run starts with 1.4 s of grace
+  (`spawn_grace_time`). Before this, a south-edge spawn could kill you in ~2 s.
 
 ## Roadmap (in order)
 
