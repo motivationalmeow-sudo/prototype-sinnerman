@@ -36,6 +36,8 @@ const RockScene = preload("res://scenes/rock.tscn")
 @export var enemy_spawn_interval: float = 11.0
 @export var max_enemies: int = 6
 @export var initial_enemies: int = 2
+## Seconds between dying and the "you died" panel, so the collapse is seen.
+@export var death_panel_delay: float = 0.9
 @export var enemy_speed_start: float = 2.8
 @export var enemy_speed_per_second: float = 0.009
 @export var enemy_speed_max: float = 4.0
@@ -161,6 +163,10 @@ func _on_player_died() -> void:
 		_best_souls = souls_collected
 	_save_best()
 	hud.set_best(_best_text())
+	# Let the death animation play before the panel covers the shelf.
+	await get_tree().create_timer(death_panel_delay).timeout
+	if state != State.DEAD:
+		return
 	hud.show_dead_panel(
 		"Souls collected:  %d / %d\nTime survived:  %s\n\n%s\n\nPress R or click below for a new floor."
 		% [souls_collected, souls_required, _format_time(run_time), _best_text()])

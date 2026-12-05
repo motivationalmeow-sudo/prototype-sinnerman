@@ -32,7 +32,11 @@ var fps: float = 12.0
 var loop: bool = false
 var cell_width: int = 0
 var cell_height: int = 0
+## Scale the importer used (source px -> cell px), and this batch's ink height.
+var scale: float = 1.0
+var ink_height_px: int = 0
 
+var _texture: Texture2D = null
 var _frame: int = 0
 var _elapsed: float = 0.0
 var _playing: bool = false
@@ -61,6 +65,8 @@ static func load_into(target: Sprite3D, meta_path: String) -> CharacterAnim:
 	anim.loop = bool(data.get("loop", false))
 	anim.cell_width = int(data.get("cell_width", 0))
 	anim.cell_height = int(data.get("cell_height", 0))
+	anim.scale = maxf(0.0001, float(data.get("scale", 1.0)))
+	anim.ink_height_px = int(data.get("ink_height_px", anim.cell_height))
 
 	var strip: String = str(data.get("strip", ""))
 	if not strip.is_empty():
@@ -68,6 +74,7 @@ static func load_into(target: Sprite3D, meta_path: String) -> CharacterAnim:
 		if ResourceLoader.exists(path):
 			var tex: Texture2D = load(path) as Texture2D
 			if tex != null:
+				anim._texture = tex
 				target.texture = tex
 				target.hframes = anim.frame_count
 				target.vframes = 1
@@ -75,20 +82,26 @@ static func load_into(target: Sprite3D, meta_path: String) -> CharacterAnim:
 				target.region_enabled = true
 				target.region_rect = Rect2(
 					0, 0, float(anim.cell_width), float(anim.cell_height))
-				if anim.cell_height > 0:
-					target.pixel_size = anim.metres_per_pixel()
+
 	target.frame = 0
 	return anim
 
 
-func metres_per_pixel() -> float:
-	## Keeps the drawn character at a constant world height whatever the art's
-	## resolution: the cell is sized on the GPU, so this is height / cell px.
-	return _body_height() / float(maxi(1, cell_height))
+func sprite_texture() -> Texture2D:
+	## The strip this animation plays (null if the PNG was not found).
+	return _texture
 
 
-func _body_height() -> float:
-	return 1.66
+func metres_per_pixel(body_height_m: float, reference_ink_px: float) -> float:
+	## Metres per *cell* pixel for a character whose standing figure measures
+	## `body_height_m` in the world.
+	##
+	## Size must not depend on the cell's height: a death strip's cell is taller
+	## than an attack strip's (it also contains the fall), so sizing by cell
+	## would visibly change the character's scale between animations. Instead
+	## use the importer's source->cell scale and the character's standing ink
+	## height in SOURCE pixels, which every batch shares via --scale-from.
+	return body_height_m / maxf(1.0, reference_ink_px * scale)
 
 
 func play(name: String = "", should_loop: bool = false) -> void:

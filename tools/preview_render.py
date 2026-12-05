@@ -237,6 +237,30 @@ def character_cell(anim: str):
     return int(data.get("cell_height", 0)) or None
 
 
+def standing_character_height() -> float:
+    """Drawn height (m) of the character's upright ink, matching player.gd.
+
+    player.gd sizes the billboard from the STANDING ink of the upright batches
+    (attack/walk/idle) at `character_height` metres. A cell is taller than that
+    because it also holds the swing, so the drawn sprite is taller than the
+    character - convert back so the preview matches.
+    """
+    body = 1.9
+    upright = ["idle", "walk", "attack"]
+    inks = []
+    for anim in upright:
+        meta = CHARACTER / f"{anim}.json"
+        if meta.exists():
+            d = json.loads(meta.read_text())
+            inks.append(float(d.get("ink_height_px", 0)) * float(d.get("scale", 1.0)))
+    ref = max(inks) if inks else 0.0
+    if ref <= 0.0:
+        return body
+    cell = character_cell("attack") or 212
+    # pixel_size = body / ref  =>  a cell of `cell` px is `cell * body / ref` m
+    return cell * body / ref
+
+
 def character_frame(anim: str, preferred_frame: int = 0):
     """Extract one cell of an imported strip as a temp PNG; returns its path."""
     meta = CHARACTER / f"{anim}.json"
@@ -430,16 +454,17 @@ def render(seed: int = 1, out: Path | None = None) -> Path:
                         glow_color=(90, 235, 255, 1.0), glow_scale=1.5)))
     # Player: prefer real character art (middle frame of the strip) over the
     # placeholder billboard, so the preview shows what the game draws.
+    # Player: prefer real character art (a mid-attack pose) over the
+    # placeholder billboard, so the preview shows what the game draws.
     PLAYER_Z = 2.4  # must match PLAYER_SPAWN in scripts/main.gd
-    player_tex, player_h = character_frame("idle", preferred_frame=0), 1.9
+    player_tex, player_cell = character_frame("attack", preferred_frame=2), character_cell("attack")
+    player_h = standing_character_height()
     if player_tex is None:
-        player_tex, player_h = character_frame("attack", preferred_frame=6), 1.66
-    if player_tex is None:
-        player_tex, player_h = SPRITES / "player.png", 1.35
+        player_tex, player_h, player_cell = SPRITES / "player.png", 1.35, None
     add((0, 0, PLAYER_Z), lambda: (
         shadow_blob(base, cam, (0, 0, PLAYER_Z), 0.45),
         billboard_paste(base, cam, player_tex, (0, 0, PLAYER_Z), player_h,
-                        cell_height=character_cell("idle") or character_cell("attack"),
+                        cell_height=player_cell,
                         glow_color=(255, 140, 100, 0.7), glow_scale=1.1)))
 
     # Far objects first.

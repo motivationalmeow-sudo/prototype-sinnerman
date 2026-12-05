@@ -66,12 +66,27 @@ python3 tools/import_character_frames.py \
     --pattern "attack (*).png" --fps 16 --loop false
 ```
 
+For a second batch, pin the scale to an existing animation so the character
+keeps exactly one on-screen size regardless of how much the new poses move:
+
+```sh
+python3 tools/import_character_frames.py \
+    --source "/path/to/uploads" --anim death \
+    --pattern "death (*).png" --fps 10 --loop false \
+    --scale-from attack.json --align union
+```
+
+`--scale-from` reuses the first batch's px scale (one character, one size);
+`--align union` keeps one shared crop rectangle, which is right for in-place
+motion. Use `--align bottom` when the pose travels vertically (a fall) and you
+want feet planted per frame.
+
 That writes:
 
 | file | what it is |
 |---|---|
 | `sprites/character/attack_strip.png` | all 13 frames in one row, identical cell size |
-| `sprites/character/attack.json` | frame count, fps, loop, cell size — read at runtime |
+| `sprites/character/attack.json` | frame count, fps, loop, cell size, scale, ink height — read at runtime |
 | `sprites/character/attack_NN.png` | optional per-frame PNGs (`--frames`) |
 
 Why a strip rather than one file per frame: a `Sprite3D` shows one texture, and
@@ -86,11 +101,18 @@ sits each frame on the bottom padding so the feet stay planted.
 
 ### Pointing the game at it
 
-`scenes/player.tscn` exposes three optional slots —
-`attack_anim_path`, `walk_anim_path`, `idle_anim_path`. Leave them empty and the
+`scenes/player.tscn` exposes four optional slots —
+`attack_anim_path`, `walk_anim_path`, `idle_anim_path`, `death_anim_path`. Leave them empty and the
 placeholder `player.png` billboard is used. Fill them with the printed json path
 (`res://assets/sprites/character/attack.json`) to switch to hand-drawn art.
 Set `character_height` (metres, default 1.9) to match your art's proportions.
 
 While combat is still being designed, **F** plays the attack animation so it can
-be auditioned in-game.
+be auditioned in-game. Death plays automatically when HP hits zero, and the
+"you died" panel waits `Main.death_panel_delay` (0.9 s) so the collapse is seen.
+
+**Size rule:** the drawn character's height is set from the *standing* ink of
+the upright batches (attack/walk/idle) at `character_height` metres — never from
+the cell height. Cells differ per animation (the death strip's cell also holds
+the fall), so cell-based sizing would make the character change size when the
+animation changed.

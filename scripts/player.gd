@@ -34,6 +34,7 @@ const SPRITE_BASE_Y := 0.79
 @export_file("*.json") var attack_anim_path: String = ""
 @export_file("*.json") var walk_anim_path: String = ""
 @export_file("*.json") var idle_anim_path: String = ""
+@export_file("*.json") var death_anim_path: String = ""
 ## World height of the drawn character in metres.
 @export var character_height: float = 1.9
 
@@ -62,8 +63,14 @@ var _squash: float = 1.0
 var _attack_anim: CharacterAnim = null
 var _walk_anim: CharacterAnim = null
 var _idle_anim: CharacterAnim = null
+var _death_anim: CharacterAnim = null
 var _current_anim: CharacterAnim = null
 var _moving: bool = false
+var _dying: bool = false
+## Standing ink height in SOURCE pixels, shared by every animation batch (they
+## are imported with --scale-from so they all share one scale). Keeping this
+## fixed is what stops the character changing size between animations.
+var _reference_ink_px: float = 0.0
 
 @onready var sprite: Sprite3D = $Sprite
 @onready var glow: OmniLight3D = $Glow
@@ -82,21 +89,17 @@ func _setup_character() -> void:
 	_attack_anim = CharacterAnim.load_into(sprite, attack_anim_path)
 	_walk_anim = CharacterAnim.load_into(sprite, walk_anim_path)
 	_idle_anim = CharacterAnim.load_into(sprite, idle_anim_path)
+	_death_anim = CharacterAnim.load_into(sprite, death_anim_path)
 	# Only one of them may own the sprite's texture; the first that loaded wins.
 	_current_anim = null
-	for anim in [_idle_anim, _walk_anim, _attack_anim]:
+	for anim in [_idle_anim, _walk_anim, _attack_anim, _death_anim]:
 		if anim != null:
 			_current_anim = anim
 			break
 	if _current_anim == null:
 		return
-	# The static PNG's scale is meaningless for a strip; size by cell instead.
-	sprite.hframes = _current_anim.frame_count
-	sprite.vframes = 1
-	sprite.region_enabled = true
-	sprite.region_rect = Rect2(
-		0, 0, float(_current_anim.cell_width), float(_current_anim.cell_height))
-	sprite.pixel_size = character_height / float(maxi(1, _current_anim.cell_height))
+	_reference_ink_px = _standing_ink_px()
+	_apply_anim(_current_anim)
 	sprite.position.y = character_height * 0.5
 	if _idle_anim != null:
 		_current_anim = _idle_anim
@@ -104,6 +107,43 @@ func _setup_character() -> void:
 	elif _walk_anim != null:
 		_current_anim = _walk_anim
 		_current_anim.play("walk", true)
+
+
+func _standing_ink_px() -> float:
+	## Ink height (in cell pixels) of the character standing upright, shared as
+	## the size reference by every animation.
+	##
+	## Only upright batches count: a death strip's ink box spans the fall, so it
+	## is taller than the character and would make him shrink.
+	var tallest: float = 0.0
+	for anim in [_idle_anim, _walk_anim, _attack_anim]:
+		if anim != null:
+			tallest = maxf(tallest, float(anim.ink_height_px) * anim.scale)
+	if tallest <= 0.0 and _death_anim != null:
+		tallest = float(_death_anim.cell_height)
+	return maxf(1.0, tallest)
+
+
+func _apply_anim(anim: CharacterAnim) -> void:
+	## Point the Sprite3D at this animation's strip, keeping the world size.
+	if anim == null:
+		return
+	sprite.texture = anim.sprite_texture()
+	sprite.hframes = anim.frame_count
+	sprite.vframes = 1
+	sprite.region_enabled = true
+	sprite.region_rect = Rect2(0, 0, float(anim.cell_width), float(anim.cell_height))
+	sprite.pixel_size = anim.metres_per_pixel(character_height, _reference_ink_px)
+
+
+func play_death() -> void:
+	## Collapse. Locks the player out of walk/idle switching until reset.
+	if _death_anim == null:
+		return
+	_dying = true
+	_current_anim = _death_anim
+	_apply_anim(_death_anim)
+	_death_anim.play("death", false)
 
 
 func play_attack() -> void:
@@ -126,7 +166,14 @@ func reset_player(spawn_position: Vector3) -> void:
 	_knockback = Vector3.ZERO
 	_squash = 1.0
 	active = true
+	_dying = false
 	_set_sprite_alpha(1.0)
+	if _idle_anim != null:
+		_current_anim = _idle_anim
+		_apply_anim(_idle_anim)
+		_idle_anim.play("idle", true)
+	elif _current_anim != null:
+		_apply_anim(_current_anim)
 	if trail != null:
 		trail.emitting = false
 	health_changed.emit(current_hp, max_hp)
@@ -223,6 +270,7 @@ func take_damage(from_position: Vector3) -> void:
 	if current_hp <= 0:
 		active = false
 		velocity = Vector3.ZERO
+		play_death()
 		died.emit()
 
 
@@ -284,7 +332,7 @@ func _physics_process(delta: float) -> void:
 
 	# Animated character: pick walk / idle from the actual speed and advance.
 	_moving = Vector2(velocity.x, velocity.z).length() > 0.4
-	if _current_anim != null and _current_anim != _attack_anim:
+	if _current_anim != null and _current_anim != _attack_anim and not _dying:
 		if _moving and _current_anim != _walk_anim and _walk_anim != null:
 			_current_anim = _walk_anim
 			_current_anim.play("walk", true)

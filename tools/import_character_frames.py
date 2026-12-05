@@ -97,16 +97,41 @@ def main() -> int:
                          "only needs the strip)")
     ap.add_argument("--height", type=int, default=TARGET_INK_HEIGHT,
                     help=f"ink height in px (default {TARGET_INK_HEIGHT})")
+    ap.add_argument("--scale-from", default=None,
+                    help="reuse the px scale of an existing <anim>.json so this "
+                         "animation matches that one's character size")
+    ap.add_argument("--align", default="bottom", choices=["bottom", "union"],
+                    help="'+ bottom': each frame's lowest ink sits on the cell "
+                         "bottom (feet stay planted when a character falls over); "
+                         "'union': one shared box (safer for pure in-place motion)")
+    ap.add_argument("--trim", type=int, default=0,
+                    help="frames to drop from the end (e.g. hold frames)")
     args = ap.parse_args()
 
     source = Path(args.source).expanduser()
     frames = load_batch(source, args.pattern)
+    if args.trim > 0:
+        frames = frames[: len(frames) - args.trim]
+        print(f"  trimmed {args.trim} trailing frame(s); {len(frames)} remain")
 
     left, top, right, bottom = common_crop(frames)
     ink_w, ink_h = right - left, bottom - top
     # One scale for the whole batch, driven by height so motion (a lunging
-    # attack) does not shrink the character.
+    # attack) does not shrink the character. `--scale-from` pins the scale to a
+    # previous animation so all batches share one character size.
     scale = args.height / float(ink_h)
+    if args.scale_from:
+        ref_path = Path(args.scale_from)
+        if not ref_path.is_absolute():
+            ref_path = OUT_DIR / ref_path
+        ref = json.loads(ref_path.read_text())
+        scale = float(ref["scale"])
+        # Guarantee identical on-screen size: derive the target ink height from
+        # the reference's own proportion rather than from this batch's bbox.
+        height = None
+        print(f"  scale pinned to {scale:.4f} (from {ref_path.name})")
+    else:
+        height = args.height
     cell_w = int(round(ink_w * scale)) + PADDING * 2
     cell_h = int(round(ink_h * scale)) + PADDING * 2
     # Keep the strip width sane (GPUs dislike enormous textures); the cells are
@@ -117,13 +142,25 @@ def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     cells: list[Image.Image] = []
     for i, frame in enumerate(frames, 1):
-        cropped = frame.crop((left, top, right, bottom))
-        resized = cropped.resize(
-            (int(round(ink_w * scale)), int(round(ink_h * scale))), Image.LANCZOS)
-        cell = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
-        # Centre horizontally, sit on the bottom padding: feet stay put.
-        cell.alpha_composite(
-            resized, ((cell_w - resized.width) // 2, cell_h - PADDING - resized.height))
+        if args.align == "bottom":
+            # Horizontal: keep the batch's shared x range so a fall to the left
+            # reads as one movement. Vertical: put THIS frame's ink bottom on the
+            # cell bottom, so feet stay planted while the body drops.
+            fx0, fy0, fx1, fy1 = ink_bbox(frame)
+            placed = frame.crop((left, fy0, right, fy1))
+            resized = placed.resize(
+                (int(round((right - left) * scale)), int(round((fy1 - fy0) * scale))),
+                Image.LANCZOS)
+            cell = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
+            cell.alpha_composite(resized, (PADDING, cell_h - PADDING - resized.height))
+        else:
+            cropped = frame.crop((left, top, right, bottom))
+            resized = cropped.resize(
+                (int(round(ink_w * scale)), int(round(ink_h * scale))), Image.LANCZOS)
+            cell = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
+            # Centre horizontally, sit on the bottom padding: feet stay put.
+            cell.alpha_composite(
+                resized, ((cell_w - resized.width) // 2, cell_h - PADDING - resized.height))
         cells.append(cell)
         if args.frames:
             per_frame = OUT_DIR / f"{args.anim}_{i:02d}.png"
@@ -149,7 +186,9 @@ def main() -> int:
         "cell_width": cell_w,
         "cell_height": cell_h,
         "source_crop": [left, top, right, bottom],
-        "scale": round(scale, 4),
+        "ink_height_px": int(ink_h),
+        "align": args.align,
+        "scale": round(scale, 6),
     }, indent=2) + "\n")
 
     print(f"  strip: {strip_path.relative_to(ROOT)}  "
