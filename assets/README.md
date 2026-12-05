@@ -102,7 +102,13 @@ sits each frame on the bottom padding so the feet stay planted.
 ### Pointing the game at it
 
 `scenes/player.tscn` exposes five optional slots — `attack_anim_path`,
-`walk_anim_path`, `idle_anim_path`, `death_anim_path`, `hit_anim_path`. Leave them empty and the
+`walk_anim_path`, `idle_anim_path`, `death_anim_path`, `hit_anim_path`.
+
+The only batch still missing is **walk**, so movement is currently sold
+procedurally in `player.gd::_update_gait()`: a stride bob (up to 6 cm, faster
+the quicker you run) plus a lean into the direction of travel (up to ~9°). Drop
+in `walk` art and that code steps aside automatically — the animation branch
+takes over without further changes. Leave them empty and the
 placeholder `player.png` billboard is used. Fill them with the printed json path
 (`res://assets/sprites/character/attack.json`) to switch to hand-drawn art.
 Set `character_height` (metres, default 1.9) to match your art's proportions.

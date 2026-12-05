@@ -29,7 +29,7 @@ collision_mask = 2
 script = ExtResource("1")
 attack_anim_path = "res://assets/sprites/character/attack.json"
 walk_anim_path = ""
-idle_anim_path = ""
+idle_anim_path = "res://assets/sprites/character/idle.json"
 death_anim_path = "res://assets/sprites/character/death.json"
 hit_anim_path = "res://assets/sprites/character/hit.json"
 

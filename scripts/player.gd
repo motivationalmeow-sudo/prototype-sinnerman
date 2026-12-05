@@ -73,6 +73,10 @@ var _dying: bool = false
 ## looking at, so walk/idle must not stomp it until it finishes. This is driven
 ## by the animation's own `finished` signal rather than a hard-coded timer.
 var _reaction_playing: bool = false
+## No walk cycle exists yet, so movement is sold with a procedural gait:
+## a stride bob plus a lean into the direction of travel.
+var _walk_phase: float = 0.0
+var _lean: float = 0.0
 ## Standing ink height in SOURCE pixels, shared by every animation batch (they
 ## are imported with --scale-from so they all share one scale). Keeping this
 ## fixed is what stops the character changing size between animations.
@@ -205,7 +209,10 @@ func reset_player(spawn_position: Vector3) -> void:
 	_dying = false
 	_reaction_playing = false
 	_knockback = Vector3.ZERO
+	_walk_phase = 0.0
+	_lean = 0.0
 	sprite.flip_h = false
+	sprite.rotation.z = 0.0
 	_set_sprite_alpha(1.0)
 	if _idle_anim != null:
 		_current_anim = _idle_anim
@@ -371,7 +378,8 @@ func _physics_process(delta: float) -> void:
 	global_position = pos
 
 	# Animated character: pick walk / idle from the actual speed and advance.
-	_moving = Vector2(velocity.x, velocity.z).length() > 0.4
+	var planar_speed: float = Vector2(velocity.x, velocity.z).length()
+	_moving = planar_speed > 0.4
 	if _current_anim != null and not _dying and not _reaction_playing:
 		if _moving and _current_anim != _walk_anim and _walk_anim != null:
 			_current_anim = _walk_anim
@@ -381,6 +389,7 @@ func _physics_process(delta: float) -> void:
 			_current_anim.play("idle", true)
 	if _current_anim != null:
 		_current_anim.tick(delta)
+		_update_gait(planar_speed, delta)
 	elif sprite != null:
 		# Placeholder art only: squash/stretch + a slight hop while dashing.
 		var s: float = lerpf(1.0, _squash, 0.8)
@@ -391,6 +400,28 @@ func _physics_process(delta: float) -> void:
 	# Glow reacts to i-frames whether or not the character is animated.
 	if glow != null:
 		glow.light_energy = 2.4 if _invuln_time_left > 0.0 else 1.4
+
+
+func _update_gait(planar_speed: float, delta: float) -> void:
+	## Stand-in for a walk cycle. Without a `walk` batch the character would
+	## slide around in his idle pose, which reads as broken. A vertical stride
+	## bob (faster the quicker you run) plus a lean into the direction of travel
+	## is enough to sell motion until the real frames arrive.
+	var gait_weight: float = clampf(planar_speed / move_speed, 0.0, 1.0)
+	if gait_weight <= 0.05:
+		_walk_phase = 0.0
+	else:
+		_walk_phase += delta * (9.0 + 5.0 * gait_weight)
+	var stride: float = absf(sin(_walk_phase)) * 0.06 * gait_weight
+	sprite.position.y = character_height * 0.5 + stride
+
+	# Lean: tilt the billboard a few degrees toward travel. The sprite is
+	# billboarded, so rotate around its facing axis (the mesh lies in XY).
+	var wanted_lean: float = 0.0
+	if planar_speed > 0.4:
+		wanted_lean = clampf(velocity.x / move_speed, -1.0, 1.0) * -0.16
+	_lean = lerpf(_lean, wanted_lean, clampf(delta * 9.0, 0.0, 1.0))
+	sprite.rotation.z = _lean
 
 
 func _set_sprite_alpha(a: float) -> void:

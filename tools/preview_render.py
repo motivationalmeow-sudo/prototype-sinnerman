@@ -457,7 +457,7 @@ def render(seed: int = 1, out: Path | None = None) -> Path:
     # Player: prefer real character art (a mid-attack pose) over the
     # placeholder billboard, so the preview shows what the game draws.
     PLAYER_Z = 2.4  # must match PLAYER_SPAWN in scripts/main.gd
-    player_tex, player_cell = character_frame("hit", preferred_frame=0), character_cell("hit")
+    player_tex, player_cell = character_frame("idle", preferred_frame=0), character_cell("idle")
     player_h = standing_character_height()
     if player_tex is None:
         player_tex, player_h, player_cell = SPRITES / "player.png", 1.35, None
