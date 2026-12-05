@@ -19,8 +19,10 @@ from __future__ import annotations
 import argparse
 import math
 import random
+import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -223,11 +225,126 @@ def draw_walls(base: Image.Image, cam: Camera, half_x: float, half_z: float) -> 
     return base
 
 
+CHARACTER = ROOT / "assets" / "sprites" / "character"
+
+
+def character_cell(anim: str):
+    """Cell height (px) of an imported animation strip, or None."""
+    meta = CHARACTER / f"{anim}.json"
+    if not meta.exists():
+        return None
+    data = json.loads(meta.read_text())
+    return int(data.get("cell_height", 0)) or None
+
+
+def drawn_cell_height(anim: str) -> float:
+    """Drawn height in metres of one animation's cell, matching player.gd.
+
+    pixel_size = character_height / reference_ink_cell_px, and Sprite3D draws
+    the whole cell, so:
+        drawn_height = cell_px * pixel_size
+    which is why a canvas-anchored cell (574 px) is drawn far taller than the
+    character's own 1.9 m of ink.
+    """
+    meta = CHARACTER / f"{anim}.json"
+    if not meta.exists():
+        return 1.9
+    cell = int(json.loads(meta.read_text())["cell_height"])
+    return cell * (1.9 / 188.0)
+
+
+def standing_character_height() -> float:
+    """Drawn height (m) of the character's upright ink, matching player.gd.
+
+    player.gd sizes the billboard from the STANDING ink of the upright batches
+    (idle/run/attack) at `character_height` metres. A cell is taller than that
+    because it also holds the swing, so the drawn sprite is taller than the
+    character - convert back so the preview matches.
+    """
+    body = 1.9
+    upright = ["idle", "run", "attack"]
+    inks = []
+    for anim in upright:
+        meta = CHARACTER / f"{anim}.json"
+        if meta.exists():
+            d = json.loads(meta.read_text())
+            inks.append(float(d.get("ink_height_px", 0)) * float(d.get("scale", 1.0)))
+    ref = max(inks) if inks else 0.0
+    if ref <= 0.0:
+        return body
+    # Reference cell = the tallest tight (ink-anchored) cell: those are the
+    # cells drawn at "character size". Canvas-anchored cells (run/jump/roll) are
+    # 574 px and would report a wildly wrong height.
+    cells = []
+    for anim in upright:
+        meta = CHARACTER / f"{anim}.json"
+        if meta.exists():
+            d = json.loads(meta.read_text())
+            if d.get("anchor", "ink") == "ink":
+                cells.append(int(d.get("cell_height", 0)))
+    cell = max(cells) if cells else 212
+    # pixel_size = body / ref  =>  a cell of `cell` px is `cell * body / ref` m
+    return cell * body / ref
+
+
+def character_figure(anim: str, preferred_frame: int = 0):
+    """One frame of a strip, cropped to the character's ink.
+
+    Returns (path, figure_height_m, lift_m) where `lift_m` is how far the ink
+    sits above the shelf in that frame — a canvas-anchored run/jump frame is
+    drawn mid-air, and the preview must show that rather than hanging a huge
+    empty cell (and its glow) off the ground.
+    """
+    meta = CHARACTER / f"{anim}.json"
+    if not meta.exists():
+        return None, 0.0, 0.0
+    data = json.loads(meta.read_text())
+    strip = CHARACTER / str(data.get("strip", ""))
+    if not strip.exists():
+        return None, 0.0, 0.0
+    cw, ch = int(data["cell_width"]), int(data["cell_height"])
+    frames = int(data.get("frames", 1))
+    idx = max(0, min(frames - 1, preferred_frame))
+    cell = Image.open(strip).convert("RGBA").crop((idx * cw, 0, (idx + 1) * cw, ch))
+    box = cell.getbbox()
+    if box is None:
+        return None, 0.0, 0.0
+    px = 1.9 / 188.0                                  # matches player.gd
+    ground_row = float(data.get("ground_row_px", ch))
+    figure_h = (box[3] - box[1]) * px
+    lift = max(0.0, (ground_row - box[3])) * px       # ink above the ground row
+    out = Path(tempfile.gettempdir()) / f"preview_{anim}_{idx}_ink.png"
+    cell.crop(box).save(out)
+    return out, figure_h, lift
+
+
+def character_frame(anim: str, preferred_frame: int = 0):
+    """Extract one cell of an imported strip as a temp PNG; returns its path."""
+    meta = CHARACTER / f"{anim}.json"
+    if not meta.exists():
+        return None
+    data = json.loads(meta.read_text())
+    strip = CHARACTER / str(data.get("strip", ""))
+    if not strip.exists():
+        return None
+    cw, ch = int(data["cell_width"]), int(data["cell_height"])
+    frames = int(data.get("frames", 1))
+    idx = max(0, min(frames - 1, preferred_frame))
+    img = Image.open(strip).convert("RGBA").crop((idx * cw, 0, (idx + 1) * cw, ch))
+    out = Path(tempfile.gettempdir()) / f"preview_{anim}_{idx}.png"
+    img.save(out)
+    return out
+
+
 def billboard_paste(base: Image.Image, cam: Camera, path: Path, pos, size_m,
                     flip=False, modulate=(1.0, 1.0, 1.0, 1.0), glow_color=None,
-                    glow_scale=1.0) -> None:
+                    glow_scale=1.0, cell_height: int | None = None) -> None:
     """Paste a sprite as a camera-facing billboard standing on `pos`."""
     sprite = Image.open(path).convert("RGBA")
+    if cell_height:
+        # Strip cell: the sprite is N cells wide, so the *cell* is the quad.
+        sprite = sprite.crop((0, 0, int(sprite.width * cell_height / sprite.height),
+                              cell_height))
     aspect = sprite.width / sprite.height
     world_h = size_m
     # pixel_size = size_m / sprite height (metres per pixel)
@@ -309,11 +426,21 @@ def hud_overlay(base: Image.Image, souls=2, total=5, hp=3, t="00:41") -> None:
     d.text((16, 42), f"Souls:  {souls} / {total}", font=small, fill=(115, 230, 255))
     d.text((W // 2 - 42, 16), t, font=big, fill=(235, 240, 255))
     tiny = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 15)
+    # Bottom row mirrors hud.gd's help line: controls left, best run right.
+    keys = "WASD move   LMB/Space dash   RMB/E leap   Q brace   F smite   R restart"
+    d.text((16, 620), keys, font=tiny, fill=(158, 173, 199))
     best = "Best: 3 souls · fastest 01:08 · 2 wins"
     bw = d.textlength(best, font=tiny)
-    d.text((W - 16 - bw, 6), best, font=tiny, fill=(204, 206, 220))
-    d.text((736, 28), "DASH", font=tiny, fill=(180, 205, 230))
-    d.rounded_rectangle([736, 46, W - 16, 58], 6, fill=(60, 210, 255, 220))
+    d.text((W - 16 - bw, 621), best, font=tiny, fill=(184, 189, 209))
+    # Four verb meters, mirroring hud.gd's 2x2 grid: dash / leap / brace / smite.
+    meters = (("DASH  LMB / Space", 736, 20, (60, 210, 255, 230), 1.0),
+              ("LEAP  RMB / E", 942, 20, (130, 255, 180, 230), 0.62),
+              ("BRACE  Q", 736, 46, (255, 216, 115, 230), 1.0),
+              ("SMITE  F", 942, 46, (255, 140, 128, 230), 1.0))
+    for caption, x, y, tint, frac in meters:
+        d.text((x, y - 13), caption, font=tiny, fill=(180, 200, 225))
+        d.rounded_rectangle([x, y, x + 194, y + 8], 4, fill=(255, 255, 255, 26))
+        d.rounded_rectangle([x, y, x + int(194 * frac), y + 8], 4, fill=tint)
 
 
 def vignette(base: Image.Image) -> Image.Image:
@@ -392,9 +519,16 @@ def render(seed: int = 1, out: Path | None = None) -> Path:
         shadow_blob(base, cam, (0, 0, -4.2), 0.9, 70),
         billboard_paste(base, cam, SPRITES / "portal_open.png", (0, 0, -4.2), 2.35,
                         glow_color=(90, 235, 255, 1.0), glow_scale=1.5)))
-    add((0, 0, 3.7), lambda: (
-        shadow_blob(base, cam, (0, 0, 3.7), 0.45),
-        billboard_paste(base, cam, SPRITES / "player.png", (0, 0, 3.7), 1.35,
+    # Player: the character's own ink, at the size and height the game draws it.
+    PLAYER_Z = 2.4  # must match PLAYER_SPAWN in scripts/main.gd
+    player_tex, player_h, player_lift = character_figure("run", preferred_frame=3)
+    player_cell = None
+    if player_tex is None:
+        player_tex, player_h, player_lift = SPRITES / "player.png", 1.35, 0.0
+    add((0, 0, PLAYER_Z), lambda: (
+        shadow_blob(base, cam, (0, 0, PLAYER_Z), 0.45 * (1.0 + player_lift)),
+        billboard_paste(base, cam, player_tex, (0, player_lift, PLAYER_Z), player_h,
+                        cell_height=player_cell,
                         glow_color=(255, 140, 100, 0.7), glow_scale=1.1)))
 
     # Far objects first.

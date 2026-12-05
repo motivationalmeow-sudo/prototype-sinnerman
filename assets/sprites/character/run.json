@@ -1,0 +1,20 @@
+{
+  "anim": "run",
+  "strip": "run_strip.png",
+  "frames": 8,
+  "fps": 16.0,
+  "loop": true,
+  "cell_width": 184,
+  "cell_height": 196,
+  "source_crop": [
+    187,
+    200,
+    335,
+    360
+  ],
+  "ink_height_px": 160,
+  "ground_row_px": 184,
+  "anchor": "staged",
+  "align": "union",
+  "scale": 1.074286
+}

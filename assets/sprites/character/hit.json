@@ -1,0 +1,20 @@
+{
+  "anim": "hit",
+  "strip": "hit_strip.png",
+  "frames": 3,
+  "fps": 12.0,
+  "loop": false,
+  "cell_width": 152,
+  "cell_height": 210,
+  "source_crop": [
+    180,
+    188,
+    298,
+    360
+  ],
+  "ink_height_px": 172,
+  "ground_row_px": 198,
+  "anchor": "ink",
+  "align": "union",
+  "scale": 1.074286
+}

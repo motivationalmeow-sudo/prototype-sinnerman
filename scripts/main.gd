@@ -36,6 +36,8 @@ const RockScene = preload("res://scenes/rock.tscn")
 @export var enemy_spawn_interval: float = 11.0
 @export var max_enemies: int = 6
 @export var initial_enemies: int = 2
+## Seconds between dying and the "you died" panel, so the collapse is seen.
+@export var death_panel_delay: float = 0.9
 @export var enemy_speed_start: float = 2.8
 @export var enemy_speed_per_second: float = 0.009
 @export var enemy_speed_max: float = 4.0
@@ -68,6 +70,9 @@ func _ready() -> void:
 
 	player.health_changed.connect(hud.set_health)
 	player.dashed.connect(func() -> void: audio.play("dash"))
+	player.vaulted.connect(_on_vaulted)
+	player.smote.connect(_on_smote)
+	player.brace_absorbed.connect(_on_brace_absorbed)
 	player.hit.connect(_on_player_hit)
 	player.died.connect(_on_player_died)
 	portal.player_entered.connect(_on_portal_entered)
@@ -92,6 +97,8 @@ func _process(delta: float) -> void:
 	run_time += delta
 	hud.set_time(run_time)
 	hud.set_dash_fraction(player.dash_cooldown_fraction())
+	hud.set_ability_fractions(
+		player.leap_fraction(), player.brace_fraction(), player.attack_fraction())
 
 	_enemy_timer -= delta
 	if _enemy_timer <= 0.0 and enemies_node.get_child_count() < max_enemies:
@@ -143,6 +150,26 @@ func start_run() -> void:
 	hud.show_message("Run, Sinnerman! Collect %d souls!" % souls_required, 3.5)
 
 
+func _on_vaulted() -> void:
+	audio.play("dash")
+	if camera_rig != null:
+		camera_rig.add_shake(0.5)
+	hud.show_message("Vaulted!", 0.9)
+
+
+func _on_smote() -> void:
+	audio.play("hit")
+	if camera_rig != null:
+		camera_rig.add_shake(0.45)
+
+
+func _on_brace_absorbed() -> void:
+	audio.play("hit")
+	hud.show_message("Braced!", 0.8)
+	if camera_rig != null:
+		camera_rig.add_shake(0.3)
+
+
 func _on_player_hit() -> void:
 	audio.play("hit")
 	if camera_rig != null:
@@ -160,6 +187,10 @@ func _on_player_died() -> void:
 		_best_souls = souls_collected
 	_save_best()
 	hud.set_best(_best_text())
+	# Let the death animation play before the panel covers the shelf.
+	await get_tree().create_timer(death_panel_delay).timeout
+	if state != State.DEAD:
+		return
 	hud.show_dead_panel(
 		"Souls collected:  %d / %d\nTime survived:  %s\n\n%s\n\nPress R or click below for a new floor."
 		% [souls_collected, souls_required, _format_time(run_time), _best_text()])
@@ -331,6 +362,14 @@ func _setup_input_map() -> void:
 	_add_key_action("move_down", [KEY_S, KEY_DOWN])
 	_add_key_action("dash", [KEY_SPACE, KEY_SHIFT])
 	_add_key_action("restart", [KEY_R])
+	# Gameplay verbs, one per animation:
+	#   LMB / Space  dash   -> slide   (i-frames, short)
+	#   RMB / E      leap   -> jump    (long, vaults + staggers a hound)
+	#   Q            brace  -> roll    (defensive stance, longer i-frames)
+	#   F            smite  -> attack  (knock a hound back)
+	_add_key_action("leap", [KEY_E])
+	_add_key_action("brace", [KEY_Q])
+	_add_key_action("attack", [KEY_F])
 
 
 func _add_key_action(action_name: String, keys: Array) -> void:

@@ -1,0 +1,20 @@
+{
+  "anim": "idle",
+  "strip": "idle_strip.png",
+  "frames": 4,
+  "fps": 6.0,
+  "loop": true,
+  "cell_width": 136,
+  "cell_height": 212,
+  "source_crop": [
+    205,
+    185,
+    309,
+    360
+  ],
+  "ink_height_px": 175,
+  "ground_row_px": 200,
+  "anchor": "ink",
+  "align": "union",
+  "scale": 1.074286
+}

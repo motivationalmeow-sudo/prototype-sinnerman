@@ -53,3 +53,112 @@ python3 tools/preview_render.py       # preview/frame.png
 
 Godot creates `.import` files for the PNGs on first open — commit those,
 as with any Godot asset.
+
+## Character animation (hand-drawn)
+
+The Sinnerman's animation arrives as one PNG per frame, 512×512 with a
+transparent background, character standing on a shared baseline. Import a
+batch with:
+
+```sh
+python3 tools/import_character_frames.py \
+    --source "/path/to/uploads" --anim attack \
+    --pattern "attack (*).png" --fps 16 --loop false
+```
+
+For a second batch, pin the scale to an existing animation so the character
+keeps exactly one on-screen size regardless of how much the new poses move:
+
+```sh
+python3 tools/import_character_frames.py \
+    --source "/path/to/uploads" --anim death \
+    --pattern "death (*).png" --fps 10 --loop false \
+    --scale-from attack.json --align union
+```
+
+**`--anchor canvas`** for anything with vertical staging — a jump, a fall, a
+bounce. By default each batch is cropped to its own ink and re-centred, which is
+right for in-place motion but destroys a leap: the artist drew the character
+*higher in the frame* as he left the ground, and re-cropping throws that away.
+Canvas mode keeps the 512×512 frame intact so the staging plays as drawn:
+
+```sh
+python3 tools/import_character_frames.py \
+    --source "/path/to/uploads" --anim jump \
+    --pattern "jump (*).png" --fps 14 --loop false \
+    --scale-from attack.json --anchor canvas --align union
+```
+
+Every json also records `ground_row_px` — the row inside the cell where the
+feet rest. `player.gd` uses it to put the feet exactly on the shelf for any
+cell size, which matters because cells differ a lot (212 px idle, 574 px jump).
+
+`--scale-from` reuses the first batch's px scale (one character, one size);
+`--align union` keeps one shared crop rectangle, which is right for in-place
+motion. Use `--align bottom` when the pose travels vertically (a fall) and you
+want feet planted per frame.
+
+That writes:
+
+| file | what it is |
+|---|---|
+| `sprites/character/<anim>_strip.png` | all frames in one row, identical cell size |
+| `sprites/character/<anim>.json` | frame count, fps, loop, cell size, scale, ink height — read at runtime |
+| `sprites/character/attack_NN.png` | optional per-frame PNGs (`--frames`) |
+
+Why a strip rather than one file per frame: a `Sprite3D` shows one texture, and
+`AnimatedSprite3D` needs a `SpriteFrames` resource whose serialised form is not
+worth hand-writing. A strip plus `hframes` + `region_rect` uses only documented
+`Sprite3D` properties, so the `.tscn` stays hand-editable. Playback lives in
+`scripts/character_anim.gd`.
+
+The importer crops every frame to one common rectangle (the union of the whole
+batch's ink) so the character never jitters or changes size mid-animation, and
+sits each frame on the bottom padding so the feet stay planted.
+
+### Pointing the game at it
+
+`scenes/player.tscn` exposes five optional slots — `attack_anim_path`,
+`walk_anim_path`, `idle_anim_path`, `death_anim_path`, `hit_anim_path`.
+
+| animation | frames | fps | trigger |
+|---|---|---|---|
+| idle | 4 | 6 (loop) | standing still |
+| walk | 8 | 12 (loop) | moving slowly; 0.667 s cycle |
+| attack | 13 | 16 | **F** (combat still undesigned) |
+| hit | 3 | 12 | damage taken, flips with knockback |
+| death | 5 | 10 | HP reaches 0 |
+| jump | 8 | 14 | imported with `--anchor staged`; not yet bound to gameplay |
+
+The dash pose is a choice, not a hard-coded call: `Player.dash_style` is an
+enum (`Slide` / `Roll`) in the Inspector. Slide is the default because it reads
+as a low burst and its authored length already matches the dash window; roll is
+kept for a tumble variant. Either way the sheet is retimed to `dash_duration`,
+so the animation and the i-frames end together.
+| slide | 5 | 28 → retimed | **dash (default)**; authored 0.179 s vs the 0.18 s dash, so retiming is negligible |
+| roll | 7 | 24 → retimed | dash (alternative, `dash_style = Roll`); compressed from 0.29 s |
+| run | 8 | 16 (loop) | moving fast; 0.5 s cycle, frames 4 and 8 are drawn airborne; playback rate follows ground speed (0.35–1.25×) so the feet do not skate |
+
+The set is complete: **idle, run, attack, hit, death, jump, roll**. With a run
+cycle on disk the procedural gait in `player.gd::_update_gait()` reduces to the
+lean alone — a stride bob on top of drawn footfalls would double up. Without a
+run batch it falls back to bob + lean. Leave them empty and the
+placeholder `player.png` billboard is used. Fill them with the printed json path
+(`res://assets/sprites/character/attack.json`) to switch to hand-drawn art.
+Set `character_height` (metres, default 1.9) to match your art's proportions.
+
+While combat is still being designed, **F** plays the attack animation so it can
+be auditioned in-game. `hit` plays automatically on damage and flips with the
+knockback direction; `death` plays when HP reaches zero.
+
+**Animation priority:** a one-shot reaction (`hit`, `attack`) holds the sprite
+until its own `finished` signal fires — walk/idle cannot stomp it mid-flinch.
+The lock is signal-driven, not a timer, so retiming an animation needs no code
+change. `death` overrides everything; `reset_player()` restores idle. Death plays automatically when HP hits zero, and the
+"you died" panel waits `Main.death_panel_delay` (0.9 s) so the collapse is seen.
+
+**Size rule:** the drawn character's height is set from the *standing* ink of
+the upright batches (attack/walk/idle) at `character_height` metres — never from
+the cell height. Cells differ per animation (the death strip's cell also holds
+the fall), so cell-based sizing would make the character change size when the
+animation changed.

@@ -37,17 +37,40 @@ A starter `export_presets.cfg` is included.
 
 ## How to play
 
+Every animation sheet the character has is a verb you can press. Four
+moves, four animations, one screen:
+
+| Input | Verb | Animation | What it does |
+|---|---|---|---|
+| **Left click / Space / Shift** | **Dash** | slide | 0.18 s, 2.4 m. Brief i-frames — slip *through* a hound. |
+| **Right click / E** | **Leap** | jump | 0.55 s, 2.6 m. Vaults any hound within 1.7 m and staggers it 1.1 s. |
+| **Q** | **Brace** | roll | 0.6 s guard at 45% speed. Soaks **one** bite entirely and leaves 1.3 s of immunity. |
+| **F** | **Smite** | attack | Two hit windows. Knocks a hound ~2.6 m back and reels it 0.9 s. |
+
 | Input | Action |
 |---|---|
 | **WASD / Arrow keys** | Move (3D ground plane) |
-| **Mouse** | Aim — your dash goes toward the cursor |
-| **Left click / Space / Shift** | Dash (brief i-frames: slip *through* hounds) |
+| **Mouse** | Aim — dash, leap and smite all go toward the cursor |
 | **R** | Restart the run |
 | **Enter** | Start / restart |
 
+Walk and run swap by themselves from actual speed (run engages at 62% of
+top speed, drops below 52%); hit and death play on their own. The four
+bars under the top bar are the cooldowns, labelled with their keys.
+
+**Why four moves and not one.** Each answers a different failure. A hound
+that is *behind* you is answered by the dash. A hound *on top of you* is
+answered by the leap, which is the only move that also disables it. A live
+hit you cannot dodge is answered by the brace, which spends the hit
+instead of a heart. A hound sitting between you and the portal is answered
+by the smite. None of them kill: the hounds are the point, and the
+Sinnerman is not supposed to win a fight — only to run far enough.
+
 **Goal:** collect **5 souls** to open the portal at the top of the shelf,
 then stand in the portal to escape. Hounds cannot be killed. Rocks block
-them — break the chase behind a rock, then dash across open ground.
+them — break the chase behind a rock, then dash across open ground. When a
+hound is already on your back, leap over it instead: the vault is the only
+move that both moves you *and* takes the hound out of the chase.
 
 - 3 hearts. Each hound touch costs one. No hearts = permadeath, new floor.
 - Hound waves get faster and more frequent the longer a run lasts.
@@ -115,6 +138,24 @@ Everything is data in scenes, no code changes needed for art passes:
 Want a different art style? Replace the PNGs in `assets/sprites/` — the
 scenes reference them by path, so nothing else changes. Or edit
 `tools/generate_sprites.py` and re-run it to regenerate all of them.
+
+### Hand-drawn character animation
+
+Drop a batch of frames (one PNG per frame, transparent background, shared
+baseline) and run:
+
+```sh
+python3 tools/import_character_frames.py \
+    --source ~/Downloads --anim attack --pattern "attack (*).png" --fps 16 --loop false
+```
+
+It writes `assets/sprites/character/attack_strip.png` plus `attack.json`, then
+set `attack_anim_path` on the `Player` node to
+`res://assets/sprites/character/attack.json`. **F** plays the attack in-game for
+auditioning. Full details in `assets/README.md`.
+
+The full character set is imported and wired — `idle`, `walk`, `run`, `slide`,
+`roll`, `jump`, `attack`, `hit`, `death` (see `assets/README.md` for the table).
 
 ---
 
