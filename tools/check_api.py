@@ -365,6 +365,61 @@ def check_enum_literals(path: Path, raw: str, classes: dict[str, dict],
                         f"(a guessed enum value fails only at runtime)")
 
 
+def check_enum_casts(path: Path, raw: str, msgs: list[str]) -> None:
+    """Catch the shapes that raise INT_AS_ENUM_WITHOUT_CAST on load.
+
+    The engine only reports this once a script is compiled, which means the
+    user finds it before we do. Two shapes cause it here:
+
+    1. An untyped `Array`, `Dictionary` or untyped loop variable holds Variants,
+       so any value read out of it is an `int` as far as the analyzer knows.
+       Passing that to a parameter declared as an engine enum warns.
+    2. A `const` Dictionary literal is folded at parse time: `CONST["x"]` is
+       typed `int`, not as whatever enum constant was stored in it.
+
+    So: a key read out of an untyped container must be cast (`... as Key`)
+    before it reaches a `Key` parameter.
+    """
+    code = re.sub(r"(?m)(?<!\\)#.*$", "", raw)
+    lines = code.splitlines()
+    for i, line in enumerate(lines, 1):
+        stripped = line.strip()
+        if stripped.startswith("#") or not stripped:
+            continue
+        # Un-parenthesised use of a container read as an argument, e.g.
+        # _just_pressed("dash", VERB_KEYS["dash"]) with no cast.
+        for m in re.finditer(r'\w+\[\s*"[\w]+"\s*\]', stripped):
+            expr = m.group(0)
+            after = stripped[m.end():]
+            if re.match(r"\s*as\s+\w+", after):
+                continue
+            # Only a problem when it lands straight in a call argument.
+            before = stripped[:m.start()]
+            if "(" in before and ("," in before or before.rstrip().endswith("(")):
+                msgs.append(
+                    f"{path.name}:{i}: {expr} is read from a const Dictionary, "
+                    f"so it is typed int - cast it with `as Key` (or route it "
+                    f"through _verb_fallback_key) or the engine warns "
+                    f"INT_AS_ENUM_WITHOUT_CAST on load")
+    # An untyped loop variable passed to a Key parameter. The loop and the call
+    # need not share a line, so walk the blank-line-separated block.
+    for i, line in enumerate(lines):
+        m = re.match(r"\s*for\s+(\w+)\s+in\s+[\w\.]+\s*:", line)
+        if not m:
+            continue
+        var = m.group(1)
+        for j in range(i + 1, min(i + 6, len(lines))):
+            call = re.search(
+                rf"is_physical_key_pressed\(\s*{var}\s*\)", lines[j])
+            if call is None:
+                continue
+            msgs.append(
+                f"{path.name}:{j + 1}: loop variable '{var}' is an untyped "
+                f"Variant and is passed to a Key parameter - cast it with "
+                f"`as Key`")
+            break
+
+
 def check_shadowing(path: Path, raw: str, msgs: list[str]) -> None:
     """A local must not reuse the name of a function or an existing member.
 
@@ -589,6 +644,7 @@ def main() -> int:
         check_shadowing(path, path.read_text(), msgs)
         check_dead_code(path, path.read_text(), msgs)
         check_enum_literals(path, path.read_text(), classes, by_class, msgs)
+        check_enum_casts(path, path.read_text(), msgs)
     check_scenes(classes, msgs)
 
     if msgs:

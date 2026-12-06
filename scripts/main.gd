@@ -464,7 +464,7 @@ func _setup_input_map() -> void:
 	# nobody reads is a second binding waiting to disagree with the first.
 
 
-func _add_key_action(action_name: String, keys: Array) -> void:
+func _add_key_action(action_name: String, keys: Array[Key]) -> void:
 	if InputMap.has_action(action_name):
 		return
 	InputMap.add_action(action_name)
