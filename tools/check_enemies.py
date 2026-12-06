@@ -16,10 +16,22 @@ about ARITHMETIC across frames rather than about a symbol existing.
      all the way over the edge. This gate asserts the probe starts at the foot
      line, and that a step with no footing is vetoed rather than reversed.
 
-  3. WALKING THE WRONG WAY. Separation summed freely: two hounds on the same
-     side pushed 4.4 m against a chase vector of 1.0, so a hound in a pack
-     walked away from the player. This gate asserts separation is clamped, and
-     that the sprite faces the TARGET rather than its own velocity.
+  3. WALKING THE WRONG WAY. Two separate defects wore this one report, and the
+     second one survived the first fix:
+
+       a. separation summed freely: two hounds on the same side pushed 4.4 m
+          against a chase vector of 1.0, so a hound in a pack walked away.
+
+       b. THE POLARITY WAS INVERTED. The strip is drawn facing LEFT, and
+          `sprite.flip_h = true` mirrors it - so flip_h must be TRUE when the
+          target is to the RIGHT. Both versions of this code mirrored it the
+          wrong way: `velocity.x < 0.0` and then `dist_x < 0.0`. The second fix
+          changed WHICH wrong thing the sprite looked at and left the inversion
+          in place, which is why the report came back unchanged.
+
+     This gate therefore does not merely check that *a* flip exists. It reads
+     which way the art actually faces from the PNG's own ink distribution, and
+     then checks the sign of the comparison against it.
 
     python3 tools/check_enemies.py
 
@@ -39,6 +51,37 @@ DIRECTOR = ROOT / "scripts" / "wave_director.gd"
 
 def code(text: str) -> str:
     return "\n".join(line.split("#", 1)[0] for line in text.split("\n"))
+
+
+def art_facing(path: Path) -> str | None:
+    """Which way does a profile sprite actually face?
+
+    Measured from the INK, not from a comment: the head end of a profile
+    drawing carries more mass than the tail end, so the half of the upper body
+    with more opaque pixels is the side it is looking at. This is what makes the
+    polarity check possible - without it a gate can only prove that *some* flip
+    exists, and "flipped the wrong way" is a completely different bug that
+    passes that test.
+    """
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
+    im = Image.open(path).convert("RGBA")
+    alpha = im.split()[-1]
+    w, h = alpha.size
+    px = alpha.load()
+    left = right = 0
+    for y in range(0, h // 2):
+        for x in range(w):
+            if px[x, y] > 40:
+                if x < w // 2:
+                    left += 1
+                else:
+                    right += 1
+    if left == right:
+        return None
+    return "left" if left > right else "right"
 
 
 def const(text: str, name: str) -> float:
@@ -144,8 +187,36 @@ def main() -> int:
             "the sprite faces its VELOCITY: a hound shoved backwards turns its "
             "back on the player and reads as walking the wrong way. It must "
             "face the target")
-    if "var should_face_left: bool = dist_x < 0.0" not in enemy:
-        problems.append("enemy.gd does not face the sprite at the target")
+    # --- polarity: computed from the ART, not from a comment ------------
+    facing = art_facing(ROOT / "assets" / "sprites" / "hound.png")
+    if facing is None:
+        problems.append("cannot read assets/sprites/hound.png to determine "
+                        "which way the hound art faces")
+    else:
+        # flip_h mirrors, so the mirror must be ON when the target is opposite
+        # the direction the art already points.
+        wants_mirror_when_target_is_right = facing == "left"
+        m = re.search(r"var should_mirror: bool = dist_x\s*([<>])\s*0\.0", enemy)
+        if m is None:
+            problems.append(
+                "enemy.gd has no `var should_mirror: bool = dist_x <op> 0.0`: "
+                "the facing test must be a comparison this gate can check")
+        else:
+            mirrors_when_positive = m.group(1) == ">"
+            if mirrors_when_positive != wants_mirror_when_target_is_right:
+                problems.append(
+                    f"the hound art faces {facing.upper()}, so the sprite must "
+                    f"be mirrored when the target is to the "
+                    f"{'RIGHT' if wants_mirror_when_target_is_right else 'LEFT'}"
+                    f" - but the code mirrors when dist_x {m.group(1)} 0.0. "
+                    f"This is the inverted-polarity bug that survived a fix, "
+                    f"because the fix changed what it looked at and not which "
+                    f"way flip_h points")
+        if "sprite.flip_h" in enemy and "_face_left" in enemy:
+            problems.append(
+                "enemy.gd still has a `_face_left` variable while assigning it "
+                "to flip_h: flip_h = true means the sprite faces RIGHT, so a "
+                "name that says 'left' inverts every assignment against it")
 
     if problems:
         for p in problems:

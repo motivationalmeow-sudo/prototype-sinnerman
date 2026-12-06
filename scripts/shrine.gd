@@ -87,7 +87,11 @@ func _refresh_visual() -> void:
 
 
 func _set_altar(light: OmniLight3D, prompt: Label3D, live: bool,
-		armed: bool, text: String, tint: Color) -> void:
+		lit_now: bool, text: String, tint: Color) -> void:
+	## `lit_now`, not `armed`: `armed` is this class's own SIGNAL, and a
+	## parameter of the same name shadows it. Godot warns (SHADOWED_VARIABLE),
+	## and a shadowed signal is the same class of defect this project has
+	## already fixed once with a shadowed `hit`.
 	if light != null:
 		light.light_color = tint
 		light.light_energy = 1.6 if live else 0.0
@@ -99,8 +103,8 @@ func _set_altar(light: OmniLight3D, prompt: Label3D, live: bool,
 		return
 	# Armed: name the key and lift the text. Idle: just the offer, dimmer, so
 	# the difference between "you may" and "you will" is visible across a room.
-	prompt.text = ("E   " + text) if armed else text
-	prompt.modulate = tint if armed else Color(tint, 0.55)
+	prompt.text = ("E   " + text) if lit_now else text
+	prompt.modulate = tint if lit_now else Color(tint, 0.55)
 	prompt.outline_modulate = Color(0.0, 0.0, 0.0, 0.9)
 
 

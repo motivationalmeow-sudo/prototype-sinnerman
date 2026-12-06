@@ -67,7 +67,11 @@ var _speed: float = 4.1
 var _stun_left: float = 0.0
 var _wobble_phase: float = 0.0
 var _hop_cooldown: float = 0.0
-var _face_left: bool = true
+## Whether the billboard is MIRRORED. The strip is drawn facing LEFT, so
+## `mirrored == false` faces left and `mirrored == true` faces right. Naming it
+## `_face_left` is how this went wrong twice: flip_h = true means the sprite
+## faces RIGHT, so every assignment against a "left" concept was inverted.
+var _mirrored: bool = false
 
 @onready var sprite: Sprite3D = $Sprite
 @onready var eyes: OmniLight3D = $Eyes
@@ -81,7 +85,7 @@ func _ready() -> void:
 	_speed = base_speed * speed_multiplier * randf_range(0.85, 1.15)
 	_wobble_phase = randf_range(0.0, TAU)
 	if sprite != null:
-		sprite.flip_h = _face_left
+		sprite.flip_h = _mirrored
 	if eyes != null:
 		eyes.light_color = eye_color
 		eyes.light_energy = randf_range(0.7, 1.2)
@@ -335,17 +339,21 @@ func _physics_process(delta: float) -> void:
 
 	# Billboard: face the camera, but mirror to face the way it runs,
 	# and bob its feet so it reads as a trot.
+	# THE POLARITY. The strip is drawn facing LEFT, so mirroring it makes it face
+	# RIGHT: flip_h must be TRUE when the target is to the RIGHT.
+	#
+	# Both previous versions had this backwards. `velocity.x < 0.0` said "walking
+	# left, so face left" and mirrored it into facing right; then `dist_x < 0.0`
+	# said "target on the left, so face left" and mirrored it into facing away.
+	# Two attempts, one inverted assumption - and the second only changed WHICH
+	# wrong thing it looked at, which is exactly why the report came back
+	# unchanged after being "fixed".
+	if sprite != null:
+		var should_mirror: bool = dist_x > 0.0
+		if should_mirror != _mirrored:
+			_mirrored = should_mirror
+			sprite.flip_h = _mirrored
 	if sprite != null and absf(velocity.x) > 0.2:
-		# Face the PLAYER, not the direction of travel.
-		#
-		# Facing the velocity meant a hound shoved backwards by separation, or
-		# backing off a ledge, turned its back on the player and read as
-		# "walking the opposite direction" even when its chase was correct. A
-		# hound's eyes should never leave what it is hunting.
-		var should_face_left: bool = dist_x < 0.0
-		if should_face_left != _face_left:
-			_face_left = should_face_left
-			sprite.flip_h = _face_left
 		# `trot` used to be declared inside the flip branch above and then read
 		# out here, so the whole script failed to parse. It is a property of
 		# running, not of turning round: declare it at the level that uses it.
