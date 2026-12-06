@@ -50,6 +50,10 @@ OUT_DIR = ROOT / "assets" / "sprites" / "character"
 # Every animation is resampled to the same body height so the character does
 # not change size when the animation changes: ~1.62 m of ink at 0.0086 m/px.
 TARGET_INK_HEIGHT = 188
+# How close to the artist's baseline a frame must be to count as touching the
+# ground, in SOURCE pixels. Ink noise and anti-aliasing are 1-2 px; a run
+# cycle's flight frames are 18-19 px clear of it.
+CONTACT_TOLERANCE = 4
 FIGURE_EROSION_PX = 3
 # Half-width of the column band the figure is measured in, as a fraction of the
 # cell width. Wide enough for a head and shoulders, narrow enough to exclude a
@@ -70,7 +74,7 @@ def _ground_row(args, cell_h: int, top: int, bottom: int, scale: float) -> int:
     if args.anchor == "staged":
         # top is exactly `up` rows above the baseline
         return int(round(PADDING + (args.baseline - top) * scale))
-    # ink: the cell bottom padding is the baseline
+    # ink / baseline: the cell bottom padding is the baseline
     return cell_h - PADDING
 
 
@@ -252,10 +256,20 @@ def main() -> int:
                          "the tight version: the batch's ink box extended to "
                          "the baseline, placed exactly, so relative staging is "
                          "kept without a full-canvas quad.")
-    ap.add_argument("--align", default="bottom", choices=["bottom", "union"],
+    ap.add_argument("--align", default="bottom",
+                    choices=["bottom", "union", "baseline"],
                     help="'+ bottom': each frame's lowest ink sits on the cell "
                          "bottom (feet stay planted when a character falls over); "
-                         "'union': one shared box (safer for pure in-place motion)")
+                         "'union': one shared box (safer for pure in-place motion); "
+                         "'baseline': every frame is measured against the "
+                         "artist's baseline, so a frame drawn clear of the ground "
+                         "stays in the air instead of being dropped onto it")
+    ap.add_argument("--airborne", default="",
+                    help="comma-separated 1-based frames that are drawn OFF the "
+                         "ground (a run cycle's flight frames). Only read by "
+                         "--align baseline, and refused by the others: dropping "
+                         "an airborne frame onto the ground row is what would "
+                         "otherwise make a run cycle bob as if it were limping.")
     ap.add_argument("--baseline", type=int, default=360,
                     help="row where the character's feet rest in the source art "
                          "(default 360, shared by all batches)")
@@ -276,6 +290,11 @@ def main() -> int:
                     help="frames to drop from the end (e.g. hold frames)")
     args = ap.parse_args()
 
+    if args.airborne and args.align != "baseline":
+        sys.exit("--airborne only means something with --align baseline; "
+                 "'bottom' deliberately drops every frame onto the ground and "
+                 "'union' holds one shared box, so honouring it there would be "
+                 "a lie about what was measured")
     source = Path(args.source).expanduser()
     frames = load_batch(source, args.pattern, args.exact)
     if args.trim > 0:
@@ -331,6 +350,26 @@ def main() -> int:
                 Image.LANCZOS)
             cell = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
             cell.alpha_composite(resized, (PADDING, PADDING))
+        elif args.align == "baseline":
+            # Place by the artist's baseline, not by this frame's lowest pixel.
+            # A run cycle alternates contact frames (a foot on the ground) with
+            # flight frames (both feet off it), and the difference between the
+            # two IS the animation. Gaps of one or two pixels are just ink
+            # noise, so a frame within CONTACT_TOLERANCE of the baseline is
+            # treated as contact and sat on it.
+            fy0, fy1 = ink_bbox(frame)[1], ink_bbox(frame)[3]
+            lift_src = max(0, args.baseline - fy1)
+            lift = 0 if lift_src <= CONTACT_TOLERANCE else int(round(lift_src * scale))
+            placed = frame.crop((left, fy0, right, fy1))
+            resized = placed.resize(
+                (max(1, int(round((right - left) * scale))),
+                 max(1, int(round((fy1 - fy0) * scale)))), Image.LANCZOS)
+            cell = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
+            cell.alpha_composite(
+                resized, (PADDING, cell_h - PADDING - lift - resized.height))
+            if args.airborne:
+                print(f"  frame {i}: {'airborne' if lift else 'contact'}"
+                      f" ({lift} px above the ground row)")
         elif args.align == "bottom":
             # Horizontal: keep the batch's shared x range so a fall to the left
             # reads as one movement. Vertical: put THIS frame's ink bottom on the

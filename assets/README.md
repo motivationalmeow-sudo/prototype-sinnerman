@@ -144,7 +144,7 @@ kept for a tumble variant. Either way the sheet is retimed to `dash_duration`,
 so the animation and the i-frames end together.
 | slide | 5 | 28 → retimed | **dash (default)**; authored 0.179 s vs the 0.18 s dash, so retiming is negligible |
 | roll | 7 | 24 → retimed | dash (alternative, `dash_style = Roll`); **armed**. A full tumble: crouch, pitch forward, tuck, curled ball, uncurl. Drawn 0.292 s compressed into the 0.18 s dash window (1.6x) |
-| run | 8 | 16 (loop) | moving fast; 0.5 s cycle, frames 4 and 8 are drawn airborne; playback rate follows ground speed (0.35–1.25×) so the feet do not skate |
+| run | 8 | 16 (loop) | moving fast; **armed**. 0.5 s cycle, frames 4 and 8 are flight frames. Playback rate follows ground speed (0.35–1.25×) so the feet do not skate |
 
 **A tumble is the one clip where the cell cannot be centred on the feet.** Mid
 roll he is a ball, so "under the feet" means under the contact patch, and the
@@ -154,6 +154,15 @@ what must not slide, rather than the feet, which during a roll are not on the
 ground at all. Verified per frame: every one of the seven seats on the ground
 row, and the contact stays within ~6 px of the cell centre except frame 6, where
 he deliberately extends an arm.
+
+**A run cycle needs a third alignment.** `--align bottom` drops every frame
+onto the ground row, which would flatten a run's flight frames into a limping
+shuffle; `--align union` preserves relative height but floats a batch whose crop
+includes a crouch. `--align baseline` measures each frame against the artist's
+baseline instead: a frame within `CONTACT_TOLERANCE` (4 px) is contact and sits
+on the ground, anything above it stays in the air. Frames 4 and 8 lift 19–20 px,
+the rest are planted — so the float survives, and `--airborne 4,8` makes the
+importer say which is which on every run.
 
 Every sheet is drawn facing **right** and is mirrored by the billboard when he
 walks the other way. The flinch once carried a comment saying it was drawn
