@@ -83,18 +83,31 @@ func _read_solids() -> void:
 		var body := child as StaticBody3D
 		if body == null:
 			continue
-		var size: Vector3 = body.get("size")
-		# A rail is a wall, not a surface: it has no visible block.
+		# A rail is a wall, not a surface.
 		if not bool(body.get("visible_block")):
 			continue
-		if size.x <= 0.0:
+		# Read the COLLISION shape, not the `size` export: the shape is what the
+		# player actually stands on, so if the two ever disagree, the shape is
+		# the truth and everything that reasons about the floor should agree
+		# with the thing that collides.
+		var box := _collision_box(body)
+		if box == null or box.size.x <= 0.0:
 			continue
 		var origin := body.global_position
 		_spans.append({
-			"x0": origin.x - size.x * 0.5,
-			"x1": origin.x + size.x * 0.5,
-			"top": origin.y + size.y * 0.5,
+			"x0": origin.x - box.size.x * 0.5,
+			"x1": origin.x + box.size.x * 0.5,
+			"top": origin.y + box.size.y * 0.5,
 		})
+
+
+func _collision_box(body: StaticBody3D) -> BoxShape3D:
+	## The block's collider as a box, or null if it has none.
+	for child in body.get_children():
+		var shape_node := child as CollisionShape3D
+		if shape_node != null:
+			return shape_node.shape as BoxShape3D
+	return null
 
 
 func _read_spots() -> void:

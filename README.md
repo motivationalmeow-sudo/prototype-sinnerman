@@ -408,6 +408,16 @@ the editor. `tools/build_level_scene.py` wrote the scene once — after that the
 scene is authoritative and the tool refuses to overwrite your edits unless you
 pass `--force`.
 
+A `Block` is solid in the editor too: `scenes/block.tscn` holds a real
+`CollisionShape3D` and `MeshInstance3D` as child nodes. It used to be a bare
+`StaticBody3D` whose shape and mesh were created in `_ready()`, which meant
+every floor was shapeless until the game ran — and Godot said so once per block:
+*"This node has no shape, so it can't collide or interact with other objects."*
+
+`block.gd` now only keeps those two nodes in step with a single `size` export,
+and `level.gd` reads the collision shape rather than the export, so if the two
+ever disagree the thing that actually collides wins.
+
 Because the layout is now editable by hand, `tools/check_level_scene.py` proves
 it still describes a completable corridor: every floor has a width, the corridor
 reaches the portal, no gap exceeds the jump reach, every pickup marker hangs

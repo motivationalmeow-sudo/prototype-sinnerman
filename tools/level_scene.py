@@ -26,7 +26,11 @@ def _text() -> str:
 
 
 def solids() -> list[tuple[float, float, float]]:
-    """Every Floor block as (x_start, x_end, top_y), sorted by x."""
+    """Every Floor block as (x_start, x_end, top_y), sorted by x.
+
+    Read from the block's `size` export, which block.gd keeps in step with the
+    real CollisionShape3D - the shape the player stands on.
+    """
     out = []
     for m in re.finditer(
             r'\[node name="Floor\d+" parent="Floors" instance=ExtResource\("2"\)\]\n'
@@ -36,6 +40,26 @@ def solids() -> list[tuple[float, float, float]]:
         cx, cy, _cz, sx, sy, _sz = (float(v) for v in m.groups())
         out.append((cx - sx * 0.5, cx + sx * 0.5, cy + sy * 0.5))
     out.sort()
+    return out
+
+
+def floor_blocks() -> list[dict]:
+    """Every Floor block with the geometry the editor would show."""
+    out = []
+    for m in re.finditer(
+            r'\[node name="Floor\d+" parent="Floors" instance=ExtResource\("2"\)\]\n'
+            r'position = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n'
+            r'size = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n'
+            r'(?:visual_size_z = ([-\d.]+)\n)?'
+            r'(?:visual_offset_z = ([-\d.]+)\n)?',
+            _text()):
+        cx, cy, cz, sx, sy, sz = (float(v) for v in m.groups()[:6])
+        out.append({
+            "centre": (cx, cy, cz),
+            "size": (sx, sy, sz),
+            "visual_size_z": float(m.group(7)) if m.group(7) else 0.85,
+            "visual_offset_z": float(m.group(8)) if m.group(8) else 0.45,
+        })
     return out
 
 
