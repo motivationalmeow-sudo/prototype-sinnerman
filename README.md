@@ -49,10 +49,21 @@ moves, four animations, one screen:
 
 | Input | Action |
 |---|---|
-| **WASD / Arrow keys** | Move (3D ground plane) |
-| **Mouse** | Aim — dash, leap and smite all go toward the cursor |
+| **A / D** (or ← / →) | Move along the corridor |
+| **Space** | Jump |
 | **R** | Restart the run |
 | **Enter** | Start / restart |
+
+Aim is your facing, not the cursor. In profile there is no ground plane to
+raycast onto, so dash, leap and smite all go the way he is looking.
+
+**The smite reads by a burst, not by the drawing.** The attack sheet is drawn
+front-on — shoulders square to the camera, both arms out symmetrically — so
+mirroring it for "facing left" changes nothing; the pose has no direction to
+mirror. The strike is carried by a `SmiteArc` particle burst emitted along
+`_attack_facing`, fired at the start of the swing so the flash and the knockback
+are the same event. `tools/check_smite.py` holds that together. Redrawing the
+sheet in profile would still be the better fix.
 
 Walk and run swap by themselves from actual speed (run engages at 62% of
 top speed, drops below 52%); hit and death play on their own. The four
@@ -120,6 +131,7 @@ tools/
   check_bindings.py      one key per action, one owner for the keyboard
   check_facing.py        the billboard turns to face the way he walks
   check_audio.py         every sound exists, is used, and is connected
+  check_smite.py         the strike shows, and follows the swing
   check_jump.py          simulates the jump using player.gd's own branch order
   smoke_animation.gd     headless check that clips drive the sprite
   validate_project.py    static validator (see below)
@@ -219,6 +231,7 @@ python3 tools/check_strips.py       # strip art vs frame counts and cells
 python3 tools/check_bindings.py     # no key triggers two verbs; one keyboard owner
 python3 tools/check_facing.py       # he turns round when he walks the other way
 python3 tools/check_audio.py        # no sound is missing, unused or unconnected
+python3 tools/check_smite.py        # the strike is visible and follows the swing
 python3 tools/check_jump.py         # the jump actually leaves the ground
 python3 tools/preview_level.py      # writes preview/level_screens.png
 
