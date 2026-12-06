@@ -124,6 +124,9 @@ const VERB_KEYS: Dictionary = {
 ## How quickly he stops. Higher than the acceleration: letting go should feel
 ## decisive, starting should feel like effort.
 @export var ground_deceleration: float = 26.0
+## Pace while the walk key is held, as a fraction of move_speed. Slow enough to
+## read as a walk and to watch the floor go by, without becoming a puzzle.
+@export var walk_speed_scale: float = 0.45
 @export var dash_speed: float = 13.5
 @export var dash_duration: float = 0.18
 @export var dash_cooldown: float = 1.1
@@ -211,6 +214,10 @@ var _fell: bool = false
 var _fall_report_y: float = 0.0
 ## Smoothed playback rate for the walk/run cycle, fed to AnimationPlayer.speed_scale.
 var _gait_speed: float = 1.0
+## |velocity.x| this frame was steered toward, i.e. the pace the player ASKED
+## for. Animation reads this rather than the measured speed so the clip and a
+## walk key cannot disagree.
+var _steer_speed: float = 0.0
 ## Gameplay window a one-shot must cover, set by _retime() and consumed by the
 ## next _play_reaction(). Zero means "play at the drawn rate".
 var _pending_window: float = 0.0
@@ -892,6 +899,10 @@ func _physics_process(delta: float) -> void:
 
 	_apply_vertical_physics(delta)
 
+	# Nothing is being asked for unless the movement branch below says so.
+	# Rolled forward every frame: a leap, a dash, a roll or a death must not
+	# leave last frame's pace behind for the gait to read.
+	_steer_speed = 0.0
 	if _leap_left > 0.0:
 		# Leap: the jump. Gravity still owns Y; we only drive X, so the arc is
 		# the jump arc and the leap is a forward commitment on top of it.
@@ -930,7 +941,12 @@ func _physics_process(delta: float) -> void:
 		# of every press - the walk/run ratio was ALWAYS 1.0, the run clip won
 		# every time, and the walk sheet was dead art on disk. Nothing in the
 		# game could ever be slower than full tilt.
+		# The walk key is a PACE, not a second speed. Sheathing still multiplies
+		# what the walk is a fraction OF, so the sword trade-out survives it.
+		if _walk_held():
+			speed *= walk_speed_scale
 		var wanted_speed: float = input_dir.x * speed * control
+		_steer_speed = absf(wanted_speed)
 		var accel: float = ground_acceleration if is_on_floor() \
 			else ground_acceleration * 0.55
 		if absf(input_dir.x) < 0.05:
@@ -965,9 +981,15 @@ func _physics_process(delta: float) -> void:
 	pos.x = clampf(pos.x, CORRIDOR_MIN_X, CORRIDOR_MAX_X)
 	global_position = pos
 
-	# Animated character: walk / run / idle from ground speed, or the jump
-	# sheet while airborne.
-	var planar_speed: float = absf(velocity.x)
+	# Animated character: walk / run / idle from the speed this frame was
+	# STEERED at, or the jump sheet while airborne.
+	#
+	# The clip used to be chosen from the measured speed - after move_and_slide,
+	# so it lagged a frame - and both the lean and the cadence were divided by
+	# the authored full pace, `move_speed`. That made a walking character lean
+	# half as far and cycle at 45% of the rate: a slowed-down run, which is what
+	# "always running" looks like when the art is not at fault.
+	var planar_speed: float = _steer_speed
 	_moving = planar_speed > 0.4
 	_update_locomotion_anim(planar_speed)
 
@@ -1276,7 +1298,8 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 			_current_anim == _run_anim or _current_anim == _walk_anim):
 		var lean_only: float = 0.0
 		if planar_speed > 0.4:
-			lean_only = clampf(velocity.x / move_speed, -1.0, 1.0) * -0.16
+			lean_only = clampf(velocity.x / maxf(0.4, planar_speed),
+				-1.0, 1.0) * -0.16
 		_lean = lerpf(_lean, lean_only, clampf(delta * 9.0, 0.0, 1.0))
 		sprite.rotation.z = _lean
 		# Cadence tracks ground speed so the feet do not skate. The clip's own
@@ -1284,7 +1307,10 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 		# AnimationPlayer's speed_scale does the rest - it is smoothed so a
 		# change of pace eases the cycle instead of snapping it.
 		if char_player.animation_fps(_current_anim) > 0.0:
-			var wanted: float = clampf(planar_speed / move_speed, 0.35, 1.25)
+			# Full clip rate at whatever pace is being played: the walk sheet
+			# authored at 12 fps IS the walk at walking speed. Multiplying it by
+			# 0.45 of the authored pace is what made it a slowed-down run.
+			var wanted: float = 1.0
 			_gait_speed = lerpf(_gait_speed, wanted, clampf(delta * 6.0, 0.0, 1.0))
 			char_player.speed_scale = _gait_speed
 		return
@@ -1306,6 +1332,17 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 		wanted_lean = clampf(velocity.x / move_speed, -1.0, 1.0) * -0.16
 	_lean = lerpf(_lean, wanted_lean, clampf(delta * 9.0, 0.0, 1.0))
 	sprite.rotation.z = _lean
+
+
+func _walk_held() -> bool:
+	## The walk key: a PACE, held, not a toggle.
+	##
+	## It is deliberately not a verb. A verb in VERB_KEYS is a one-shot with a
+	## cooldown and an animation window; this has neither, it just asks for less
+	## speed, so it lives beside the action map rather than inside it. Idle at
+	## the same time as moving is fine - holding it while standing still does
+	## nothing at all, which is what a pace key should do.
+	return KeyBindings.pressed("walk", [KEY_CTRL])
 
 
 func _just_pressed(action: String, fallback_key: Key = KEY_NONE) -> bool:

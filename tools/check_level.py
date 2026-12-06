@@ -28,7 +28,7 @@ def player_numbers() -> dict[str, float]:
     text = PLAYER.read_text()
     out = {}
     for key in ("gravity", "jump_velocity", "fall_gravity_multiplier",
-                "max_fall_speed", "move_speed"):
+                "max_fall_speed", "move_speed", "walk_speed_scale"):
         m = re.search(rf"var {key}: float = ([\d.]+)", text)
         if not m:
             raise SystemExit(f"check_level: cannot find {key} in player.gd")
@@ -103,10 +103,19 @@ def main() -> int:
     print(f"level: {len(solids)} solids, x {solids[0][0]:.1f} .. {solids[-1][1]:.1f} "
           f"({(solids[-1][1] - solids[0][0]) / cam_width:.1f} screens)")
 
-    # Reach at every speed the player can actually have.
+    # Reach at every speed the player can actually have. The slow figure used
+    # to be modelled as `move_speed * 0.72`, a number that appears nowhere in
+    # the code - it was a guess at "air control is weaker", and it overstated
+    # the reach of a walking jump by half a metre. Now it is the walk key's own
+    # scale, read from player.gd, so the level is judged against a pace the
+    # player can really hold.
     run_reach = jump_arc(p, p["move_speed"], 0.0, 0.0)
-    air_reach = jump_arc(p, p["move_speed"] * 0.72, 0.0, 0.0)
-    print(f"running jump reach {run_reach:.2f} m, from a standstill {air_reach:.2f} m")
+    walk_speed = p["move_speed"] * p["walk_speed_scale"]
+    walk_reach = jump_arc(p, walk_speed, 0.0, 0.0)
+    print(f"running jump reach {run_reach:.2f} m, "
+          f"walking jump reach {walk_reach:.2f} m at {walk_speed:.2f} m/s")
+    print(f"  (a gap wider than {walk_reach:.2f} m can only be crossed at a "
+          f"run - that is the walk key costing you something, not a defect)")
 
     problems: list[str] = []
     tight: list[str] = []
