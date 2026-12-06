@@ -33,7 +33,11 @@ from __future__ import annotations
 import json
 import re
 import sys
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from import_character_frames import contact_centre as _contact_centre  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "assets" / "sprites" / "character"
@@ -176,15 +180,20 @@ def check_body_offset() -> list[str]:
             continue
         img = np.array(Image.open(strip).convert("RGBA"))[:, :, 3] > 40
         cw = int(meta["cell_width"])
-        centres: list[float] = []
+        # Re-measure with the IMPORTER's own definition of ground contact, not
+        # a copy of it: two hand-rolled copies drifted apart (6 rows vs 7) and
+        # produced a failure that was purely the difference between them.
+        centres = []
         for i in range(int(meta["frames"])):
-            cell = img[:, i * cw:(i + 1) * cw]
-            if not cell.any():
-                continue
-            rows = np.where(cell.any(axis=1))[0]
-            feet = np.where(cell[rows.max() - 6:rows.max() + 1].any(axis=0))[0]
-            if feet.size:
-                centres.append((float(feet.min()) + float(feet.max())) / 2.0)
+            mask = (img[:, i * cw:(i + 1) * cw]).astype("uint8") * 255
+            # Three channels, then the mask AS alpha: a single-channel image
+            # converts to RGBA with alpha 255 everywhere, which silently made
+            # every cell a solid rectangle and the "contact" its left and right
+            # edges - a measurement of the cell, not of the art.
+            cell = Image.fromarray(np.dstack([mask, mask, mask, mask]), "RGBA")
+            centre = _contact_centre(cell)
+            if centre is not None:
+                centres.append(centre)
         if not centres:
             continue
         centres.sort()

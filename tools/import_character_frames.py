@@ -164,22 +164,40 @@ def figure_height_px(cells: list[Image.Image], ground_row: int, cell_w: int) -> 
     return int(heights[len(heights) // 2])
 
 
+# How many rows above a frame's lowest ink define its ground contact.
+#
+# This has to be ONE number, shared by the importer and every gate that
+# re-measures the result. It was 6 in the importer and 7 in check_strips, and
+# the two disagreed by 1.5% of a cell on the slide - a "failure" invented by two
+# slightly different definitions of the same word, not a defect in the art.
+CONTACT_ROWS = 7
+
+
+def contact_centre(cell: Image.Image) -> float | None:
+    """x of the ink resting on the ground in this cell, or None if empty.
+
+    The lowest rows are used rather than the feet, because during a tumble or a
+    slide there is no upright foot to measure - the thing touching the floor is
+    a shoulder, a hip, an outstretched leg. Whatever is lowest is what the
+    ground holds up, and that is what must be anchored.
+    """
+    alpha = cell.split()[3]
+    bbox = alpha.getbbox()
+    if bbox is None:
+        return None
+    xs: list[int] = []
+    for y in range(max(0, bbox[3] - CONTACT_ROWS), bbox[3]):
+        for x in range(bbox[0], bbox[2]):
+            if alpha.getpixel((x, y)) > 40:
+                xs.append(x)
+    if not xs:
+        return None
+    return (min(xs) + max(xs)) / 2.0
+
+
 def cell_body_offset(cells: list[Image.Image], cell_w: int) -> float:
     """Body displacement in the finished cell, as a fraction of cell width."""
-    centres: list[float] = []
-    for cell in cells:
-        alpha = cell.split()[3]
-        bbox = alpha.getbbox()
-        if bbox is None:
-            continue
-        rows = [y for y in range(max(0, bbox[3] - 6), bbox[3])]
-        xs: list[int] = []
-        for y in rows:
-            for x in range(bbox[0], bbox[2]):
-                if alpha.getpixel((x, y)) > 40:
-                    xs.append(x)
-        if xs:
-            centres.append((min(xs) + max(xs)) / 2.0)
+    centres = [c for c in (contact_centre(cell) for cell in cells) if c is not None]
     if not centres:
         return 0.0
     centres.sort()

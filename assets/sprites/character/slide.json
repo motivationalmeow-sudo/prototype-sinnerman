@@ -4,20 +4,21 @@
   "frames": 5,
   "fps": 28.0,
   "loop": false,
-  "cell_width": 222,
-  "cell_height": 166,
+  "cell_width": 324,
+  "cell_height": 192,
   "source_crop": [
-    169,
-    233,
+    75,
+    209,
     353,
     364
   ],
-  "ink_height_px": 131,
-  "ground_row_px": 148,
-  "anchor": "staged",
-  "align": "union",
-  "scale": 1.074286,
-  "body_offset": -0.02252,
-  "body_height_px": 91,
-  "weapon": false
+  "body_offset": 0.14043,
+  "feet_spread_px": 40.5,
+  "ink_height_px": 155,
+  "body_height_px": 90,
+  "ground_row_px": 180,
+  "weapon": true,
+  "anchor": "ink",
+  "align": "bottom",
+  "scale": 1.074286
 }

@@ -90,14 +90,14 @@ and the sword leaves his hand and stands up in it. The death panel waits
 lands in view instead of behind a menu. `check_strips.py` compares those two
 numbers and fails if the panel would cover the fall.
 
-**One art gap, reported on every gate run.** Every clip but two is now drawn
-with the sword; walk and slide are drawn empty-handed. So
+**One art gap, reported on every gate run.** Every clip but one is now drawn
+with the sword; walk is the last empty-handed sheet. So
 the sword appears out of nowhere the first time he attacks. That is a redraw,
 not a code fix, so `check_strips.py` prints the split rather than failing:
 
 ```
-NOTE  drawn holding a weapon: attack, death, hit, idle, jump, roll, run
-      drawn empty-handed:     slide, walk
+NOTE  drawn holding a weapon: attack, death, hit, idle, jump, roll, run, slide
+      drawn empty-handed:     walk
 ```
 
 A matching set with the sword held in every pose removes the pop. Which clips

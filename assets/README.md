@@ -142,12 +142,21 @@ enum (`Slide` / `Roll`) in the Inspector. Slide is the default because it reads
 as a low burst and its authored length already matches the dash window; roll is
 kept for a tumble variant. Either way the sheet is retimed to `dash_duration`,
 so the animation and the i-frames end together.
-| slide | 5 | 28 → retimed | **dash (default)**; authored 0.179 s vs the 0.18 s dash, so retiming is negligible |
+| slide | 5 | 28 → retimed | **dash (default)**; **armed**. Authored 0.179 s vs the 0.18 s dash, so retiming is negligible. Crouch → full extension → recover, with the drawn leading edge travelling 0.49 m over frames 1–4 |
 | roll | 7 | 24 → retimed | dash (alternative, `dash_style = Roll`); **armed**. A full tumble: crouch, pitch forward, tuck, curled ball, uncurl. Drawn 0.292 s compressed into the 0.18 s dash window (1.6x) |
 | run | 8 | 16 (loop) | moving fast; **armed**. 0.5 s cycle, frames 4 and 8 are flight frames. Playback rate follows ground speed (0.35–1.25×) so the feet do not skate |
 
+**"Ground contact" is ONE definition, shared.** `CONTACT_ROWS` (7 rows above the
+lowest ink) lives in the importer and `check_strips.py` imports it rather than
+re-implementing it. It used to be 6 in one and 7 in the other, and on the slide's
+200-px-wide cell that difference read as a 1.5% disagreement - a failure invented
+by two slightly different definitions of the same word. The gate now calls the
+importer's `contact_centre()` directly.
+
 **A tumble is the one clip where the cell cannot be centred on the feet.** Mid
-roll he is a ball, so "under the feet" means under the contact patch, and the
+roll he is a ball, so "under the feet" means under the contact patch — and during a SLIDE
+there is no upright foot either: what touches the floor is an outstretched leg,
+while the head is 50 px off centre, and the
 contact patch travels as he turns over. `body_offset` is measured from the
 lowest six rows for exactly that reason: it finds the ground contact, which is
 what must not slide, rather than the feet, which during a roll are not on the
