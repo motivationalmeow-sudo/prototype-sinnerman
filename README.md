@@ -215,6 +215,14 @@ python3 tools/preview_level.py      # writes preview/level_screens.png
 godot --headless --path . --script tools/smoke_animation.gd
 ```
 
+`check_api.py` also resolves **member access on a typed variable** against the
+class reference, walking the inheritance chain. That is the check that catches
+the class of error which broke the editor once: a variable was changed from an
+object to a `String`, code still asked it for `.frame_count`, and the engine
+rejected the whole script with `Cannot find member "frame_count" in base
+"String"`. Method calls alone were not enough, because `.member` without
+parentheses is not a call.
+
 `validate_project.py` checks every `res://` path exists, `load_steps`
 counts, `$Node` paths match their scenes, `class_name` uniqueness, that no
 transform has a mirrored basis, and that the camera actually frames the

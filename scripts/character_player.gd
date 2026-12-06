@@ -94,6 +94,25 @@ func clip(anim_name: String) -> CharacterClip:
 	return clips.get(anim_name) as CharacterClip
 
 
+func current_frame(anim_name: String) -> int:
+	## Which drawing of the clip is on screen right now.
+	##
+	## Gameplay keys off this: the swing's two hit windows are defined as
+	## fractions of the attack clip, so it has to be read from the sprite the
+	## AnimationPlayer is driving rather than tracked separately.
+	if _sprite == null or current_animation != anim_name:
+		return 0
+	return _sprite.frame
+
+
+func current_progress(anim_name: String) -> float:
+	## How far through the clip playback is, 0..1.
+	var c := clip(anim_name)
+	if c == null or c.frame_count <= 1:
+		return 0.0
+	return clampf(float(current_frame(anim_name)) / float(c.frame_count - 1), 0.0, 1.0)
+
+
 func animation_fps(anim_name: String) -> float:
 	## Authored rate of a clip (the sheet's own cadence).
 	var c := clip(anim_name)
