@@ -36,32 +36,35 @@ def player_numbers() -> dict[str, float]:
     return out
 
 
-def level_solids() -> list[tuple[float, float, float]]:
-    """Parse SOLIDS from level.gd: [x0, x1, top]."""
-    text = LEVEL.read_text()
-    block = re.search(r"const SOLIDS: Array = \[(.*?)\n\]", text, re.S)
-    if not block:
-        raise SystemExit("check_level: cannot find SOLIDS in level.gd")
-    solids = []
-    for line in block.group(1).splitlines():
-        nums = re.findall(r"-?\d+\.?\d*", line.split("#")[0])
-        if len(nums) >= 3:
-            solids.append((float(nums[0]), float(nums[1]), float(nums[2])))
-    solids.sort()
-    return solids
+def _level_scene():
+    """The shared reader for scenes/level.tscn.
+
+    The level is real nodes now, so every gate reads the scene. One parser, in
+    tools/level_scene.py, because a gate that parses a layout nobody plays is
+    worse than no gate.
+    """
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import level_scene
+    return level_scene
 
 
-def parse_spots(path: Path, name: str) -> list[tuple[float, float]]:
-    """Parse a `const NAME: Array = [[x, height], ...]` table."""
-    text = path.read_text()
-    block = re.search(rf"const {name}: Array = \[(.*?)\n\]\n", text, re.S)
-    if not block:
-        return []
-    # Spots are written several to a line, so pair up every [x, y] group
-    # rather than reading one pair per line.
-    body = "\n".join(line.split("#")[0] for line in block.group(1).splitlines())
-    return [(float(a), float(b))
-            for a, b in re.findall(r"\[\s*(-?\d+\.?\d*)\s*,\s*(-?\d+\.?\d*)\s*\]", body)]
+def level_solids():
+    return _level_scene().solids()
+
+
+def parse_spots(_path: Path, name: str) -> list[tuple[float, float]]:
+    """Soul or heart markers as (x, height above ground).
+
+    The markers hold an absolute position, so the height above the floor is
+    derived here - the same derivation the game does not need any more, because
+    it places pickups at the marker directly.
+    """
+    scene = _level_scene()
+    spans = scene.solids()
+    marks = scene.soul_spots() if name == "SOUL_SPOTS" else scene.heart_spots()
+    return [(x, y - scene.ground_height_at(x, spans)) for x, y in marks]
 
 
 def jump_arc(p: dict[str, float], vx: float, start_y: float, end_y: float) -> float:

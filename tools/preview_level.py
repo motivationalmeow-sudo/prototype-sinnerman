@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import sys
 import tempfile
 from pathlib import Path
 
@@ -39,13 +40,14 @@ ZONE_COUNT = 4
 # ------------------------------------------------------------------- data
 def level_numbers() -> dict:
     """SOLIDS, SLAB_DEPTH and the camera framing, straight from the scripts."""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import level_scene
+
+    # The floors come from the scene, because that is what the game builds.
+    solids = level_scene.solids()
     text = (ROOT / "scripts" / "level.gd").read_text()
-    block = re.search(r"const SOLIDS: Array = \[(.*?)\n\]", text, re.S)
-    solids = []
-    for line in block.group(1).splitlines():
-        nums = re.findall(r"-?\d+\.?\d*", line.split("#")[0])
-        if len(nums) >= 3:
-            solids.append((float(nums[0]), float(nums[1]), float(nums[2])))
     depth = float(re.search(r"const SLAB_DEPTH: float = ([\d.]+)", text).group(1))
     # The depth rule that keeps the floor from drawing over the player's legs.
     # These are read, not hardcoded, so a preview can never show geometry the

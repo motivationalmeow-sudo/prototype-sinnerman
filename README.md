@@ -132,10 +132,13 @@ tools/
   check_facing.py        the billboard turns to face the way he walks
   check_audio.py         every sound exists, is used, and is connected
   check_smite.py         the strike shows, and follows the swing
+  check_level_scene.py   the level scene still describes a jumpable corridor
+  level_scene.py         shared reader for level.tscn (used by three gates)
+  build_level_scene.py   wrote level.tscn from the old const arrays, once
   check_jump.py          simulates the jump using player.gd's own branch order
   smoke_animation.gd     headless check that clips drive the sprite
   validate_project.py    static validator (see below)
-preview/level_screens.png  the four screens, rendered from level.gd
+preview/level_screens.png  the twelve screens, rendered from level.tscn
 ```
 
 ---
@@ -232,6 +235,7 @@ python3 tools/check_bindings.py     # no key triggers two verbs; one keyboard ow
 python3 tools/check_facing.py       # he turns round when he walks the other way
 python3 tools/check_audio.py        # no sound is missing, unused or unconnected
 python3 tools/check_smite.py        # the strike is visible and follows the swing
+python3 tools/check_level_scene.py  # the level scene is still completable
 python3 tools/check_jump.py         # the jump actually leaves the ground
 python3 tools/preview_level.py      # writes preview/level_screens.png
 
@@ -304,13 +308,13 @@ cd /tmp/godot && git sparse-checkout set doc/classes && cd -
 python3 tools/sync_api_index.py --docs /tmp/godot/doc/classes --version 4.7
 ```
 
-`preview_level.py` reads the SOLIDS profile out of `level.gd` and the camera
+`preview_level.py` reads the floor blocks out of `level.tscn` and the camera
 out of `camera_rig.gd`, then renders all four screens with the same
 projection the game uses. The framing in `preview/level_screens.png` is what
 the game shows (subject to Godot's lighting and shadow nuances).
 
 `check_level.py` is the other half of that: it integrates the real jump arc
-and fails if any gap in `level.gd` is wider than a running jump. A level
+and fails if any gap in the scene is wider than a running jump. A level
 whose gaps are 2.2 m against a 2.53 m reach has no margin for input jitter,
 and that is exactly the kind of mistake that ships.
 
@@ -327,7 +331,7 @@ way. Collision and appearance are now separate: `SLAB_DEPTH` (1.2 m) is an
 invisible walkable plane centred on the play plane, while the visible slab
 (`SLAB_SIZE_Z`, 0.85 m) sits entirely *behind* it. Its front face ends at
 `PLAY_Z`, so it recedes away from the camera and his own feet hide its edge.
-The gate reads the offset expression out of `level.gd` and fails if the visible
+The gate reads the offset the floor blocks actually carry in the scene and fails if the visible
 slab ever reaches in front of the play plane again.
 
 **`check_jump.py`** — the static gates cannot see a logic bug, and one shipped:
@@ -390,11 +394,24 @@ zone 4  x 126..170  the portal   wide gaps, a leap of faith, then the dais
 It runs **38 s in a straight sprint and 40-64 s collecting**: long enough for the
 four acts to register, short enough to retry without resenting it.
 
-The level is data, not a scene you click around in: `scripts/level.gd` holds
-one `SOLIDS` table of `[x_start, x_end, top_y]` spans — 34 of them. A gap
-between two spans is a jump; there is no floor inside one, so falling in is a
-fall. Geometry is built from that table at load, which means moving a ledge is
-a one-line edit.
+**The level is the scene.** `scenes/level.tscn` holds the corridor as real
+nodes — 36 `Block`s under `Floors`, a `Marker3D` per soul spot and per
+checkpoint, a `MeshInstance3D` per shard. Open it in the editor and you can see
+the jumps and drag a ledge; there is no build step and no table to cross-check.
+
+`level.gd` no longer authors anything. In `_ready()` it reads the blocks back
+into a cached span list, so "what is the ground height at x?" never touches the
+scene per frame, and an edit in the editor takes effect without a code change.
+
+Moving a floor used to be a one-line edit in a const array; it is now a drag in
+the editor. `tools/build_level_scene.py` wrote the scene once — after that the
+scene is authoritative and the tool refuses to overwrite your edits unless you
+pass `--force`.
+
+Because the layout is now editable by hand, `tools/check_level_scene.py` proves
+it still describes a completable corridor: every floor has a width, the corridor
+reaches the portal, no gap exceeds the jump reach, every pickup marker hangs
+over real floor, and every checkpoint is on solid ground.
 
 **The level is checked, not just authored.** `tools/check_level.py` integrates
 the real jump arc — same gravity, jump velocity and speeds as `player.gd` —
@@ -475,7 +492,7 @@ nothing in the engine: they are plain textures on two quads.
 
 ### Souls are a route, not a scatter
 
-Souls live in an authored table in `level.gd`, and every spot is deliberately
+Souls live on `Marker3D` nodes under `SoulSpots` in `level.tscn`, and every spot is deliberately
 somewhere that costs something: the high ledge above the ruins, the far side
 of a pit, a wisp hanging over a gap that only exists if you commit to the jump.
 

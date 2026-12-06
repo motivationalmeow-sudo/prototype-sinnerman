@@ -388,7 +388,13 @@ def check_enum_casts(path: Path, raw: str, msgs: list[str]) -> None:
             continue
         # Un-parenthesised use of a container read as an argument, e.g.
         # _just_pressed("dash", VERB_KEYS["dash"]) with no cast.
-        for m in re.finditer(r'\w+\[\s*"[\w]+"\s*\]', stripped):
+        for m in re.finditer(r'(\w+)\[\s*"[\w]+"\s*\]', stripped):
+            # Only a const Dictionary folds to `int`. A local `span["x0"]` is
+            # untyped Variant, which is a different (and benign) case - flagging
+            # it would fail a plain float read-out of a struct.
+            const_names = set(re.findall(r"^const (\w+)\s*:", code, re.M))
+            if m.group(1) not in const_names:
+                continue
             expr = m.group(0)
             after = stripped[m.end():]
             if re.match(r"\s*as\s+\w+", after):

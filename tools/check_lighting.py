@@ -29,7 +29,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LEVEL = ROOT / "scripts" / "level.gd"
+LEVEL_SCENE = ROOT / "scenes" / "level.tscn"
+# Constants that still live in the script (PLAY_Z, HALO_*).
+LEVEL_GD = ROOT / "scripts" / "level.gd"
 PICKUP_SCENE = ROOT / "scenes" / "pickup.tscn"
 
 ROCK_Z = -0.6
@@ -38,24 +40,28 @@ ROCK_Z = -0.6
 ROCK_SPACING = 3.2
 
 
+def _level_scene():
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import level_scene
+    return level_scene
+
+
 def parse_vec3_array(name: str) -> list[list[float]]:
-    """Parse `const NAME: Array = [ [a,b,c], ... ]` from level.gd."""
-    text = LEVEL.read_text()
-    block = re.search(rf"const {name}: Array = \[(.*?)\n\]", text, re.S)
-    if not block:
-        raise SystemExit(f"check_lighting: cannot find {name} in level.gd")
-    rows = re.findall(r"\[([-\d.,\s]+)\]", block.group(1))
-    return [[float(v) for v in row.split(",")] for row in rows]
+    """Decor shards from the level scene, as [x, y, height] rows."""
+    scene = _level_scene()
+    if name != "SHARDS":
+        raise SystemExit(f"check_lighting: unexpected array {name}")
+    return [[x, y, height] for x, y, height in scene.shards()]
 
 
 def parse_flat_array(name: str) -> list[tuple[float, float]]:
-    """Parse `const NAME: Array = [ [x, y], ... ]` pairs from level.gd."""
-    text = LEVEL.read_text()
-    block = re.search(rf"const {name}: Array = \[(.*?)\n\]", text, re.S)
-    if not block:
-        raise SystemExit(f"check_lighting: cannot find {name} in level.gd")
-    pairs = re.findall(r"\[([-\d.]+),\s*([-\d.]+)\]", block.group(1))
-    return [(float(a), float(b)) for a, b in pairs]
+    """Soul or heart markers, as (x, height above ground) pairs."""
+    scene = _level_scene()
+    spans = scene.solids()
+    marks = scene.soul_spots() if name == "SOUL_SPOTS" else scene.heart_spots()
+    return [(x, y - scene.ground_height_at(x, spans)) for x, y in marks]
 
 
 def number(text: str, pattern: str, what: str) -> float:
@@ -66,7 +72,7 @@ def number(text: str, pattern: str, what: str) -> float:
 
 
 def main() -> int:
-    level_text = LEVEL.read_text()
+    level_text = LEVEL_GD.read_text()
     play_z = number(level_text, r"const PLAY_Z: float = ([-\d.]+)", "PLAY_Z")
     halo_range = number(level_text, r"const HALO_RANGE: float = ([\d.]+)", "HALO_RANGE")
     halo_lift = number(level_text, r"const HALO_LIFT: float = ([\d.]+)", "HALO_LIFT")
@@ -85,7 +91,7 @@ def main() -> int:
     if abs(halo_lift - halo_y_local) > 1e-6:
         problems.append(f"level HALO_LIFT {halo_lift} != pickup halo height {halo_y_local}")
 
-    solids = parse_vec3_array("SOLIDS")
+    solids = [list(row) for row in _level_scene().solids()]
     spots = parse_flat_array("SOUL_SPOTS") + parse_flat_array("HEART_SPOTS")
     shards = parse_vec3_array("SHARDS")
 
