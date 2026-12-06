@@ -11,6 +11,7 @@ signal restart_requested
 var _health_label: Label
 var _souls_label: Label
 var _wave_label: Label
+var _weapon_label: Label
 var _time_label: Label
 var _best_label: Label
 var _dash_bar: ProgressBar
@@ -54,6 +55,20 @@ func set_health(current: int, maximum: int) -> void:
 		else:
 			hearts += "♡"
 	_health_label.text = "HP  " + hearts + "  (%d/%d)" % [current, maximum]
+
+
+func set_weapon(armed: bool) -> void:
+	## Drawn or bare. `armed` is the only thing the player needs to know about
+	## the sword, but the CONSEQUENCE is what changes his plan, so both are
+	## stated: with the blade away a swing still shoves a hound and never kills.
+	if _weapon_label == null:
+		return
+	if armed:
+		_weapon_label.text = "SWORD DRAWN  - kills"
+		_weapon_label.modulate = Color(1.0, 0.78, 0.5, 1.0)
+	else:
+		_weapon_label.text = "FISTS  - faster, kills nothing"
+		_weapon_label.modulate = Color(0.72, 0.82, 0.95, 1.0)
 
 
 func set_souls(collected: int, _required: int) -> void:
@@ -172,6 +187,12 @@ func _build_top_bar() -> void:
 
 	_health_label = _make_label("HP  ♥♥♥", 26, Vector2(16, 6), Color(1.0, 0.45, 0.5))
 	_souls_label = _make_label("Souls:  0 / 5", 22, Vector2(16, 42), Color(0.45, 0.9, 1.0))
+	# What is in his hands, permanently. This is a state you can be in for a
+	# whole room, so a message that clears after two seconds is not enough to
+	# tell you: it has to be readable at any moment, beside the health and the
+	# purse. It also names the cost, because "FISTS" alone does not say that a
+	# swing in that state kills nothing.
+	_weapon_label = _make_label("", 17, Vector2(16, 76), Color(1.0, 0.78, 0.5))
 	_time_label = _make_label("00:00", 30, Vector2(0, 16), Color.WHITE)
 	_wave_label = _make_label("", 17, Vector2(0, 48), Color(0.88, 0.93, 1.0))
 	_wave_label.size = Vector2(1152, 24)
@@ -227,7 +248,8 @@ func _build_message() -> void:
 
 func _build_help() -> void:
 	var keys := _make_label(
-		"A/D move   Space jump   Shift dash   E leap   Q brace   F smite   R restart",
+		"A/D move   Space jump   Shift dash   E leap   Q brace   F smite   "
+		+ "X sword   R restart",
 		14, Vector2(16, 620), Color(0.62, 0.68, 0.78))
 	keys.size = Vector2(700, 20)
 	# Best run, clipped into its own slot so a long save string cannot collide
@@ -297,7 +319,9 @@ func _build_panels() -> void:
 		"SINNERMAN: RUN",
 		"Oh, Sinnerman, where you gonna run to?\n\n"
 		+ "Four rooms. Four waves. Kill them all and the gate opens.\n"
-		+ "F swings the sword. Shift / Click slips past a hound, E leaps\n"
+		+ "F swings the sword - or your fists. X draws and sheathes it:\n"
+		+ "bare-handed you are faster but nothing you hit dies.\n"
+		+ "Shift / Click slips past a hound, E leaps\n"
 		+ "over one, Q braces a bite. A hound crouches before it bites -\n"
 		+ "hit it in that moment and the bite never lands.\n"
 		+ "Souls pay for the altars between rooms. Die and a new floor is dealt.",

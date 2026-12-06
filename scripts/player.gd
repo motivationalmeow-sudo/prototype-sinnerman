@@ -282,9 +282,7 @@ func _refresh_strike_window() -> void:
 
 
 func _clip_or_empty(_path: String, clip_name: String) -> String:
-	## A clip exists when the AnimationPlayer built one for it. The per-anim
-	## `*_anim_path` exports are kept so a scene can still point elsewhere, but
-	## the name is what identifies the clip now.
+	## A clip exists when the AnimationPlayer built one; the name identifies it.
 	if char_player == null or not char_player.has_clip(clip_name):
 		return ""
 	return clip_name
@@ -476,7 +474,7 @@ func try_brace() -> void:
 
 
 func toggle_sword() -> void:
-	## Draw or sheathe: speed changes at once, drawings swap in _on_sword_changed().
+	## Draw or sheathe. Speed at once, drawings in _on_sword_changed().
 	if active and not _dying and sword != null:
 		sword.toggle()
 
@@ -1100,9 +1098,10 @@ func _movement_anim(speed: float) -> String:
 
 
 func _strike() -> void:
-	## The moment the blade connects: the burst and the hit are one event.
+	## The moment the swing connects: the burst and the hit are one event.
+	# The arc is the BLADE sweeping; bare-handed there is no blade to draw.
 	_apply_attack_hit()
-	if _smite_pending:
+	if _smite_pending and SwordState.armed_now(sword):
 		_smite_pending = false
 		_play_smite_arc()
 
@@ -1117,6 +1116,7 @@ func _apply_attack_hit() -> void:
 	# connects - the shove reads and the hound flinches - but nothing dies, so a
 	# "safe" run with the blade away can never clear a wave.
 	var armed: bool = SwordState.armed_now(sword)
+	var push_scale: float = SwordState.knock_scale(sword)
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var hound := node as Enemy
 		if hound == null or not hound.active:
@@ -1136,7 +1136,7 @@ func _apply_attack_hit() -> void:
 			struck += 1
 			continue
 		var push: Vector3 = facing if distance <= 0.01 else to_hound.normalized()
-		hound.knock(push * attack_knockback, attack_stun_time)
+		hound.knock(push * attack_knockback * push_scale, attack_stun_time)
 		struck += 1
 	if struck > 0:
 		smote.emit()

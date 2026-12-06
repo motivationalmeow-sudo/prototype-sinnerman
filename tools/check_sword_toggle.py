@@ -118,7 +118,38 @@ def main() -> int:
             "player.gd: the kill is not gated on the sword state at the point "
             "the hound is damaged")
 
-    # --- 6. the state is announced ----------------------------------------
+    # --- 6. the player is TOLD, in-game, that the key exists ------------
+    # The toggle was fully wired and still reported as missing, because nothing
+    # on screen ever named the key. The README did; a player does not read it.
+    hud = ROOT / "scripts" / "hud.gd"
+    if not hud.exists():
+        problems.append("scripts/hud.gd is missing")
+    else:
+        hud_code = strip_comments(hud.read_text())
+        # Scope to the LEGEND. Searching the whole file matched the readout
+        # ("SWORD DRAWN"), so the check passed while the control line still
+        # omitted the key - the exact bug it was written to catch.
+        legend = re.search(r"func _build_help\(\)[\s\S]*?(?=\nfunc |\Z)",
+                           hud_code)
+        if legend is None:
+            problems.append("hud.gd: no _build_help(), so there is no control "
+                            "legend on screen at all")
+        elif not re.search(r"X\b", legend.group(0)):
+            problems.append(
+                "hud.gd: the in-game control legend never names the sword key, "
+                "so a player who does not read the README has no way to learn "
+                "it exists")
+        if "func set_weapon" not in hud_code:
+            problems.append(
+                "hud.gd: no set_weapon() - the state is only ever a message "
+                "that disappears, never a readout")
+        if "set_weapon" not in main_code:
+            problems.append(
+                "main.gd: set_weapon() is never called, so the readout would "
+                "sit empty for the whole run")
+        if "set_weapon" not in player_code:
+            pass  # hud is driven from main; this line documents the split
+
     if "sword.changed.connect" not in main_code:
         problems.append("main.gd: nothing listens to the sword changing, so the "
                         "player is never told which state they are in")
@@ -126,6 +157,22 @@ def main() -> int:
         problems.append(
             "main.gd: pressing the key in the state it is already in is silent, "
             "which reads as a dead control")
+
+    # --- 7. the two states must be visibly different ---------------------
+    # The whole request was "equipped sword vs attacking with fists". If the
+    # bare-handed attack still draws the blade arc, the two states look the
+    # same at the moment that matters most.
+    sword_code = strip_comments(sword)
+    if "armed_now" not in sword_code:
+        problems.append("sword_state.gd: no armed_now() helper")
+    elif "SwordState.armed_now" not in player_code:
+        problems.append(
+            "player.gd: the strike does not consult armed_now(), so fists and "
+            "sword look and behave identically")
+    if "hit_frame" not in player_code:
+        problems.append(
+            "player.gd: the strike frame is not per art set, so the fists use "
+            "the sword's timing and connect during the wind-up")
 
     print()
     if problems:
