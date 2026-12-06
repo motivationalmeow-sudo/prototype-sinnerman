@@ -17,5 +17,7 @@
   "anchor": "ink",
   "align": "bottom",
   "scale": 1.074286,
-  "body_offset": 0.00336
+  "body_offset": 0.00336,
+  "body_height_px": 210,
+  "weapon": true
 }

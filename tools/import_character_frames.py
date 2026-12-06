@@ -50,6 +50,7 @@ OUT_DIR = ROOT / "assets" / "sprites" / "character"
 # Every animation is resampled to the same body height so the character does
 # not change size when the animation changes: ~1.62 m of ink at 0.0086 m/px.
 TARGET_INK_HEIGHT = 188
+FIGURE_EROSION_PX = 3
 PADDING = 12
 
 
@@ -90,6 +91,52 @@ def load_batch(source: Path, pattern: str, exact: int = 0) -> list[Image.Image]:
         frames.append(img)
     print(f"  loaded {len(frames)} frames: {files[0].name} ... {files[-1].name}")
     return frames
+
+
+def _erode(mask, radius: int):
+    """Shrink a boolean mask by `radius` px (4-neighbour)."""
+    m = mask.copy()
+    for _ in range(radius):
+        n = m.copy()
+        n[1:, :] &= m[:-1, :]
+        n[:-1, :] &= m[1:, :]
+        n[:, 1:] &= m[:, :-1]
+        n[:, :-1] &= m[:, 1:]
+        m = n
+    return m
+
+
+def figure_height_px(cells: list[Image.Image], ground_row: int) -> int:
+    """Height of the FIGURE above its feet, ignoring anything it holds.
+
+    `ink_height_px` is the bounding box of everything drawn. That is the right
+    number for framing a cell and the wrong number for deciding how tall the
+    character is: the armed idle raises a sword above his head, so its ink is
+    12% taller than he is, and sizing by it would shrink HIM by 12% to
+    compensate the moment that sheet landed.
+
+    A column band around the feet does not help - the blade is held diagonally
+    over his shoulder, so it passes straight through the columns his head is in.
+    What does separate them is THICKNESS: the sword is a thin line two or three
+    pixels wide, his head and torso are not. Eroding the alpha by a few pixels
+    deletes the blade and leaves the body, so the measurement is taken on the
+    eroded mask. Erosion also shortens the figure by the same few pixels, which
+    is why this is one shared constant rather than a per-clip fudge.
+    """
+    import numpy as np
+
+    heights: list[int] = []
+    for cell in cells:
+        mask = np.array(cell.convert("RGBA").split()[3]) > 40
+        solid = _erode(mask, FIGURE_EROSION_PX)
+        rows = np.where(solid.any(axis=1))[0]
+        if rows.size == 0:
+            continue
+        heights.append(int(ground_row) - int(rows.min()))
+    if not heights:
+        return 0
+    heights.sort()
+    return int(round(heights[len(heights) // 2]))
 
 
 def cell_body_offset(cells: list[Image.Image], cell_w: int) -> float:
@@ -197,6 +244,13 @@ def main() -> int:
                          "under the same name, so an over-broad glob silently "
                          "imports two different characters into one clip "
                          "(death (*).png matched 13 files: 8 new and 5 old).")
+    ap.add_argument("--weapon", choices=["yes", "no"], default=None,
+                    help="whether the batch is drawn holding a weapon. This is "
+                         "the one fact about a batch that CANNOT be measured: a "
+                         "raised blade and a wide stance look the same to any "
+                         "ink statistic that also has to call a crouch a crouch. "
+                         "Recorded so the build can warn about the pop between "
+                         "armed and empty-handed clips.")
     ap.add_argument("--trim", type=int, default=0,
                     help="frames to drop from the end (e.g. hold frames)")
     args = ap.parse_args()
@@ -307,10 +361,15 @@ def main() -> int:
         "body_offset": round(cell_body_offset(cells, cell_w), 5),
         "feet_spread_px": round(feet_centre(frames)[1], 2),
         "ink_height_px": int(ink_h),
+        # Height of the FIGURE, ignoring anything held out to the side (see
+        # figure_height_px). This, not the ink, is what the character is sized
+        # by, so a sword in a pose cannot change how big he is.
+        "body_height_px": figure_height_px(cells, _ground_row(args, cell_h, top, bottom, scale)),
         # Row inside the cell (px from the top) where the character's feet rest.
         # The sprite is centred on its origin, so the player script uses this to
         # put the feet on the ground for EVERY cell size.
         "ground_row_px": _ground_row(args, cell_h, top, bottom, scale),
+        "weapon": args.weapon == "yes",
         "anchor": args.anchor,
         "align": args.align,
         "scale": round(scale, 6),

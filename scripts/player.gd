@@ -211,10 +211,17 @@ var _reaction_playing: bool = false
 ## a stride bob plus a lean into the direction of travel.
 var _walk_phase: float = 0.0
 var _lean: float = 0.0
-## Standing ink height in SOURCE pixels, shared by every animation batch (they
-## are imported with --scale-from so they all share one scale). Keeping this
-## fixed is what stops the character changing size between animations.
+## Standing FIGURE height in SOURCE pixels, shared by every animation batch
+## (they are imported with --scale-from so they all share one scale). Keeping
+## this fixed is what stops the character changing size between animations.
 var _reference_ink_px: float = 0.0
+## The last clip whose strip has actually been loaded onto the Sprite3D.
+##
+## The reference height has to be measured from a clip, and a clip can only be
+## measured once it is on the sprite - so the size is settled on the first
+## `_apply_clip()` and never recomputed. Recomputing it later is what made the
+## character shrink the first time he attacked (see _standing_ink_px).
+var _reference_set: bool = false
 
 @onready var sprite: Sprite3D = $Sprite
 @onready var char_player: CharacterPlayer = $AnimationPlayer
@@ -250,7 +257,6 @@ func _setup_character() -> void:
 	# One-shot clips clear the reaction lock themselves.
 	char_player.animation_finished.connect(_on_animation_finished)
 	_refresh_strike_window()
-	_reference_ink_px = _standing_ink_px()
 	_current_anim = _idle_anim
 	_apply_clip(_idle_anim)
 	char_player.play_looping(_idle_anim)
@@ -280,32 +286,24 @@ func _standing_ink_px() -> float:
 	## On-screen height, in reference pixels, of the character STANDING UP.
 	##
 	## This is the single number every clip's pixel_size is derived from, so it
-	## decides the character's size in the world. It must therefore be measured
-	## from a clip that shows him standing - never from the tallest clip in the
-	## directory.
+	## decides the character's size in the world, and it is read exactly once.
 	##
-	## It used to take the MAXIMUM across idle/run/walk/attack/hit. That was safe
-	## only while those five happened to be the same height. The moment the
-	## hand-drawn sword swing arrived it was not: the sheet's ink includes the
-	## swing arc, which is taller than the figure, so the "standing height" grew
-	## by 12% and EVERY animation - idle, walk, run - shrank by the same amount.
-	## The character changed size the first time he attacked, permanently.
+	## Two ways it has gone wrong, both of which changed his size mid-run:
+	##   * it took the maximum across several clips, so the first attack - whose
+	##     sheet's ink includes the swing arc - grew the "standing height" by 12%
+	##     and shrank idle, walk and run by the same amount;
+	##   * it scanned the clip folder for whatever was tallest, so merely
+	##     IMPORTING a new sheet could resize the character in the next run.
 	##
-	## Idle first, then walk, then run: all three are frame-wide in-place poses
-	## of the whole figure. A staged or canvas-anchored batch is skipped, because
-	## its cell spans whatever the motion needs.
-	for clip_name in [_idle_anim, _walk_anim, _run_anim]:
-		var c: CharacterClip = char_player.clip(clip_name)
-		if c == null or c.anchor != "ink":
-			continue
-		var ink: float = float(c.ink_height_px) * c.importer_scale
-		if ink > 0.0:
-			return ink
-	# Nothing upright is on disk: fall back to whatever the death sheet measures.
-	var death: CharacterClip = char_player.clip(_death_anim)
-	if death != null:
-		return maxf(1.0, float(death.ink_height_px) * death.importer_scale)
-	return 1.0
+	## It now measures the clip that is actually on the sprite, and falls back to
+	## the figure height of the idle clip. Either way it reads
+	## `body_height_px` - the figure with a held blade ignored - never the ink.
+	var c: CharacterClip = char_player.clip(_current_anim)
+	if c == null or c.standing_height_px() <= 0.0:
+		c = char_player.clip(_idle_anim)
+	if c != null and c.standing_height_px() > 0.0:
+		return c.standing_height_px() * c.importer_scale
+	return 0.0
 
 
 func _apply_clip(clip_name: String) -> void:
@@ -321,6 +319,12 @@ func _apply_clip(clip_name: String) -> void:
 	sprite.hframes = c.frame_count
 	sprite.vframes = 1
 	sprite.region_enabled = false
+	# Size is settled once, from whichever clip loads first (idle, at startup),
+	# and then never recomputed: a clip that arrives later must not be able to
+	# change how big he is.
+	if not _reference_set:
+		_reference_ink_px = _standing_ink_px()
+		_reference_set = _reference_ink_px > 0.0
 	sprite.pixel_size = c.metres_per_pixel(character_height, _reference_ink_px)
 	# Cells differ per animation (and a canvas-anchored jump cell is much
 	# taller), so place the origin from the animation's own ground row instead

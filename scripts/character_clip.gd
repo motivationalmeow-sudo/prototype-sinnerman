@@ -28,7 +28,16 @@ extends Resource
 ## the cell height: a death cell is taller than an attack cell because it holds
 ## the fall, and sizing by cell would change the character's scale mid-run.
 @export var importer_scale: float = 1.0
+## Everything drawn, blade included. Used for framing, never for sizing.
 @export var ink_height_px: int = 0
+## The FIGURE alone, measured with a held blade ignored.
+##
+## This is the one the world size is derived from. `ink_height_px` cannot be:
+## the armed idle raises a sword above his head, so its ink is 12% taller than
+## the character, and a character sized by ink would have to shrink 12% to
+## compensate. Falls back to the ink for a sheet imported before the measurement
+## existed.
+@export var body_height_px: int = 0
 ## "ink" (tight, re-centred) or "canvas" (the artist's frame is the staging).
 @export var anchor: String = "ink"
 ## Row inside the cell where the character's feet rest, px from the cell top.
@@ -51,6 +60,11 @@ func cell_width() -> int:
 		return 0
 	# Float division on purpose: `/` between two ints truncates in GDScript.
 	return int(float(strip.get_width()) / float(frame_count))
+
+
+func standing_height_px() -> float:
+	## Height of the figure in this clip, in SOURCE pixels.
+	return float(body_height_px if body_height_px > 0 else ink_height_px)
 
 
 func duration() -> float:

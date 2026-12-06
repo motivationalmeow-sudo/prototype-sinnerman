@@ -130,7 +130,7 @@ sits each frame on the bottom padding so the feet stay planted.
 
 | animation | frames | fps | trigger |
 |---|---|---|---|
-| idle | 4 | 6 (loop) | standing still |
+| idle | 4 | 6 (loop) | standing still; **armed** - the sword is held ready, 0.667 s loop |
 | walk | 8 | 12 (loop) | moving slowly; 0.667 s cycle |
 | attack | 6 | 13 | **F**; strike lands on frame 3 of 6 (0.462 s swing) |
 | hit | 3 | 12 | damage taken; turns to face the blow, 0.25 s |
@@ -158,6 +158,32 @@ side drags the cell off the body. The runtime subtracts `body_offset`, which
 keeps his feet on the node origin in every clip; `check_strips.py` re-measures
 it against the PNG so a stale or missing value fails instead of quietly
 shifting him sideways.
+
+The sheet you hold is recorded per clip: `weapon: true/false` in the JSON, set
+at import with `--weapon yes/no`. It cannot be measured. A raise-armed idle and
+a wide walk stance are within a few percent of each other by any ink statistic
+that also has to call a crouched roll a crouch, and a naive "reach beyond the
+feet" guess called the armed idle empty-handed and the walking stride armed.
+
+**Size comes from the figure, never the ink.** `body_height_px` is measured with
+the held blade eroded away, because a sword above the head makes the ink 12%
+taller than the character. `character_height` (1.9 m) is divided by that number,
+read once at startup and never recomputed - so importing a new batch can no
+longer resize him. `check_strips.py` prints the drawn height of every clip at
+that scale:
+
+```
+NOTE  drawn height per clip, if idle is 1.90 m:
+      attack   1.94 m     roll     1.03 m  <- drawn at a different zoom
+      death    1.52 m     run      1.48 m
+      hit      1.67 m     slide    0.86 m  <- drawn at a different zoom
+      idle     1.90 m     walk     1.65 m
+```
+
+The flags are honest: roll and slide are crouched poses, so they are *meant* to
+be short. Walk at 1.65 m next to idle at 1.90 m is the one worth knowing about -
+those two are the same standing character and a 13% discrepancy will read as a
+bob as he sets off.
 
 The set is complete: **idle, run, attack, hit, death, jump, roll**. With a run
 cycle on disk the procedural gait in `player.gd::_update_gait()` reduces to the

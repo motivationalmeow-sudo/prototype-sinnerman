@@ -18,5 +18,7 @@
   "ground_row_px": 204,
   "anchor": "ink",
   "align": "union",
-  "scale": 1.074286
+  "scale": 1.074286,
+  "body_height_px": 181,
+  "weapon": true
 }

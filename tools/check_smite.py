@@ -169,8 +169,13 @@ def check_art_reach(meta: dict) -> list[str]:
     idle_path = ROOT / "assets" / "sprites" / "character" / "idle.json"
     if not idle_path.exists():
         return problems
-    idle_ink = float(json.loads(idle_path.read_text())["ink_height_px"])
-    metres_per_px = body_height / idle_ink
+    idle_meta = json.loads(idle_path.read_text())
+    # The FIGURE's height, not the ink: the idle sheet holds a sword above his
+    # head, so its ink is taller than the character and would understate every
+    # drawn reach by that much.
+    idle_figure = float(idle_meta.get("body_height_px")
+                        or idle_meta["ink_height_px"])
+    metres_per_px = body_height / idle_figure
 
     strip = ROOT / "assets" / "sprites" / "character" / meta["strip"]
     if not strip.exists():

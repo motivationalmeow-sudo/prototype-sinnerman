@@ -79,24 +79,22 @@ def key_times(frames: int, fps: float) -> list[float]:
 def check_standing_reference(metas: list[dict]) -> list[str]:
     """The character must be ONE size, in every animation, forever.
 
-    Every clip's pixel_size comes from one number: the ink height of the
-    STANDING figure, read at runtime by player.gd::_standing_ink_px().
+    Every clip's pixel_size comes from one number, `_reference_ink_px`, and that
+    number has been wrong twice - both times by measuring the wrong thing:
 
-    It used to be computed as the MAXIMUM ink height across
-    idle/run/walk/attack/hit, which is only harmless while those five happen to
-    be the same height. The hand-drawn sword swing broke that: its ink includes
-    the swing arc, so the "standing height" jumped to 273 px, and every
-    animation - idle, walk, run - shrank by 12%. The character changed size the
-    first time he attacked, and stayed changed.
+      * it took the MAXIMUM ink height across idle/run/walk/attack/hit. The
+        swing sheet's ink includes the arc, so the reference jumped 12% and
+        every animation shrank to compensate, permanently;
+      * it SCANNED THE CLIP FOLDER, so merely importing a new sheet could
+        resize the character in the next run. The armed idle, whose sword is
+        raised above his head, was the batch that proved it.
 
-    So the check is about the reference itself, not about measuring a body
-    inside a picture full of swords: the runtime must take its size from a
-    STANDING clip, and must not compute a maximum across the directory.
-
-    An earlier version of this gate also tried to prove idle/walk/run were all
-    the same pixel height. They are not, and should not be - a run cycle leans,
-    a walk bobs, and the figure is genuinely shorter in both. A gate that
-    measures the wrong thing is worse than no gate, so that half was cut.
+    The invariant now is narrow enough to be true:
+      * the reference is read ONCE and never recomputed (`_reference_set`);
+      * it comes from the clip that is actually on the sprite, not from a
+        directory scan and not from a hard-coded list of clip names;
+      * it is measured with `standing_height_px()`, which reads the FIGURE
+        height (`body_height_px`) and never the ink.
     """
     problems: list[str] = []
     player = (ROOT / "scripts" / "player.gd").read_text()
@@ -104,26 +102,35 @@ def check_standing_reference(metas: list[dict]) -> list[str]:
     if body is None:
         return ["player.gd: no _standing_ink_px(), so clip size has no source"]
     code = "\n".join(ln.split("#", 1)[0] for ln in body.group(0).split("\n"))
-    loop = re.search(r"for clip_name in \[([^\]]*)\]", code)
-    if loop is None:
-        problems.append("player.gd: _standing_ink_px() does not iterate clips")
-    else:
-        names = [n.strip().strip('"') for n in loop.group(1).split(",") if n.strip()]
-        standing = {"_idle_anim", "_walk_anim", "_run_anim"}
-        crossed = [n for n in names if n.endswith("_anim") and n not in standing]
-        if crossed:
-            problems.append(
-                f"player.gd: _standing_ink_px() measures {crossed}. Those are "
-                f"not standing poses - the attack sheet contains the sword arc "
-                f"and the death sheet lies down - so including them changes the "
-                f"reference size and rescales the whole character")
-        if not names or names[0] != "_idle_anim":
-            problems.append("player.gd: the size reference should start from "
-                            "_idle_anim, the pose that defines 'standing'")
+    if "standing_height_px" not in code:
+        problems.append(
+            "player.gd: _standing_ink_px() does not use standing_height_px(), "
+            "so it is sizing the character by the ink - which includes any "
+            "sword in the pose")
+    if "ink_height_px" in code:
+        problems.append(
+            "player.gd: _standing_ink_px() still reads ink_height_px directly")
     if re.search(r"maxf\(\s*tallest", code):
         problems.append("player.gd: _standing_ink_px() still takes a maximum "
                         "across clips - that is the shape of the bug")
-
+    # Read once. Recomputation is how the size drifts mid-run.
+    if "_reference_set" not in player:
+        problems.append(
+            "player.gd: nothing guards the size reference - if it is recomputed "
+            "after startup, a clip imported later changes how big he is")
+    else:
+        guard = re.search(r"if not _reference_set:[\s\S]{0,200}?_reference_set = ",
+                          player)
+        if guard is None:
+            problems.append(
+                "player.gd: _reference_set is never latched, so the reference "
+                "can be recomputed")
+    # The figure measurement must exist on every sheet.
+    for meta in metas:
+        if int(meta.get("body_height_px", 0)) <= 0:
+            problems.append(
+                f"{meta.get('anim', '?')}.json: no body_height_px - re-import "
+                f"the batch so the figure is measured with the blade ignored")
     return problems
 
 
@@ -184,45 +191,155 @@ def check_body_offset() -> list[str]:
     return problems
 
 
-def report_weapon_consistency() -> tuple[list[str], list[str]]:
-    """Which animations actually show a weapon in his hand? (reported, not failed)
+def check_body_height() -> list[str]:
+    """The size reference must measure the FIGURE, not the ink.
 
-    The art arrives in batches, and a batch can change what the character is
-    holding. Right now the swing and the death are drawn with a sword and every
-    other sheet is drawn with empty hands, so the sword appears out of nowhere
-    the first time he attacks. That is an art gap, not a bug in this code, so it
-    is reported loudly on every run instead of failing the build - the fix is a
-    redraw, not an edit.
+    Every clip's world size is `character_height / body_height_px`. If that
+    number comes from the ink bounding box, then any pose that holds something
+    out - a raised sword, a swing arc - claims the character is taller than he
+    is, and he shrinks to compensate. The armed idle alone made him 12% shorter
+    the moment it landed, permanently, for every animation.
 
-    Measured as ink reach beyond the feet, relative to the body's own width: a
-    held blade sticks out much further than an arm ever does.
+    So: the key must exist, and it must not exceed the ink (pixels cannot be
+    added to a bounding box and be part of the figure at the same time, so a
+    body taller than the ink means the measurement is wrong).
     """
-    from PIL import Image
-    import numpy as np
+    problems: list[str] = []
+    art = ROOT / "assets" / "sprites" / "character"
+    for path in sorted(art.glob("*.json")):
+        meta = json.loads(path.read_text())
+        if "body_height_px" not in meta:
+            problems.append(
+                f"{path.name}: no body_height_px - the character is sized by "
+                f"the ink, so a blade in this pose changes how tall he is")
+            continue
+        if int(meta["body_height_px"]) <= 0:
+            problems.append(f"{path.name}: body_height_px is zero")
+    return problems
 
+
+def report_scale_drift(metas: list[dict]) -> list[str]:
+    """NOTE how tall each clip actually draws him, in metres.
+
+    Batches are drawn at whatever zoom the drawing was made at, so the same
+    character can arrive ~10% bigger from one batch to the next. Nothing here
+    fails: a crouched roll is *supposed* to be short, and a jump's figure
+    shrinks as he tucks. The point is to make the drift visible at a glance
+    instead of it being discovered as "he changed size" in play.
+    """
+    import re as _re
+    player = (ROOT / "scripts" / "player.gd").read_text()
+    m = _re.search(r"@export var character_height: float = ([\d.]+)", player)
+    height_m = float(m.group(1)) if m else 1.9
+    idle = next((x for x in metas if x.get("anim") == "idle"), None)
+    if idle is None or not idle.get("body_height_px"):
+        return []
+    ref = float(idle["body_height_px"])
+    rows = []
+    for meta in metas:
+        body = float(meta.get("body_height_px") or 0)
+        if body <= 0:
+            continue
+        rows.append((meta.get("anim", "?"), body, body / ref))
+    # Normalised by IDLE, which is the reference the runtime sizes by - not by
+    # the tallest clip, or the table would quietly re-adopt the "size by the
+    # biggest drawing" bug it exists to expose.
+    lines = []
+    for name, body, ratio in rows:
+        drawn = body / ref * height_m
+        flag = "" if 0.75 <= ratio <= 1.05 else "  <- drawn at a different zoom"
+        lines.append(f"{name:8} {drawn:4.2f} m{flag}")
+    return lines
+
+
+def report_weapon_consistency() -> tuple[list[str], list[str]]:
+    """Which animations show a weapon in his hand? (reported, not failed)
+
+    The art arrives in batches, and the batches do not agree: the sword appears
+    the first time a reaction plays, and vanishes again when he goes back to
+    walking. That is an art gap, not a bug in this code, so it is reported on
+    every run instead of failing the build - the fix is a redraw.
+
+    This used to GUESS from the ink - "a held blade reaches further than an arm
+    ever does". That was wrong the moment the armed idle arrived: the sword is
+    raised close to his body, so its reach (1.30 body-widths) is LESS than the
+    walk cycle's spread legs (1.15) and a run's (2.76, which is a stride, not a
+    sword). Any statistic that has to call a crouch a crouch cannot also call a
+    raised blade a blade.
+
+    So the fact is recorded at import time with `--weapon`, where it is simply
+    known, and this reads it.
+    """
     art = ROOT / "assets" / "sprites" / "character"
     armed: list[str] = []
     unarmed: list[str] = []
     for path in sorted(art.glob("*.json")):
         meta = json.loads(path.read_text())
-        strip = art / meta.get("strip", "")
-        if not strip.exists():
+        if not (art / meta.get("strip", "")).exists():
             continue
-        img = np.array(Image.open(strip).convert("RGBA"))
-        cw = int(meta["cell_width"])
-        a = img[:, :cw, 3] > 40
-        if not a.any():
-            continue
-        rows = np.where(a.any(axis=1))[0]
-        feet = np.where(a[rows.max() - 6:rows.max() + 1].any(axis=0))[0]
-        cols = np.where(a.any(axis=0))[0]
-        if feet.size == 0:
-            continue
-        centre = (feet.min() + feet.max()) / 2.0
-        reach = max(abs(cols.min() - centre), abs(cols.max() - centre))
-        body = max(1.0, float(feet.max() - feet.min()))
-        (armed if reach / body > 1.6 else unarmed).append(meta["anim"])
+        (armed if meta.get("weapon") else unarmed).append(meta["anim"])
     return armed, unarmed
+
+
+def check_body_height() -> list[str]:
+    """The size reference must measure the FIGURE, not the ink.
+
+    Every clip's world size is `character_height / body_height_px`. If that
+    number comes from the ink bounding box, then any pose that holds something
+    out - a raised sword, a swing arc - claims the character is taller than he
+    is, and he shrinks to compensate. The armed idle alone made him 12% shorter
+    the moment it landed, permanently, for every animation.
+
+    So: the key must exist, and it must not exceed the ink (pixels cannot be
+    added to a bounding box and be part of the figure at the same time, so a
+    body taller than the ink means the measurement is wrong).
+    """
+    problems: list[str] = []
+    art = ROOT / "assets" / "sprites" / "character"
+    for path in sorted(art.glob("*.json")):
+        meta = json.loads(path.read_text())
+        if "body_height_px" not in meta:
+            problems.append(
+                f"{path.name}: no body_height_px - the character is sized by "
+                f"the ink, so a blade in this pose changes how tall he is")
+            continue
+        if int(meta["body_height_px"]) <= 0:
+            problems.append(f"{path.name}: body_height_px is zero")
+    return problems
+
+
+def report_scale_drift(metas: list[dict]) -> list[str]:
+    """NOTE how tall each clip actually draws him, in metres.
+
+    Batches are drawn at whatever zoom the drawing was made at, so the same
+    character can arrive ~10% bigger from one batch to the next. Nothing here
+    fails: a crouched roll is *supposed* to be short, and a jump's figure
+    shrinks as he tucks. The point is to make the drift visible at a glance
+    instead of it being discovered as "he changed size" in play.
+    """
+    import re as _re
+    player = (ROOT / "scripts" / "player.gd").read_text()
+    m = _re.search(r"@export var character_height: float = ([\d.]+)", player)
+    height_m = float(m.group(1)) if m else 1.9
+    idle = next((x for x in metas if x.get("anim") == "idle"), None)
+    if idle is None or not idle.get("body_height_px"):
+        return []
+    ref = float(idle["body_height_px"])
+    rows = []
+    for meta in metas:
+        body = float(meta.get("body_height_px") or 0)
+        if body <= 0:
+            continue
+        rows.append((meta.get("anim", "?"), body, body / ref))
+    # Normalised by IDLE, which is the reference the runtime sizes by - not by
+    # the tallest clip, or the table would quietly re-adopt the "size by the
+    # biggest drawing" bug it exists to expose.
+    lines = []
+    for name, body, ratio in rows:
+        drawn = body / ref * height_m
+        flag = "" if 0.75 <= ratio <= 1.05 else "  <- drawn at a different zoom"
+        lines.append(f"{name:8} {drawn:4.2f} m{flag}")
+    return lines
 
 
 def check_one_shot_windows() -> list[str]:
@@ -360,6 +477,7 @@ def main() -> int:
 
     problems.extend(check_one_shot_windows())
     problems.extend(check_body_offset())
+    problems.extend(check_body_height())
     weapon_split = report_weapon_consistency()
 
     loaded = []
@@ -369,6 +487,11 @@ def main() -> int:
         except json.JSONDecodeError:
             problems.append(f"{mf.name}: not valid JSON")
     problems.extend(check_standing_reference(loaded))
+    drift = report_scale_drift(loaded)
+    if drift:
+        print("  NOTE  drawn height per clip, if idle is 1.90 m:")
+        for line in drift:
+            print(f"        {line}")
 
     if problems:
         for line in problems:

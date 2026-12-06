@@ -17,5 +17,7 @@
   "anchor": "staged",
   "align": "union",
   "scale": 1.074286,
-  "body_offset": -0.00917
+  "body_offset": -0.00917,
+  "body_height_px": 112,
+  "weapon": false
 }
