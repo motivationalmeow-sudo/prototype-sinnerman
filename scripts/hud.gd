@@ -158,7 +158,7 @@ func _build_top_bar() -> void:
 	# Four meters, one per verb: dash (slide), leap (jump), brace (roll), smite
 	# (attack). Labels carry the key so the HUD doubles as the control list, in
 	# a 2x2 grid with each label directly above its own bar.
-	_dash_bar = _make_meter("DASH  LMB / Space", 736, 20, Color(0.4, 0.9, 1.0))
+	_dash_bar = _make_meter("DASH  Shift", 736, 20, Color(0.4, 0.9, 1.0))
 	_leap_bar = _make_meter("LEAP  RMB / E", 942, 20, Color(0.55, 1.0, 0.7))
 	_brace_bar = _make_meter("BRACE  Q", 736, 46, Color(1.0, 0.85, 0.45))
 	_attack_bar = _make_meter("SMITE  F", 942, 46, Color(1.0, 0.55, 0.5))
@@ -198,7 +198,7 @@ func _build_message() -> void:
 
 func _build_help() -> void:
 	var keys := _make_label(
-		"WASD move   LMB/Space dash   RMB/E leap   Q brace   F smite   R restart",
+		"A/D move   Space jump   Shift dash   E leap   Q brace   F smite   R restart",
 		14, Vector2(16, 620), Color(0.62, 0.68, 0.78))
 	keys.size = Vector2(700, 20)
 	# Best run, clipped into its own slot so a long save string cannot collide

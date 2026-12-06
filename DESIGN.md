@@ -126,8 +126,8 @@ look we want.
 - **Transform3D text form is `basis rows..., origin...`** — local axes are the
   columns. Any Python-side reader must not treat the nine numbers as axes; a
   transpose inverts every rotation. `validate_project.py` and
-  `preview_render.py` both enforce that the camera actually looks down at the
-  shelf, because a sky-facing camera renders an empty frame while the HUD
+  `preview_level.py` both enforce that the camera actually looks down the
+  corridor, because a mis-pitched camera renders an empty frame while the HUD
   still draws, which looks exactly like "the character is not visible".
 - Spawn rules: hounds never spawn within 4.5 m of the player
   (`ENEMY_SPAWN_MIN_DISTANCE`), and a run starts with 1.4 s of grace

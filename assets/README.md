@@ -48,7 +48,8 @@ works with no code change.
 pip install --break-system-packages Pillow numpy
 python3 tools/generate_sprites.py     # all PNGs
 python3 tools/generate_audio.py       # all WAVs
-python3 tools/preview_render.py       # preview/frame.png
+python3 tools/preview_level.py        # preview/level_screens.png
+python3 tools/make_backgrounds.py    # regenerates the background plates
 ```
 
 Godot creates `.import` files for the PNGs on first open — commit those,

@@ -450,22 +450,27 @@ def check_camera_framing(msgs: list[str]) -> None:
     eye = tuple(o + r for o, r in zip(origin, rig_origin))
     # Camera looks down its local -Z; build the view basis.
     fwd = tuple(-c for c in az)
-    # A 2.5D diorama camera has to look down at the shelf. If it is pitched
-    # the other way the engine renders only sky while the HUD still draws —
-    # exactly the "character is not visible" bug this check now prevents.
-    if fwd[1] > -0.2:
-        fail(msgs, f"main.tscn: Camera3D looks UP at the sky "
-                   f"(forward.y={fwd[1]:+.2f}); pitch is inverted")
+
+    # This is a side-scroller seen in profile: the camera must look along -Z
+    # with only a slight downward tilt. A camera looking at the sky, or one
+    # still pitched down like the old tilted diorama, renders a broken frame
+    # while the HUD keeps drawing over it.
+    if fwd[1] >= -0.02 or fwd[1] < -0.35:
+        fail(msgs, f"main.tscn: side camera tilt out of range "
+                   f"(forward.y={fwd[1]:+.2f}; want about -0.14)")
         return
-    if az[1] < 0.2:
-        fail(msgs, f"main.tscn: Camera3D is rolled/flipped (up.y={az[1]:+.2f})")
+    if abs(fwd[2]) < 0.9:
+        fail(msgs, f"main.tscn: camera is not looking down the corridor "
+                   f"(forward.z={fwd[2]:+.2f})")
+        return
+    if abs(ax[1]) > 0.15:
+        fail(msgs, f"main.tscn: Camera3D is rolled (right.y={ax[1]:+.2f}, want ~0)")
 
     aspect = 1152.0 / 648.0
     t = __import__("math").tan(__import__("math").radians(fov) / 2.0)
 
     def project(p):
         v = tuple(pi - ei for pi, ei in zip(p, eye))
-        # camera space: x = dot(v, ax), y = dot(v, ay), depth = dot(v, fwd)
         x = sum(a * b for a, b in zip(v, ax))
         y = sum(a * b for a, b in zip(v, ay))
         z = sum(a * b for a, b in zip(v, fwd))
@@ -473,23 +478,32 @@ def check_camera_framing(msgs: list[str]) -> None:
             return None
         return (x / z) / (t * aspect), (y / z) / t
 
-    ax_half, az_half = 7.2, 4.9  # walkable shelf incl. small margin
-    corners = [(sx * ax_half, 0.0, sz * az_half) for sx in (-1, 1) for sz in (-1, 1)]
-    corners += [(sx * ax_half, 0.0, sz * az_half) for sx in (-1, 1) for sz in (-1, 1)]
-    pts = [project(c) for c in corners]
+    # What has to be on screen: the play plane right in front of the camera,
+    # the character standing on it, and a body's worth of headroom for a jump.
+    frame = [(0.0, 0.0, 0.0), (0.0, 0.0, 2.4), (0.0, 1.9, 0.0), (0.0, 3.4, 0.0)]
+    pts = [project(c) for c in frame]
     if any(p is None for p in pts):
-        fail(msgs, "main.tscn: arena corner behind the camera")
+        fail(msgs, "main.tscn: play plane is behind the camera")
         return
-    xs = [p[0] for p in pts]
     ys = [p[1] for p in pts]
-    if min(xs) < -0.98 or max(xs) > 0.98:
-        fail(msgs, f"main.tscn: arena wider than frame (ndc x {min(xs):.2f}..{max(xs):.2f})")
-    if min(ys) < -0.98:
-        fail(msgs, f"main.tscn: arena bottom cut off (ndc y {min(ys):.2f})")
-    if max(ys) > 0.62:
-        fail(msgs, f"main.tscn: arena runs under the HUD (ndc y {max(ys):.2f})")
-    print(f"  camera framing: ndc x [{min(xs):.2f}, {max(xs):.2f}]  "
-          f"y [{min(ys):.2f}, {max(ys):.2f}]  (eye {eye[1]:.1f} m up)")
+
+    # The floor must sit low in frame (so there is ground to stand on and a
+    # strip of receding floor for ledges to read against) but clear of the
+    # bottom edge, and the character's head must stay out of the HUD band.
+    floor_ndc = project((0.0, 0.0, 0.0))[1]
+    head_ndc = project((0.0, 1.9, 0.0))[1]
+    # +y is up, so the floor sits below centre: about -0.45 is the framing
+    # solved in the design notes (floor at 461 px of 648).
+    if floor_ndc > -0.15 or floor_ndc < -0.7:
+        fail(msgs, f"main.tscn: shelf floor at ndc y {floor_ndc:.2f} "
+                   f"(want about -0.45, between -0.70 and -0.15)")
+    if head_ndc > 0.62:
+        fail(msgs, f"main.tscn: character runs under the HUD "
+                   f"(head at ndc y {head_ndc:.2f}, HUD ends about 0.62)")
+    screen_w = 2.0 * t * aspect * abs(eye[2])
+    print(f"  camera framing: floor ndc y {floor_ndc:+.2f}, head {head_ndc:+.2f}, "
+          f"{screen_w:.1f} m of corridor on a 1152 px screen "
+          f"(eye {eye[1]:.1f} m up, {abs(eye[2]):.1f} m back)")
 
 
 def main() -> int:
