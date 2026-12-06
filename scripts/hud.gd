@@ -61,7 +61,7 @@ func set_souls(collected: int, required: int) -> void:
 
 func set_time(seconds: float) -> void:
 	var total: int = int(seconds)
-	_time_label.text = "%02d:%02d" % [total / 60, total % 60]
+	_time_label.text = "%02d:%02d" % [total / 60, total % 60]  # integer minutes
 
 
 func set_best(text: String) -> void:

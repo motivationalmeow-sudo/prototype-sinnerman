@@ -142,11 +142,8 @@ var _verb_held: Dictionary = {}
 var _coyote_left: float = 0.0
 var _jump_buffer_left: float = 0.0
 var _was_on_floor: bool = true
-var _falling_since_y: float = 0.0
 var _fell: bool = false
 var _fall_report_y: float = 0.0
-var _squash_from_landing: bool = true
-var _move_was_playing: bool = false
 ## Smoothed playback rate for the walk/run cycle, fed to AnimationPlayer.speed_scale.
 var _gait_speed: float = 1.0
 
@@ -532,6 +529,9 @@ func try_dash() -> void:
 	_dash_time_left = dash_duration
 	_dash_cooldown_left = dash_cooldown
 	play_dash_visual()
+	# main.gd connects this to the dash sound. It was declared and connected
+	# but never emitted, so the dash was silent.
+	dashed.emit()
 
 
 func _aim_direction() -> float:

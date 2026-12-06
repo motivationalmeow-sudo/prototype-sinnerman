@@ -476,6 +476,7 @@ func _best_text() -> String:
 
 func _format_time(seconds: float) -> String:
 	var total: int = int(seconds)
+	# Integer division is intended here: whole minutes, then the remainder.
 	return "%02d:%02d" % [total / 60, total % 60]
 
 

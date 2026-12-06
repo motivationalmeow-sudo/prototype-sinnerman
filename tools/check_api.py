@@ -384,6 +384,36 @@ def check_shadowing(path: Path, raw: str, msgs: list[str]) -> None:
                         f"{name}() in the same class")
 
 
+def check_dead_code(path: Path, raw: str, msgs: list[str]) -> None:
+    """Private variables that are never used, and signals never emitted.
+
+    These are Godot editor warnings (UNUSED_PRIVATE_CLASS_VARIABLE,
+    UNUSED_SIGNAL). They matter beyond tidiness: `signal dashed` was declared and
+    connected in main.gd but never emitted, so the dash *sound* silently never
+    played. A connected signal that is never emitted is a dead feature.
+    """
+    rel = path.relative_to(ROOT)
+    body = strip_script(raw)
+
+    # Names are matched on word boundaries so `_falling_since_y` does not count
+    # as a use of `_falling_since` and vice versa.
+    def uses(name: str) -> int:
+        return len(re.findall(rf"(?<![\w]){re.escape(name)}(?![\w])", body))
+
+    for line_no, line in enumerate(raw.split("\n"), 1):
+        m = re.match(r"\s*(?:@export\s+)?var\s+(_[A-Za-z]\w*)\s*(?::|:?=)", line)
+        if m and uses(m.group(1)) <= 1:
+            msgs.append(f"{rel}:{line_no}: private variable '{m.group(1)}' is "
+                        f"declared but never used")
+
+    for m in re.finditer(r"^signal\s+([A-Za-z_]\w*)", body, re.M):
+        name = m.group(1)
+        if not re.search(rf"(?<![\w]){re.escape(name)}\.emit\(", body):
+            line_no = body[:m.start()].count("\n") + 1
+            msgs.append(f"{rel}:{line_no}: signal '{name}' is declared but never "
+                        f"emitted - anything connected to it is dead")
+
+
 def check_script(path: Path, classes: dict[str, dict], by_class: dict[str, str],
                  msgs: list[str]) -> None:
     raw = path.read_text()
@@ -557,6 +587,7 @@ def main() -> int:
         check_member_access(path, path.read_text(), classes, msgs)
         check_enum_constants(path, path.read_text(), classes, msgs)
         check_shadowing(path, path.read_text(), msgs)
+        check_dead_code(path, path.read_text(), msgs)
         check_enum_literals(path, path.read_text(), classes, by_class, msgs)
     check_scenes(classes, msgs)
 
