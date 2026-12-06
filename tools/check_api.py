@@ -201,6 +201,65 @@ def script_class_map() -> dict[str, str]:
     return out
 
 
+def typed_declarations(raw: str) -> dict[str, str]:
+    """name -> declared type, for `var x: T`, `@onready var`, and `const`.
+
+    Only explicitly typed ones: an untyped `var` is inferred by the compiler,
+    and guessing at that here would report errors Godot does not.
+    """
+    out: dict[str, str] = {}
+    for m in re.finditer(
+            r"^\s*(?:@onready\s+)?(?:var|const)\s+([A-Za-z_]\w*)\s*:\s*"
+            r"([A-Za-z_]\w*)(\[[^\]]*\])?", raw, re.M):
+        name, type_name, container = m.group(1), m.group(2), m.group(3)
+        if container and type_name in ("Array", "Dictionary"):
+            continue  # element type, not the container's own type
+        out.setdefault(name, type_name)
+    return out
+
+
+def check_member_access(path: Path, raw: str, classes: dict[str, dict],
+                        msgs: list[str]) -> None:
+    """`value.member` where `value` has a declared type must be a real member.
+
+    This is the check that was missing when `_attack_anim` became a String: the
+    code still asked it for `.frame_count`, and the engine rejected the whole
+    script with `Cannot find member "frame_count" in base "String"`.
+    """
+    rel = path.relative_to(ROOT)
+    typed = typed_declarations(raw)
+    # Deliberately only explicit `var x: T` / `const x: T`. Parameter and
+    # `:=` inference are per-function, and treating them file-wide reported
+    # a ColorRect local as a ProgressBar because another function had a
+    # ProgressBar parameter with the same name.
+    if not typed:
+        return
+    text = strip_script(raw)
+    for line_no, line in enumerate(text.split("\n"), 1):
+        code = line.split("#", 1)[0]
+        for m in re.finditer(r"(?<![\w.$])([A-Za-z_]\w*)\.([A-Za-z_]\w*)\b(\s*\()?",
+                             code):
+            var, member, called = m.group(1), m.group(2), m.group(3)
+            type_name = typed.get(var)
+            if type_name is None or type_name not in classes:
+                continue
+            if called:
+                continue  # method calls are covered by check_script
+            # Members live on ancestors too (`position`, `flip_h`, `light_energy`
+            # are Node3D / SpriteBase3D / Light3D), so search the whole chain.
+            if has(classes, type_name, "members", member):
+                continue
+            if has(classes, type_name, "methods", member):
+                continue  # referenced as a Callable, not called
+            if has(classes, type_name, "signals", member):
+                continue
+            if has(classes, type_name, "constants", member):
+                continue
+            msgs.append(
+                f"{rel}:{line_no}: {var}.{member} - '{member}' is not a member of "
+                f"{type_name} (declared for '{var}')")
+
+
 def check_script(path: Path, classes: dict[str, dict], by_class: dict[str, str],
                  msgs: list[str]) -> None:
     raw = path.read_text()
@@ -371,6 +430,7 @@ def main() -> int:
     msgs: list[str] = []
     for path in sorted((ROOT / "scripts").glob("*.gd")):
         check_script(path, classes, by_class, msgs)
+        check_member_access(path, path.read_text(), classes, msgs)
     check_scenes(classes, msgs)
 
     if msgs:

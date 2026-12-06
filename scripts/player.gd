@@ -702,8 +702,9 @@ func _physics_process(delta: float) -> void:
 		_update_gait(planar_speed, delta)
 	# Two strike windows land mid-swing (frames ~5 and ~9 of 13).
 	if _attack_hits_left > 0 and _current_anim == _attack_anim:
-		var denom: float = maxf(1.0, float(_attack_anim.frame_count - 1))
-		var progress: float = float(_attack_anim.frame_index()) / denom
+		# Read the frame the AnimationPlayer is actually showing; the strike
+		# windows are fractions of this clip.
+		var progress: float = char_player.current_progress(_attack_anim)
 		var expected: int = 2 - _attack_hits_left
 		var window: float = 0.34 + 0.3 * expected
 		if progress >= window:
