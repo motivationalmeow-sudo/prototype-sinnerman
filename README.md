@@ -229,6 +229,7 @@ tools/
   check_ending.py        the gate summons the Lord; only his death opens it
   check_landmarks.py     four zones, each with a silhouette you can see
   check_boss.py          the Lord can be stood in front of and punished
+  check_audio.py         every cue exists, is used, and every beat has a voice
   check_facing.py        the billboard turns to face the way he walks
   check_audio.py         every sound exists, is used, and is connected
   check_smite.py         the strike shows, and follows the swing
@@ -337,6 +338,7 @@ python3 tools/check_interact.py     # shrines arm on proximity, buy on E only
 python3 tools/check_ending.py       # the gate is a fight, not a door
 python3 tools/check_landmarks.py    # every zone has a visible silhouette
 python3 tools/check_boss.py         # boss reach, spawn, bar, stun
+python3 tools/check_audio.py        # no silent cues, no orphan WAVs
 python3 tools/check_facing.py       # he turns round when he walks the other way
 python3 tools/check_audio.py        # no sound is missing, unused or unconnected
 python3 tools/check_smite.py        # the strike lands on the drawn frame, and

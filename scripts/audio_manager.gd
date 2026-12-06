@@ -16,12 +16,24 @@ const SOUND_PATHS := {
 	"click": "res://assets/audio/click.wav",
 	"jump": "res://assets/audio/jump.wav",
 	"land": "res://assets/audio/land.wav",
+	# The four moments that carried no weight because nothing made a sound:
+	# steel landing, a hound dying, the leap, and the Lord arriving. Plus the
+	# altar arming, which is the "you may" before the "you will".
+	"sword": "res://assets/audio/sword.wav",
+	"kill": "res://assets/audio/kill.wav",
+	"leap": "res://assets/audio/leap.wav",
+	"lord": "res://assets/audio/lord.wav",
+	"arm": "res://assets/audio/arm.wav",
 }
 
 ## Looping beds, played by name through play_music().
 const MUSIC_PATHS := {
 	"chase": "res://assets/audio/chase.wav",
 	"menu": "res://assets/audio/menu.wav",
+	# The boss gets his own bed. He used to fight over the corridor's chase
+	# track, so the most important fight in the game sounded like the walk to
+	# it - the one moment a run should change key, and it didn't.
+	"lord": "res://assets/audio/lord.wav",
 }
 ## Music sits under the effects. Set here rather than in the editor so a fresh
 ## clone sounds the same.
