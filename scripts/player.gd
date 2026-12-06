@@ -458,7 +458,9 @@ func _apply_clip_offset_x(c: CharacterClip) -> void:
 func _set_facing(direction: float) -> void:
 	## The ONLY writer of `sprite.flip_h`.
 	##
-	## Every strip is drawn facing right, so facing left is the mirrored draw.
+	## Every strip is drawn FACING RIGHT - the OPPOSITE convention to the hound,
+	## which is drawn facing left - so the two classes flip on opposite signs.
+	## assets/README.md is the record; check_billboards.py reads it.
 	## Turn only on a real direction: passing 0 through would snap him back to
 	## the default orientation, which reads as a flicker whenever a sign flips.
 	if absf(direction) < 0.01:

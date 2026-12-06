@@ -97,7 +97,14 @@ func _ready() -> void:
 	# Slower bites than a hound, so the recovery window is real.
 	bite_cooldown = 2.0
 	if sprite != null:
-		sprite.flip_h = true
+		# The hound strip is drawn facing LEFT and the player comes from his
+		# side of the arena; `flip_h = false` leaves it facing left, which is
+		# toward the player. The first version set this to TRUE, which mirrored
+		# him to face RIGHT - away from the player - for his whole intro, since
+		# _set_phase() only rewrites modulate and never the flip. It is set here
+		# explicitly rather than left to the parent's default so the intent is
+		# on the page.
+		sprite.flip_h = false
 		sprite.modulate = Color(0.72, 0.62, 1.0, 1.0)
 	if eyes != null:
 		eyes.light_color = Color(0.72, 0.55, 1.0)
