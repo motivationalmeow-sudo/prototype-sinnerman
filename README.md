@@ -117,6 +117,7 @@ tools/
   check_visibility.py    proves no floor is drawn in front of the player
   check_strips.py        strip PNGs vs frame counts and cell sizes
   check_bindings.py      one key per action, one owner for the keyboard
+  check_facing.py        the billboard turns to face the way he walks
   check_jump.py          simulates the jump using player.gd's own branch order
   smoke_animation.gd     headless check that clips drive the sprite
   validate_project.py    static validator (see below)
@@ -211,7 +212,8 @@ python3 tools/check_level.py        # every gap is inside the jump arc
 python3 tools/check_lighting.py     # decor stays out of the pickups' halos
 python3 tools/check_visibility.py   # no floor drawn in front of the player
 python3 tools/check_strips.py       # strip art vs frame counts and cells
-tools/check_bindings.py     # no key triggers two verbs; one owner for the keyboard
+python3 tools/check_bindings.py     # no key triggers two verbs; one keyboard owner
+python3 tools/check_facing.py       # he turns round when he walks the other way
 python3 tools/check_jump.py         # the jump actually leaves the ground
 python3 tools/preview_level.py      # writes preview/level_screens.png
 
@@ -403,6 +405,11 @@ same `VERB_KEYS` table the player falls back to when the map is missing, so the
 two can never disagree. Space does not start the run or press a menu button:
 the menu button is click-only (`focus_mode = FOCUS_NONE`) and Enter is handled
 explicitly.
+
+The billboard turns to face the way he is walking: every strip is drawn facing
+right, so walking left is the mirrored draw. `_set_facing()` is the only writer
+of `sprite.flip_h` — the verbs (leap, dash, smite, flinch) go through the same
+call, so a pose can never leave him looking the wrong way.
 
 Movement reads one axis only. This is a side-scroller, so Y belongs to gravity;
 reading a two-axis direction and normalising it made him run at 71% speed
