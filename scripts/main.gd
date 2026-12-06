@@ -16,19 +16,22 @@ enum State { MENU, PLAYING, WIN, DEAD }
 
 ## The corridor. X is the level: four screens of 14 m, so about 56 m of run.
 const PLAYER_SPAWN := Vector3(1.2, 0.1, 0.0)
-const PORTAL_POSITION := Vector3(54.4, 0.0, 0.0)
+const PORTAL_POSITION := Vector3(167.0, 0.0, 0.0)
 ## Souls and hounds are placed along the corridor, never inside a floor.
 const RUN_START_X := 0.5
-const RUN_END_X := 53.0
+const RUN_END_X := 163.0
 const SAVE_PATH := "user://sinnerman_save.cfg"
 const SPAWN_MARGIN := 1.2
+## Hounds never spawn closer than this to the player. Below about 10 m they
+## arrive inside the reaction window and the run becomes a dice roll.
+const ENEMY_SPAWN_MIN_DISTANCE := 14.0
 ## Falling costs one heart and puts him back on the last solid ground.
 const FALL_DAMAGE := 1
 
 # A hound must never appear on top of the player: at 2.85 m/s a spawn 2 m away
 # kills you in the first second, which reads as an unfair start rather than a
 # chase. Rejection-sample the arena edge until the spot is far enough away.
-const ENEMY_SPAWN_MIN_DISTANCE := 4.5
+
 
 const EnemyScene = preload("res://scenes/enemy.tscn")
 const PickupScene = preload("res://scenes/pickup.tscn")
@@ -37,14 +40,14 @@ const RockScene = preload("res://scenes/rock.tscn")
 @export var souls_required: int = 5
 @export var rock_count: int = 6
 @export var heart_count: int = 1
-@export var enemy_spawn_interval: float = 8.5
-@export var max_enemies: int = 5
+@export var enemy_spawn_interval: float = 7.5
+@export var max_enemies: int = 6
 @export var initial_enemies: int = 1
 ## Seconds between dying and the "you died" panel, so the collapse is seen.
 @export var death_panel_delay: float = 0.9
 @export var enemy_speed_start: float = 2.9
-@export var enemy_speed_per_second: float = 0.075
-@export var enemy_speed_max: float = 4.6
+@export var enemy_speed_per_second: float = 0.05
+@export var enemy_speed_max: float = 5.2
 
 var state: State = State.MENU
 var souls_collected: int = 0
@@ -299,12 +302,14 @@ func _spawn_souls() -> void:
 	var spots: Array = level.SOUL_SPOTS.duplicate()
 	spots.shuffle()
 
-	# One per screen first, so no run can finish without crossing the level.
+	# One per ZONE first, so no run can finish without crossing all four
+	# palettes — with twelve screens, one per screen would be 25 souls' worth of
+	# route for five souls and the pick would be arbitrary.
 	var chosen: Array = []
-	for screen in level.SCREEN_COUNT:
+	for zone in 4:
 		for spot in spots:
 			var x: float = float((spot as Array)[0])
-			if level.screen_at(x) == screen and not chosen.has(spot):
+			if level.zone_at(x) == zone and not chosen.has(spot):
 				chosen.append(spot)
 				break
 
@@ -371,12 +376,17 @@ func _random_corridor_x(placed: Array, min_gap: float, prefer_forward: bool = fa
 
 
 func _safe_enemy_spawn() -> Vector3:
-	## Hounds come from behind and from ahead: in a side-scroller the threat is
-	## being closed in on, not being surrounded in two dimensions. They spawn
-	## off the screen edge so they arrive rather than appear.
+	## Hounds come from behind, and sometimes ahead.
+	##
+	## Two numbers matter here and both were wrong at first: they spawn at least
+	## ENEMY_SPAWN_MIN_DISTANCE away — at 4.5 m a hound could appear on top of
+	## you and the first hit landed at t=2 s, which is not a chase. And they
+	## mostly come from BEHIND: a corridor has no depth to dodge into, so a wall
+	## of hounds ahead is a coin flip rather than a chase.
 	for attempt in 28:
-		var side: float = -1.0 if _rng.randf() < 0.55 else 1.0
-		var offset: float = _rng.randf_range(9.0, 14.0) * side
+		var side: float = -1.0 if _rng.randf() < 0.75 else 1.0
+		var offset: float = _rng.randf_range(ENEMY_SPAWN_MIN_DISTANCE,
+			ENEMY_SPAWN_MIN_DISTANCE + 5.0) * side
 		var x: float = clampf(player.global_position.x + offset, RUN_START_X, RUN_END_X)
 		if absf(x - player.global_position.x) < ENEMY_SPAWN_MIN_DISTANCE:
 			continue

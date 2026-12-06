@@ -262,20 +262,24 @@ sheets).
 
 ## The four-screen level
 
-The game is a side-scroller now. Four screens of 14 m each, so about 56 m of
-corridor from the first ledge to the portal.
+The game is a side-scroller: twelve screens of 14 m, 170 m of corridor, grouped
+into four three-screen **zones**, one per background palette.
 
 ```
-screen 1  the shelf    flat ground, one 1.7 m gap to start learning the jump
-screen 2  the ascent   three steps up to 1.7 m, then a drop back down
-screen 3  the ruins    broken, high and narrow, with the worst pit
-screen 4  the portal   the last climb, then a wide landing and the dais
+zone 1  x   0..42   the shelf    flat ground, one jump at a time — the tutorial
+zone 2  x  42..84   the ascent   stacked steps up to 2 m, then a real drop
+zone 3  x  84..126  the ruins    a broken high spine; a wrong jump costs a heart
+zone 4  x 126..170  the portal   wide gaps, a leap of faith, then the dais
 ```
+
+It runs **38 s in a straight sprint and 40-64 s collecting**: long enough for the
+four acts to register, short enough to retry without resenting it.
 
 The level is data, not a scene you click around in: `scripts/level.gd` holds
-one `SOLIDS` table of `[x_start, x_end, top_y]` spans. A gap between two spans
-is a jump; there is no floor inside one, so falling in is a fall. Geometry is
-built from that table at load, which means moving a ledge is a one-line edit.
+one `SOLIDS` table of `[x_start, x_end, top_y]` spans — 34 of them. A gap
+between two spans is a jump; there is no floor inside one, so falling in is a
+fall. Geometry is built from that table at load, which means moving a ledge is
+a one-line edit.
 
 **The level is checked, not just authored.** `tools/check_level.py` integrates
 the real jump arc — same gravity, jump velocity and speeds as `player.gd` —
@@ -322,7 +326,7 @@ Souls live in an authored table in `level.gd`, and every spot is deliberately
 somewhere that costs something: the high ledge above the ruins, the far side
 of a pit, a wisp hanging over a gap that only exists if you commit to the jump.
 
-A run picks **one spot per screen first**, then fills up to five from the rest,
+A run picks **one spot per zone first**, then fills up to five from the rest,
 so you always cross all four screens but never run the identical route twice.
 `check_level.py` proves each spot is reachable — a soul you cannot reach makes
 the level unfinishable, which is worse than an unjumpable gap because it only
@@ -349,3 +353,24 @@ Simulated over 300 runs of the authored level, holding everything else fixed:
 Using dash and leap roughly halves the deaths. The hounds ramp from 2.9 m/s to
 4.6 m/s over the first 23 seconds and spawn every 8.5 s from off-screen, so the
 pressure arrives right as the run is ending rather than long after it.
+
+### Length: why twelve screens and not four
+
+The first version was four screens — 56 m, which is **12 seconds** of running at
+4.4 m/s. That is not a level, it is a corridor with a portal at the end, and no
+amount of tuning fixes it: hound speed, souls and gaps all have to fit inside
+twelve seconds, so the whole chase is over before it starts.
+
+Twelve screens is 170 m. The jump arc caps how *dense* it can be — a running
+jump reaches 2.53 m, so gaps can never exceed about 2.1 m — which means length
+can only come from more corridor, not from wider spacing. The result is
+38 s of sprint and up to 64 s with detours.
+
+`check_level.py` now enforces a floor on this as well: under nine screens and it
+fails, because the four zones cannot breathe in less.
+
+The hound curve was retuned for the longer run — 2.9 m/s rising to 5.2 m/s over
+46 s, spawning every 7.5 s from at least 14 m away. That last number matters:
+at 4.5 m they appeared inside the reaction window and the first hit landed at
+t=2 s. At 14 m a run is winnable roughly seven times in ten, which is a
+prototype's difficulty, not a slot machine's.

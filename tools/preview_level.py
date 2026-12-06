@@ -31,7 +31,9 @@ OUT = ROOT / "preview" / "level_screens.png"
 
 W, H = 1152, 648
 SCREEN_WIDTH = 14.0
-SCREEN_COUNT = 4
+SCREEN_COUNT = 12
+SCREENS_PER_ZONE = 3
+ZONE_COUNT = 4
 
 
 # ------------------------------------------------------------------- data
@@ -180,15 +182,26 @@ def render_screen(index: int, data: dict) -> Image.Image:
     # Background plate: the far plate is one continuous 4608 px panorama, so
     # this screen shows its own quarter of it, mapped to the frame.
     far = Image.open(TEX / "backgrounds" / "far_plate.png").convert("RGBA")
-    slice_w = far.width // SCREEN_COUNT
-    base.alpha_composite(far.crop((index * slice_w, 0, (index + 1) * slice_w, far.height))
-                         .resize((W, H), Image.LANCZOS))
+    zone = min(ZONE_COUNT - 1, index // SCREENS_PER_ZONE)
+    slice_w = far.width // ZONE_COUNT
+    # Within a zone the slice pans with the screen, so a zone's three screens
+    # show three different parts of the same panorama rather than repeating.
+    zone_slice = far.crop((zone * slice_w, 0, (zone + 1) * slice_w, far.height))
+    sub = index % SCREENS_PER_ZONE
+    sub_w = zone_slice.width // SCREENS_PER_ZONE
+    base.alpha_composite(
+        zone_slice.crop((sub * sub_w, 0, (sub + 1) * sub_w, zone_slice.height))
+        .resize((W, H), Image.LANCZOS))
 
     # Midground silhouettes, low and close behind the play plane.
     mid = Image.open(TEX / "backgrounds" / "mid_plate.png").convert("RGBA")
-    mid_slice = mid.crop((index * slice_w, 0, (index + 1) * slice_w, mid.height))
-    mid_slice = mid_slice.resize((W, int(H * 0.62)), Image.LANCZOS)
-    base.alpha_composite(mid_slice, (0, int(H * 0.40)))
+    mid_zone = mid.crop((zone * slice_w, 0, (zone + 1) * slice_w, mid.height))
+    mid_slice = mid_zone.crop((sub * sub_w, 0, (sub + 1) * sub_w, mid_zone.height))
+    # The mid plate sits behind the shelf at z=-24 and covers ~9 m of height
+    # there, which is a band across the lower third, not the whole sky.
+    mid_h = int(H * 0.34)
+    mid_slice = mid_slice.resize((W, mid_h), Image.LANCZOS)
+    base.alpha_composite(mid_slice, (0, int(H * 0.55)))
 
     solid_top = {}
     for (x0, x1, top) in data["solids"]:
@@ -224,16 +237,15 @@ def render_screen(index: int, data: dict) -> Image.Image:
                 ImageDraw.Draw(base).line([a, b], fill=(22, 26, 36, 255), width=2)
 
     # Props standing on the ground: rocks and the portal on the last screen.
-    if index == 3:
-        billboard(base, cam, SPRITES / "portal_open.png", (54.4, 0.0, -0.9), 2.6,
+    if index == SCREEN_COUNT - 1:
+        billboard(base, cam, SPRITES / "portal_open.png", (167.0, 0.0, -0.9), 2.6,
                   glow=(90, 235, 255, 1.0))
-    for (x, art, h) in ((4.8, "rock_2.png", 1.1), (8.9, "rock_1.png", 0.9),
-                        (15.9, "rock_3.png", 1.0), (28.6, "rock_2.png", 1.0),
-                        (37.1, "rock_1.png", 1.1), (43.4, "rock_3.png", 1.0),
-                        (50.9, "rock_2.png", 0.9)):
+    for i, (a, b, _top) in enumerate(data["solids"]):
+        x = a + (b - a) * 0.5
         if index * SCREEN_WIDTH <= x <= (index + 1) * SCREEN_WIDTH:
-            billboard(base, cam, SPRITES / art, (x, 0.0, -0.9), h,
-                      tint=(0.72, 0.74, 0.82, 1.0))
+            art = ("rock_1.png", "rock_2.png", "rock_3.png")[i % 3]
+            billboard(base, cam, SPRITES / art, (x, _top, -1.4), 0.9 + (i % 3) * 0.1,
+                      tint=(0.62, 0.64, 0.72, 1.0))
 
     # Souls and hearts at the authored spots, so the preview shows the route.
     for (x, height) in data["souls"]:
@@ -254,10 +266,15 @@ def render_screen(index: int, data: dict) -> Image.Image:
                       glow=(255, 80, 110, 1.0))
 
     # Hounds, mid-chase.
-    for (x, flip) in ((9.8, True), (20.2, True), (34.8, True), (48.0, True)):
+    for k in range(4):
+        x = 10.0 + k * 42.0 + (index % 3) * 7.0
         if index * SCREEN_WIDTH <= x <= (index + 1) * SCREEN_WIDTH:
-            billboard(base, cam, SPRITES / "hound.png", (x, 0.0, 0.0), 0.95,
-                      flip=flip, glow=(255, 70, 40, 0.7))
+            ground = 0.0
+            for (a, b, top) in data["solids"]:
+                if a <= x <= b:
+                    ground = max(ground, top)
+            billboard(base, cam, SPRITES / "hound.png", (x, ground, 0.0), 0.95,
+                      flip=True, glow=(255, 70, 40, 0.7))
 
     # The player on the first screen, mid-run.
     if index == 0:
@@ -283,9 +300,13 @@ def main() -> None:
           f"camera: eye {data['cam']['eye_height']} m, {data['cam']['distance']} m back, "
           f"{data['cam']['pitch']} deg, fov {data['cam']['fov']}")
     screens = [render_screen(i, data) for i in range(SCREEN_COUNT)]
-    sheet = Image.new("RGB", (W * 2, H * 2), (0, 0, 0))
+    half_w, half_h = W // 2, H // 2
+    cols = 3
+    rows = (SCREEN_COUNT + cols - 1) // cols
+    sheet = Image.new("RGB", (half_w * cols, half_h * rows), (0, 0, 0))
     for i, s in enumerate(screens):
-        sheet.paste(s, ((i % 2) * W, (i // 2) * H))
+        sheet.paste(s.resize((half_w, half_h), Image.LANCZOS),
+                    ((i % cols) * half_w, (i // cols) * half_h))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(OUT)
     print(f"wrote {OUT.relative_to(ROOT)}  {sheet.width}x{sheet.height}")

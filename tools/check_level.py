@@ -189,13 +189,13 @@ def main() -> int:
                 f"spot x={sx:.1f} at {height:.2f} m up is {run:.2f} m past the ledge "
                 f"edge at x={takeoff_x:.1f}, but the jump only reaches {reach:.2f} m")
 
-    # Every screen needs at least one soul spot, or a run can skip a screen
-    # entirely and the four screens are decoration.
+    # Every ZONE (three screens) needs at least one soul spot, or a run can
+    # skip a whole palette and the level's four acts are decoration.
     soul_xs = [sx for (sx, _) in parse_spots(LEVEL, "SOUL_SPOTS")]
-    for screen in range(4):
-        lo, hi = screen * cam_width, (screen + 1) * cam_width
+    for zone in range(4):
+        lo, hi = zone * 3 * cam_width, (zone + 1) * 3 * cam_width
         if not any(lo <= sx < hi for sx in soul_xs):
-            problems.append(f"screen {screen + 1} has no soul spot")
+            problems.append(f"zone {zone + 1} (x {lo:.0f}..{hi:.0f}) has no soul spot")
     heart_xs = [sx for (sx, _) in parse_spots(LEVEL, "HEART_SPOTS")]
     required = 5
     if len(soul_xs) < required:
@@ -205,8 +205,13 @@ def main() -> int:
           f"all reachable")
 
     # The corridor must be enclosed: no walking off the right-hand end.
-    if solids[-1][1] < solids[0][0] + cam_width * 3:
-        problems.append("level is shorter than the three screens the design asks for")
+    # Length matters on its own: four screens of corridor is 12 seconds of
+    # running, which is too short for four acts. The design asks for twelve.
+    length = solids[-1][1] - solids[0][0]
+    if length < cam_width * 9:
+        problems.append(
+            f"level is {length:.0f} m ({length / cam_width:.1f} screens); "
+            f"the design asks for at least 9 screens (~45 s of running)")
 
     for t in tight:
         print(f"  note: {t}")
