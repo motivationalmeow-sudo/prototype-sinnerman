@@ -51,8 +51,17 @@ const SPRITE_BASE_Y := 0.79
 # player.png billboard is used, so the game always runs. When you have frames,
 # run tools/import_character_frames.py and paste the printed json path into the
 # matching field below (or select it in the Inspector).
-const _FALLBACK_KEYS: Dictionary = {
-	"leap": KEY_E, "brace": KEY_Q, "dash": KEY_SPACE, "attack": KEY_F,
+## Every verb key, in ONE table. The InputMap is built from this, `_process` reads
+## the actions, and the physical-key fallback uses the same entries - so a key
+## cannot mean one thing to the action map and another to the fallback. That is
+## exactly what happened when `dash` was Shift in the map and Space here.
+##
+## Jump is buffered rather than fired, so it is not a "verb" in this sense.
+const VERB_KEYS: Dictionary = {
+	"leap": KEY_E,
+	"brace": KEY_Q,
+	"dash": KEY_SHIFT,
+	"attack": KEY_F,
 }
 
 @export_file("*.json") var attack_anim_path: String = ""
@@ -482,27 +491,25 @@ func reset_player(spawn_position: Vector3) -> void:
 func _process(_delta: float) -> void:
 	if not active:
 		return
-	# The four verbs. Actions are registered by main.gd, so they exist even
-	# without touching Project Settings.
+	# Jump is buffered: the press is remembered and spent by the physics step.
 	if _just_pressed("jump", KEY_SPACE):
 		_jump_buffer_left = jump_buffer_time
-	if _just_pressed("leap", KEY_E):
+	# The four verbs, each read through its own action. The fallback key comes
+	# from VERB_KEYS, so it can never disagree with the InputMap binding.
+	if _just_pressed("leap", VERB_KEYS["leap"]):
 		try_leap()
-	if _just_pressed("brace", KEY_Q):
+	if _just_pressed("brace", VERB_KEYS["brace"]):
 		try_brace()
-	# Dash is Shift. The fallback here must match - passing KEY_SPACE made a
-	# single space press jump AND dash, because the action map only covers the
-	# registered key.
-	if _just_pressed("dash", KEY_SHIFT):
+	if _just_pressed("dash", VERB_KEYS["dash"]):
 		try_dash()
-	if _just_pressed("attack", KEY_F):
+	if _just_pressed("attack", VERB_KEYS["attack"]):
 		try_attack()
 	# Remember the fallback keys so a held key only fires once.
-	for action: String in _FALLBACK_KEYS.keys():
+	for action: String in VERB_KEYS:
 		if InputMap.has_action(action):
 			_verb_held.erase(action)
 		else:
-			_verb_held[action] = Input.is_physical_key_pressed(_FALLBACK_KEYS[action])
+			_verb_held[action] = Input.is_physical_key_pressed(VERB_KEYS[action])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -932,25 +939,31 @@ func _set_sprite_alpha(a: float) -> void:
 
 
 func _get_input_direction() -> Vector2:
+	## Horizontal input, -1..1.
+	##
+	## ONLY the X axis. W/S and the arrow keys are listed in `move_up` /
+	## `move_down` for a future vertical mode, but this is a side-scroller: Y is
+	## owned by gravity. Reading a Y direction here and then ignoring it was
+	## harmless, but it did cost one real bug - diagonal input was normalised,
+	## which SLOWED diagonal movement. Jumping while running gave
+	## `normalize(1, -1).x = 0.707`, so he lost 29% of his speed in the air, while
+	## A+W on the ground still ran at full speed. Normalising a 1-D value is
+	## always wrong, so there is nothing left to normalise.
 	var dir := Vector2.ZERO
-	# InputMap actions (registered by main.gd, or defined in the editor).
-	if InputMap.has_action("move_left") and Input.is_action_pressed("move_left"):
+	if _pressed("move_left", KEY_A, KEY_LEFT):
 		dir.x -= 1.0
-	if InputMap.has_action("move_right") and Input.is_action_pressed("move_right"):
+	if _pressed("move_right", KEY_D, KEY_RIGHT):
 		dir.x += 1.0
-	if InputMap.has_action("move_up") and Input.is_action_pressed("move_up"):
-		dir.y -= 1.0
-	if InputMap.has_action("move_down") and Input.is_action_pressed("move_down"):
-		dir.y += 1.0
-	# Physical keys as a fallback (works with no InputMap at all).
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
-		dir.x -= 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
-		dir.x += 1.0
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
-		dir.y -= 1.0
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
-		dir.y += 1.0
-	if dir.length() > 1.0:
-		dir = dir.normalized()
 	return dir
+
+
+func _pressed(action: String, ...keys: Array) -> bool:
+	## An InputMap action if it exists, otherwise the physical keys it stands in
+	## for. Either way the answer is "is this held", never doubled - the old code
+	## checked both and added 1.0 twice for the same physical key.
+	if InputMap.has_action(action) and Input.is_action_pressed(action):
+		return true
+	for key: Key in keys:
+		if Input.is_physical_key_pressed(key):
+			return true
+	return false

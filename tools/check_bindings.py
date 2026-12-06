@@ -43,13 +43,34 @@ def strip_comments(text: str) -> str:
     return "\n".join(line.split("#", 1)[0] for line in text.split("\n"))
 
 
-def registered_bindings(main_text: str) -> dict[str, list[str]]:
-    """action -> [key names] from `_add_key_action("x", [KEY_A, KEY_B])`."""
+def verb_keys_table(player_text: str) -> dict[str, str]:
+    """player.gd's VERB_KEYS: action -> KEY_ name."""
+    code = strip_comments(player_text)
+    block = re.search(r"const VERB_KEYS: Dictionary = \{([^}]*)\}", code, re.S)
+    if block is None:
+        return {}
+    return {m.group(1): m.group(2) for m in
+            re.finditer(r'"(\w+)"\s*:\s*(KEY_[A-Z_0-9]+)', block.group(1))}
+
+
+def registered_bindings(main_text: str,
+                        verb_keys: dict[str, str]) -> dict[str, list[str]]:
+    """action -> [key names] as main.gd registers them.
+
+    Covers both literal `_add_key_action("x", [KEY_A])` calls and the loop that
+    registers every entry of player.gd's VERB_KEYS, so the table is the single
+    definition rather than a copy.
+    """
+    code = strip_comments(main_text)
     out: dict[str, list[str]] = {}
     for m in re.finditer(r'_add_key_action\(\s*"([a-z_]+)"\s*,\s*\[([^\]]*)\]',
-                         strip_comments(main_text)):
+                         code):
         keys = [k.strip() for k in m.group(2).split(",") if k.strip()]
         out[m.group(1)] = keys
+    # The loop variable may be typed (`for action: String in ...`).
+    if re.search(r"for\s+\w+\s*(?::\s*\w+\s*)?in\s+Player\.VERB_KEYS", code):
+        for action, key in verb_keys.items():
+            out[action] = [key]
     return out
 
 
@@ -59,7 +80,8 @@ def main() -> int:
     player_code = strip_comments(player_text)
 
     problems: list[str] = []
-    bindings = registered_bindings(main_text)
+    verbs = verb_keys_table(player_text)
+    bindings = registered_bindings(main_text, verbs)
     if not bindings:
         print("check_bindings: cannot find _add_key_action() calls in main.gd")
         return 1
@@ -92,7 +114,36 @@ def main() -> int:
                 f"but main.gd binds {action} to {' or '.join(actual)} - the "
                 f"fallback is a second, conflicting binding")
 
-    # --- 3. the keyboard has exactly one owner ----------------------------
+    # --- 3. the fallback table must agree with the action map -------------
+    # player.gd VERB_KEYS is the one table both the action map and the physical
+    # fallback read. Before that existed, `dash` was Shift in the map and Space
+    # in the fallback, so space jumped and dashed.
+    if not verbs:
+        problems.append("player.gd: expected a VERB_KEYS table shared with the "
+                        "InputMap, so the two cannot drift apart")
+    else:
+        for action, key in verbs.items():
+            actual = bindings.get(action)
+            if actual is None:
+                problems.append(f"player.gd: VERB_KEYS has '{action}' but main.gd "
+                                f"never registers that action")
+            elif key not in actual:
+                problems.append(
+                    f"player.gd: VERB_KEYS binds '{action}' to {key}, but main.gd "
+                    f"registers {' or '.join(actual)} - the fallback and the "
+                    f"action map disagree")
+
+    # --- 4. an action nobody reads is a binding waiting to rot ------------
+    for action in sorted(bindings):
+        if action.startswith("move_"):
+            continue
+        if not re.search(rf'"{action}"', player_code) and \
+                not re.search(rf'"{action}"', main_text.replace(
+                    f'_add_key_action("{action}"', "")):
+            problems.append(f"'{action}' is registered in main.gd but never read "
+                            f"- one of the two binding paths is dead")
+
+    # --- 5. the keyboard has exactly one owner ----------------------------
     unhandled = re.search(r"func _unhandled_input[\s\S]*?\n\n\n", player_code)
     if unhandled is None:
         problems.append("player.gd: cannot find _unhandled_input()")
@@ -110,8 +161,34 @@ def main() -> int:
         for line in problems:
             print(f"  FAIL {line}")
         return 1
-    print("check_bindings: every key has exactly one action, and the keyboard "
-          "has one owner")
+    # --- 6. horizontal input must not be normalised -----------------------
+    # This is a side-scroller: Y is gravity's. Reading a 2-D direction and
+    # normalising it made diagonal input SLOWER (normalize(1,-1).x = 0.707), so
+    # he lost 29% of his speed whenever he jumped while running.
+    direction = re.search(r"func _get_input_direction[\s\S]*?\n\n\n", player_code)
+    if direction is None:
+        problems.append("player.gd: cannot find _get_input_direction()")
+    else:
+        body = direction.group(0)
+        if "normalized()" in body:
+            problems.append(
+                "player.gd: _get_input_direction() normalises its result; on a "
+                "single axis that scales speed by 0.707 and makes jumping while "
+                "running slower than running")
+        if re.search(r"dir\.y", body):
+            problems.append(
+                "player.gd: _get_input_direction() sets dir.y, but this is a "
+                "side-scroller and Y belongs to gravity - the value is ignored "
+                "at the call site, and reading it is what made normalising look "
+                "necessary")
+
+    print()
+    if problems:
+        for line in problems:
+            print(f"  FAIL {line}")
+        return 1
+    print("check_bindings: one action per key, one owner for the keyboard, "
+          "fallbacks agree with the map")
     return 0
 
 

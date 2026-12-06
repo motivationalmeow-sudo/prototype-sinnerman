@@ -252,7 +252,8 @@ func _make_panel(title: String, body: String, button_text: String, is_start: boo
 
 	var button := Button.new()
 	button.text = button_text
-	# Space is jump, so it must never re-press a focused button.
+	# Space is jump. A focused button would swallow it as a "press", so the
+	# button is mouse/click only and Enter is handled explicitly by main.gd.
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = Vector2(0, 48)
 	button.add_theme_font_size_override("font_size", 22)
