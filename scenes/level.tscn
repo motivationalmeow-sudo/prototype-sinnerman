@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/level.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/shrine.tscn" id="900"]
@@ -26,6 +26,29 @@ size = Vector3(0.28, 1.6, 0.8)
 albedo_color = Color(0.16, 0.18, 0.24, 1)
 metallic = 0.08
 roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_landmark"]
+albedo_color = Color(0.075, 0.085, 0.13, 1)
+metallic = 0.05
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_stone_tall"]
+size = Vector3(1.5, 7.1, 1.5)
+
+[sub_resource type="BoxMesh" id="BoxMesh_stone_mid"]
+size = Vector3(2.4, 5.9, 1.8)
+
+[sub_resource type="BoxMesh" id="BoxMesh_stone_low"]
+size = Vector3(3.6, 4.7, 2.0)
+
+[sub_resource type="BoxMesh" id="BoxMesh_stone_spire"]
+size = Vector3(1.0, 7.9, 1.0)
+
+[sub_resource type="BoxMesh" id="BoxMesh_stone_slab"]
+size = Vector3(5.2, 3.3, 1.4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_stone_post"]
+size = Vector3(0.7, 2.8, 0.7)
 
 [node name="Level" type="Node3D"]
 script = ExtResource("1")
@@ -194,6 +217,102 @@ position = Vector3(56.0, 0.75, -1.2)
 mesh = SubResource("BoxMesh_shard5")
 material_override = SubResource("StandardMaterial3D_shard")
 
+[node name="Landmarks" type="Node3D" parent="."]
+
+[node name="Lean0" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(6.4, 0.45, -4.2)
+mesh = SubResource("BoxMesh_stone_mid")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="Lean1" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(13.2, -0.15, -6.4)
+mesh = SubResource("BoxMesh_stone_low")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="Lean2" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(21.8, 0.45, -9.0)
+mesh = SubResource("BoxMesh_stone_mid")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="Stone0" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(46.0, 1.05, -4.2)
+mesh = SubResource("BoxMesh_stone_tall")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="Stone1" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(49.5, 1.05, -9.0)
+mesh = SubResource("BoxMesh_stone_tall")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="Stone2" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(55.0, 1.45, -6.4)
+mesh = SubResource("BoxMesh_stone_spire")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="Stone3" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(62.0, 0.45, -4.2)
+mesh = SubResource("BoxMesh_stone_mid")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="Stone4" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(70.5, 1.05, -9.0)
+mesh = SubResource("BoxMesh_stone_tall")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="ArchL" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(90.0, -1.10, -4.2)
+mesh = SubResource("BoxMesh_stone_post")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="ArchR" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(95.4, -1.10, -4.2)
+mesh = SubResource("BoxMesh_stone_post")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="ArchT" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(92.7, 1.95, -4.2)
+mesh = SubResource("BoxMesh_stone_slab")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="ArchS" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(104.0, -0.15, -6.4)
+mesh = SubResource("BoxMesh_stone_low")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="ArchS2" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(112.5, 0.45, -9.0)
+mesh = SubResource("BoxMesh_stone_mid")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="Tower0" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(130.0, 1.45, -9.0)
+mesh = SubResource("BoxMesh_stone_spire")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="Tower1" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(134.0, 1.05, -4.2)
+mesh = SubResource("BoxMesh_stone_tall")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="Tower2" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(139.0, 1.45, -6.4)
+mesh = SubResource("BoxMesh_stone_spire")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="Tower3" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(146.5, 1.05, -9.0)
+mesh = SubResource("BoxMesh_stone_tall")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="Tower4" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(152.0, 1.45, -6.4)
+mesh = SubResource("BoxMesh_stone_spire")
+material_override = SubResource("StandardMaterial3D_landmark")
+
+[node name="Tower5" type="MeshInstance3D" parent="Landmarks"]
+position = Vector3(158.0, 0.45, -4.2)
+mesh = SubResource("BoxMesh_stone_mid")
+material_override = SubResource("StandardMaterial3D_landmark")
 [node name="SoulSpots" type="Node3D" parent="."]
 
 [node name="Soul00" type="Marker3D" parent="SoulSpots"]
