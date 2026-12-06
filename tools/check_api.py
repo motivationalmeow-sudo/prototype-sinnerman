@@ -157,7 +157,12 @@ def strip_script(text: str) -> str:
     return "\n".join(out)
 
 
+# The `(?<!\b(?:if|elif|while|match|return)\s+)` guard: `else (` is a language
+# keyword followed by a parenthesised expression, never a method call, but the
+# old pattern read it as one and resolved a call to `else()` on Area3D.
 CALL_RE = re.compile(r"(?<![\w.$])([A-Za-z_]\w*)\s*\(")
+KEYWORDS = ("if", "elif", "while", "match", "return", "and", "or", "not", "else",
+            "for", "in", "await", "assert")
 QUALIFIED_RE = re.compile(r"(?<![\w.])([A-Z]\w*)\.([a-z_]\w*)\s*\(")
 FUNC_RE = re.compile(r"^\s*(?:static\s+)?func\s+([A-Za-z_]\w*)")
 SIGNAL_DECL_RE = re.compile(r"^\s*signal\s+([A-Za-z_]\w*)")
@@ -578,7 +583,7 @@ def check_script(path: Path, classes: dict[str, dict], by_class: dict[str, str],
         # Unqualified calls: could be a local func/variable or an inherited method
         for name in CALL_RE.findall(line):
             if name in NOT_METHODS or name in ANNOTATIONS or name in BUILTIN_TYPES \
-                    or name in known:
+                    or name in known or name in KEYWORDS:
                 continue
             if name[0].isupper():
                 continue  # likely a type/cast/enum constructor
@@ -604,7 +609,8 @@ def check_script(path: Path, classes: dict[str, dict], by_class: dict[str, str],
             if base_type in BUILTIN_TYPES or base_type not in classes:
                 continue
             actual = types.get(node_path)
-            if actual and actual not in chain(classes, base_type):
+            if actual and actual != "instance" \
+                    and actual not in chain(classes, base_type):
                 msgs.append(f"{rel}:{line_no}: ${node_path} is {actual}, "
                             f"but is declared as {base_type}")
 
@@ -629,8 +635,41 @@ def scene_node_types(path: Path) -> dict[str, str]:
         if tp:
             types[key] = tp.group(1)
         elif inst:
-            types[key] = "instance"
+            # An instanced node's type is the ROOT TYPE OF THE INSTANCED SCENE,
+            # not "instance". Leaving it as "instance" made every
+            # `@onready var player: Player = $Player` look wrong, because
+            # "instance" is not in Player's inheritance chain - the gate was
+            # reporting correct code as an error the moment it could resolve
+            # project classes at all.
+            types[key] = instanced_root_type(path, inst.group(1)) or "instance"
     return types
+
+
+def instanced_root_type(scene: Path, ext_id: str) -> str:
+    text = scene.read_text()
+    m = re.search(rf'\[ext_resource type="PackedScene" path="([^"]+)" id="{ext_id}"',
+                  text)
+    if m is None:
+        return ""
+    target = ROOT / m.group(1)[len("res://"):]
+    if not target.exists():
+        return ""
+    for head in re.findall(r"^\[node ([^\]]*)\]", target.read_text(), flags=re.M):
+        if "parent=" in head:
+            continue
+        tp = re.search(r'type="([^"]+)"', head)
+        sc = re.search(r'script=ExtResource\("([^"]+)"\)', head)
+        if sc:
+            sm = re.search(rf'\[ext_resource type="Script" path="([^"]+)" '
+                           rf'id="{sc.group(1)}"', target.read_text())
+            if sm:
+                script = ROOT / sm.group(1)[len("res://"):]
+                cm = CLASSNAME_RE.search(script.read_text()) if script.exists() else None
+                if cm:
+                    return cm.group(1)
+        if tp:
+            return tp.group(1)
+    return ""
 
 
 GLOBAL_FUNCS: set[str] = set()
@@ -660,6 +699,62 @@ def load_globals(classes: dict[str, dict]) -> None:
 # --------------------------------------------------------------------------
 # .tscn property check
 # --------------------------------------------------------------------------
+
+DECL_RE = re.compile(
+    r"^(?:@\w+\s+)?(?:static\s+)?(?:func\s+(\w+)|var\s+(\w+)|"
+    r"const\s+(\w+)|signal\s+(\w+))", re.M)
+
+
+def load_project_classes(classes: dict[str, dict],
+                         by_class: dict[str, str]) -> None:
+    """Teach the reference about THIS project's classes.
+
+    Until a script extended another script there was nothing to resolve: every
+    `extends` named an engine class in doc/classes. `Lord extends Enemy` is the
+    first project-class base, and without this the gate reports "extends unknown
+    class 'Enemy'" on correct code - a gate that cannot express the language is
+    worse than no gate, because the next person turns it off.
+
+    A project class is its parent's members plus its own declarations, so
+    resolving it needs the parent resolved first. Three passes is enough for any
+    chain this project will ever have; the loop stops as soon as it settles.
+    """
+    pending = dict(by_class)
+    for _ in range(3):
+        if not pending:
+            return
+        settled: list[str] = []
+        for name, res in pending.items():
+            text = strip_script((ROOT / res[len("res://"):]).read_text())
+            m = EXTENDS_RE.search(text)
+            base = m.group(1).strip().strip("\"'") if m else "RefCounted"
+            if base not in classes:
+                continue
+            # `inherit` and `constant_values` are not sets: chain() walks
+            # `inherit` up to Object, and dropping it made every member lookup
+            # on a project class crash instead of resolve.
+            info = {k: (set(v) if isinstance(v, set) else v)
+                    for k, v in classes[base].items()}
+            info["inherit"] = base
+            for kind in ("methods", "members", "signals", "constants"):
+                info.setdefault(kind, set())
+            for dm in DECL_RE.finditer(text):
+                fn, var, const, sig = dm.groups()
+                if fn:
+                    info["methods"].add(fn)
+                elif var:
+                    info["members"].add(var)
+                elif const:
+                    info["constants"].add(const)
+                elif sig:
+                    info["signals"].add(sig)
+            classes[name] = info
+            settled.append(name)
+        for name in settled:
+            del pending[name]
+    for name in pending:
+        print(f"  WARNING: could not resolve the parent of project class '{name}'")
+
 
 def check_scenes(classes: dict[str, dict], msgs: list[str]) -> None:
     for scene in sorted((ROOT / "scenes").glob("*.tscn")):
@@ -707,6 +802,7 @@ def main() -> int:
     classes = load_docs(docs)
     load_globals(classes)
     by_class = script_class_map()
+    load_project_classes(classes, by_class)
     msgs: list[str] = []
     for path in sorted((ROOT / "scripts").glob("*.gd")):
         check_script(path, classes, by_class, msgs)
