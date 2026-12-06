@@ -42,7 +42,7 @@ moves, four animations, one screen:
 
 | Input | Verb | Animation | What it does |
 |---|---|---|---|
-| **Left click / Space / Shift** | **Dash** | slide | 0.18 s, 2.4 m. Brief i-frames — slip *through* a hound. |
+| **Left click / Shift** | **Dash** | slide | 0.18 s, 2.4 m. Brief i-frames — slip *through* a hound. |
 | **Right click / E** | **Leap** | jump | 0.55 s, 2.6 m. Vaults any hound within 1.7 m and staggers it 1.1 s. |
 | **Q** | **Brace** | roll | 0.6 s guard at 45% speed. Soaks **one** bite entirely and leaves 1.3 s of immunity. |
 | **F** | **Smite** | attack | Two hit windows. Knocks a hound ~2.6 m back and reels it 0.9 s. |
@@ -116,6 +116,7 @@ tools/
   check_lighting.py      keeps decor out of the pickups' halo range
   check_visibility.py    proves no floor is drawn in front of the player
   check_strips.py        strip PNGs vs frame counts and cell sizes
+  check_bindings.py      one key per action, one owner for the keyboard
   check_jump.py          simulates the jump using player.gd's own branch order
   smoke_animation.gd     headless check that clips drive the sprite
   validate_project.py    static validator (see below)
@@ -210,6 +211,7 @@ python3 tools/check_level.py        # every gap is inside the jump arc
 python3 tools/check_lighting.py     # decor stays out of the pickups' halos
 python3 tools/check_visibility.py   # no floor drawn in front of the player
 python3 tools/check_strips.py       # strip art vs frame counts and cells
+tools/check_bindings.py     # no key triggers two verbs; one owner for the keyboard
 python3 tools/check_jump.py         # the jump actually leaves the ground
 python3 tools/preview_level.py      # writes preview/level_screens.png
 

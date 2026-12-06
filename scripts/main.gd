@@ -447,9 +447,12 @@ func _setup_input_map() -> void:
 	_add_key_action("jump", [KEY_SPACE])
 	_add_key_action("dash", [KEY_SHIFT])
 	_add_key_action("restart", [KEY_R])
-	# Gameplay verbs, one per animation:
-	#   LMB / Space  dash   -> slide   (i-frames, short)
-	#   RMB / E      leap   -> jump    (long, vaults + staggers a hound)
+	# Gameplay verbs, one per animation. This table and the bindings above must
+	# agree: the old table still said "LMB / Space dash", which is how a single
+	# space press ended up jumping and dashing at once.
+	#   Space        jump   -> jump    (gravity; this is the verb you press most)
+	#   Shift / LMB  dash   -> slide   (i-frames, short)
+	#   E     / RMB  leap   -> jump    (long, vaults + staggers a hound)
 	#   Q            brace  -> roll    (defensive stance, longer i-frames)
 	#   F            smite  -> attack  (knock a hound back)
 	_add_key_action("leap", [KEY_E])

@@ -252,7 +252,8 @@ func _make_panel(title: String, body: String, button_text: String, is_start: boo
 
 	var button := Button.new()
 	button.text = button_text
-	button.focus_mode = Control.FOCUS_NONE  # Space = dash, must not re-press buttons
+	# Space is jump, so it must never re-press a focused button.
+	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = Vector2(0, 48)
 	button.add_theme_font_size_override("font_size", 22)
 	if is_start:
@@ -270,7 +271,7 @@ func _build_panels() -> void:
 		"Oh, Sinnerman, where you gonna run to?\n\n"
 		+ "The hounds are coming. You cannot fight — only run.\n"
 		+ "Collect 5 souls to open the portal, then escape.\n"
-		+ "Rocks block the hounds. Dash (Click / Space) slips past them.\n"
+		+ "Rocks block the hounds. Dash (Shift / Click) slips past them.\n"
 		+ "Die, and a new floor is dealt. That is the roguelike.",
 		"▶   Start Run", true)
 	_start_panel = start["panel"] as PanelContainer

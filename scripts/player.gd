@@ -490,7 +490,10 @@ func _process(_delta: float) -> void:
 		try_leap()
 	if _just_pressed("brace", KEY_Q):
 		try_brace()
-	if _just_pressed("dash", KEY_SPACE):
+	# Dash is Shift. The fallback here must match - passing KEY_SPACE made a
+	# single space press jump AND dash, because the action map only covers the
+	# registered key.
+	if _just_pressed("dash", KEY_SHIFT):
 		try_dash()
 	if _just_pressed("attack", KEY_F):
 		try_attack()
@@ -503,23 +506,22 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	## Mouse bindings only. The KEYBOARD lives in exactly one place - the InputMap
+	## actions set up in main.gd and read in _process.
+	##
+	## This used to also map a physical KEY_SPACE to the dash, on top of
+	## `dash` = Shift. So one press of space jumped *and* dashed: the keyboard had
+	## two binding paths, and only one of them knew what space was for.
 	if not active:
 		return
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
-		if button.pressed and button.button_index == MOUSE_BUTTON_RIGHT:
+		if not button.pressed:
+			return
+		if button.button_index == MOUSE_BUTTON_RIGHT:
 			try_leap()      # right click: vault a hound
-	# Dash: left mouse click (UI buttons consume their clicks first,
-	# because this is _unhandled_input) or Space / Shift.
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-			try_dash()
-	elif event is InputEventKey:
-		var key := event as InputEventKey
-		if key.pressed and not key.echo:
-			if key.physical_keycode == KEY_SPACE or key.physical_keycode == KEY_SHIFT:
-				try_dash()
+		elif button.button_index == MOUSE_BUTTON_LEFT:
+			try_dash()      # left click: dash. UI buttons consume theirs first.
 
 
 func try_dash() -> void:
