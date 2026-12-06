@@ -47,6 +47,12 @@ extends StaticBody3D
 	set(value):
 		tint = value
 		_apply_tint()
+## Emissive glow, 0 = plain rock. Used by the bridges across the arena
+## approach pits: a slab that is walkable but must never look like a floor.
+@export var glow: float = 0.0:
+	set(value):
+		glow = value
+		_apply_tint()
 
 
 func _ready() -> void:
@@ -102,3 +108,9 @@ func _apply_tint() -> void:
 	var mat := visual.material_override as StandardMaterial3D
 	if mat != null:
 		mat.albedo_color = tint
+		# A bridge is drawn as rising heat, not as stone: the player must be
+		# able to tell the safe way into a room from the room's own floor.
+		mat.emission_enabled = glow > 0.0
+		if glow > 0.0:
+			mat.emission = tint
+			mat.emission_energy_multiplier = glow
