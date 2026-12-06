@@ -74,14 +74,19 @@ func is_armed() -> bool:
 
 func toggle() -> bool:
 	## Flip the state. Returns true if it changed, false if it was already so.
-	return _set(not _armed)
+	return _apply(not _armed)
 
 
 func set_sheath(armed: bool) -> bool:
-	return _set(armed)
+	return _apply(armed)
 
 
-func _set(armed: bool) -> bool:
+func _apply(armed: bool) -> bool:
+	## Not named `_set`: Godot reserves that for the Object virtual
+	## `_set(StringName, Variant) -> bool`, so a one-argument function with that
+	## name fails to compile. Nothing here could catch it - gdlint reads the
+	## name, and check_api compares calls against the class reference, not the
+	## signatures of virtuals I happen to collide with.
 	if armed == _armed:
 		refused.emit(armed)
 		return false

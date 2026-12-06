@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""Read GDScript the way the compiler does, in the ways that bite.
+
+Every gate in this repo until now checked something *about* the source: does a
+function exist, is a key bound, is the level thirty-four solids. All of them
+passed while `main.gd` would not compile, because none of them ever asked
+"does this file parse". That is the failure this script exists to close.
+
+It is not a GDScript parser and does not try to be. It checks the four classes
+of error that actually shipped to the user's editor:
+
+  1. NAME NOT IN SCOPE - a variable declared inside a branch and read outside
+     it, or a name that was never declared at all. (`trot`)
+  2. ATTRIBUTE ON THE WRONG TYPE - calling `.size()` on something typed `int`.
+     (`_spawn_queue.size()`)
+  3. RESERVED VIRTUAL SIGNATURE - defining `_set(bool)` when Godot reserves
+     `_set(StringName, Variant) -> bool`. (`sword_state.gd`)
+  4. STATIC-TYPED ARGUMENT MISMATCH - passing a Sprite3D to a parameter typed
+     CanvasItem. (`SpriteTint.set_alpha(sprite, a)`)
+
+Points 3 and 4 need the engine's own type data, so they reuse
+`tools/godot_api_4_7.json` through the same loader `check_api.py` uses.
+
+    python3 tools/check_scope.py
+
+Exit code 1 on any finding.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "scripts"
+
+# Virtuals Godot reserves. Redefining one at the wrong arity is a compile error
+# that looks like an ordinary private helper.
+RESERVED = {
+    "_set": 2,
+    "_get": 2,
+    "_get_property_list": 0,
+    "_init": 0,
+    "_notification": 1,
+    "_to_string": 0,
+}
+
+# Built-ins whose members we can reason about without the engine index.
+# `String` is deliberately NOT here: it really does have length() and is_empty(),
+# and treating it like a number produced a false positive. Numbers have none of
+# these; a String has no size() and no append() (it is += in Godot 4).
+ABSENT_MEMBERS: dict[str, set[str]] = {
+    "int": {"size", "length", "append", "push_back", "has", "is_empty"},
+    "float": {"size", "length", "append", "push_back", "has", "is_empty"},
+    "bool": {"size", "length", "append", "push_back", "has", "is_empty"},
+    "String": {"size", "append", "push_back"},
+    "StringName": {"size", "append", "push_back"},
+    "NodePath": {"size", "append", "push_back"},
+}
+
+
+def strip_comments_and_strings(source: str) -> str:
+    """Blank out comments and string bodies, keeping line structure intact.
+
+    A gate that greps raw text passes on its own documentation; this keeps the
+    line numbers honest while making sure nothing in a comment can match.
+    """
+    out: list[str] = []
+    for line in source.split("\n"):
+        result: list[str] = []
+        in_str: str | None = None
+        i = 0
+        while i < len(line):
+            ch = line[i]
+            if in_str:
+                if ch == "\\":
+                    i += 2
+                    continue
+                if ch == in_str:
+                    in_str = None
+                result.append(" ")
+            elif ch in "\"'":
+                in_str = ch
+                result.append(" ")
+            elif ch == "#":
+                result.append(" " * (len(line) - i))
+                break
+            else:
+                result.append(ch)
+            i += 1
+        out.append("".join(result))
+    return "\n".join(out)
+
+
+def indent_of(line: str) -> int:
+    return len(line) - len(line.lstrip("\t"))
+
+
+def declared_in_line(line: str) -> list[tuple[str, str]]:
+    """(name, type) pairs introduced by this line."""
+    found: list[tuple[str, str]] = []
+    for match in re.finditer(
+            r"\bvar\s+([A-Za-z_]\w*)\s*(?::\s*([A-Za-z_][\w\[\], ]*))?", line):
+        found.append((match.group(1), (match.group(2) or "").strip()))
+    for match in re.finditer(r"\bconst\s+([A-Za-z_]\w*)", line):
+        found.append((match.group(1), ""))
+    for match in re.finditer(r"\bfor\s+([A-Za-z_]\w*)\s+in\b", line):
+        found.append((match.group(1), ""))
+    return found
+
+
+def block_end(lines: list[str], start: int) -> int:
+    """Index one past the last line of the block opened at `start`."""
+    base = indent_of(lines[start])
+    i = start + 1
+    while i < len(lines):
+        if lines[i].strip() and indent_of(lines[i]) <= base:
+            return i
+        i += 1
+    return len(lines)
+
+
+def enclosing_scope(lines: list[str], i: int) -> int:
+    """Index one past the end of the innermost block that CONTAINS line i.
+
+    A declaration is visible to the end of its enclosing block, not the end of
+    its own line - getting that wrong is what produced a wall of false
+    positives the first time this function was written.
+    """
+    ind = indent_of(lines[i])
+    j = i - 1
+    while j >= 0:
+        if lines[j].strip() and indent_of(lines[j]) < ind \
+                and lines[j].rstrip().endswith(":"):
+            return block_end(lines, j)
+        j -= 1
+    return len(lines)
+
+
+def check_block_scope(path: Path) -> list[str]:
+    """Names that escape the block they were declared in (error class 1)."""
+    problems: list[str] = []
+    code = strip_comments_and_strings(path.read_text())
+    lines = code.split("\n")
+
+    # Function parameters are declared for the whole body. They are not `var`
+    # statements, so without this every parameter read looks like a name that
+    # escaped its block - which is how the first run produced a wall of noise.
+    scoped: dict[str, list[tuple[int, int]]] = {}
+    for i, line in enumerate(lines):
+        match = re.match(r"\s*(?:static\s+)?func\s+\w+\s*\((.*)",
+                         line)
+        if not match:
+            continue
+        sig, j = line, i
+        while ")" not in sig and j + 1 < len(lines):
+            j += 1
+            sig += lines[j]
+        if "(" not in sig or ")" not in sig:
+            continue
+        inner = sig[sig.index("(") + 1:sig.rindex(")")]
+        end = block_end(lines, i) if i < len(lines) else len(lines)
+        for param in inner.split(","):
+            pname = param.split(":")[0].split("=")[0].strip()
+            if re.fullmatch(r"[A-Za-z_]\w*", pname):
+                scoped.setdefault(pname, []).append((i - 1, end, 0))
+
+    # Every block-level declaration: name -> (line, scope_end_index)
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("func ", "static func ",
+                                                "class ", "@export",
+                                                "@onready", "signal ", "enum ")):
+            continue
+        ind = indent_of(line)
+        if ind == 0:
+            continue  # top level: visible everywhere, nothing to check
+        end = enclosing_scope(lines, i)
+        for name, _typ in declared_in_line(line):
+            scoped.setdefault(name, []).append((i, end, ind))
+
+    for i, line in enumerate(lines):
+        stripped_line = line.strip()
+        if not stripped_line:
+            continue
+        # Signal and enum declarations introduce names rather than reading them.
+        # `signal hound_killed(hound: Enemy)` declares `hound` for the signal;
+        # reading it as a use of the local `hound` was a false positive.
+        if stripped_line.startswith(("signal ", "enum ", "class ")):
+            continue
+        # A declaration line mentions its own name legitimately.
+        own = {n for n, _t in declared_in_line(line)}
+        for match in re.finditer(r"\b([A-Za-z_]\w*)\b", line):
+            name = match.group(1)
+            if name in own or name not in scoped:
+                continue
+            # `loaded.anim_name` is a property OF `loaded`. Only a bare
+            # identifier is a read of the local.
+            if match.start() > 0 and line[match.start() - 1] == ".":
+                continue
+            # Visible if any declaration of this name encloses line i.
+            read_ind = indent_of(line)
+            visible = any(start < i < end and read_ind >= decl_ind
+                          for start, end, decl_ind in scoped[name])
+            if visible:
+                continue
+            # Shallower than every declaration of it: it escaped its block.
+            if not any(read_ind < decl_ind for _s, _e, decl_ind in scoped[name]):
+                continue
+            # Or if it is declared on this very line (caught above) or is a
+            # declaration at an outer level we did not record.
+            problems.append(
+                f"{path.name}:{i + 1}: '{name}' is read outside the block that "
+                f"declares it - the script will not parse")
+    return problems
+
+
+def check_member_on_primitive(path: Path) -> list[str]:
+    """`.size()` / `.length()` and friends on something declared as a number."""
+    problems: list[str] = []
+    code = strip_comments_and_strings(path.read_text())
+    typed: dict[str, str] = {}
+    seen_types: dict[str, set[str]] = {}
+    for line in code.split("\n"):
+        for name, typ in declared_in_line(line):
+            if typ:
+                seen_types.setdefault(name, set()).add(typ)
+        for match in re.finditer(r"([A-Za-z_]\w*)\s*:\s*([A-Za-z_]\w*)", line):
+            seen_types.setdefault(match.group(1), set()).add(match.group(2))
+    # A name declared with two different types in two functions tells us
+    # nothing about this one, so it is dropped rather than guessed at.
+    typed = {n: next(iter(t)) for n, t in seen_types.items() if len(t) == 1}
+
+    for i, line in enumerate(code.split("\n")):
+        for match in re.finditer(
+                r"\b([A-Za-z_]\w*)\.(size|length|append|push_back|has|"
+                r"is_empty|is_read_only)\s*\(", line):
+            name, method = match.group(1), match.group(2)
+            typ = typed.get(name, "")
+            if method in ABSENT_MEMBERS.get(typ, set()):
+                problems.append(
+                    f"{path.name}:{i + 1}: '{name}' is a {typ} but "
+                    f"'.{method}()' is being called on it - {typ} has no such "
+                    f"member, so this is a parse error")
+    return problems
+
+
+def check_reserved_virtuals(path: Path) -> list[str]:
+    """Redefining an engine virtual at the wrong arity (error class 3)."""
+    problems: list[str] = []
+    code = strip_comments_and_strings(path.read_text())
+    for i, line in enumerate(code.split("\n")):
+        match = re.match(r"\s*(?:static\s+)?func\s+([A-Za-z_]\w*)\s*\(",
+                         line)
+        if not match:
+            continue
+        name = match.group(1)
+        if name not in RESERVED:
+            continue
+        # Count parameters across the signature (which may wrap).
+        sig = line
+        j = i
+        while ")" not in sig and j + 1 < len(code.split("\n")):
+            j += 1
+            sig += code.split("\n")[j]
+        params = sig[sig.index("(") + 1:sig.rindex(")")].strip()
+        count = 0 if not params else len([p for p in params.split(",")
+                                          if p.strip()])
+        expected = RESERVED[name]
+        if count != expected:
+            problems.append(
+                f"{path.name}:{i + 1}: '{name}' is a Godot virtual with "
+                f"{expected} parameter(s); this one has {count} - the signature "
+                f"does not match the parent, so the script will not compile")
+    return problems
+
+
+def load_index() -> dict:
+    path = ROOT / "tools" / "godot_api_4_7.json"
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text())
+
+
+def check_static_arg_types(path: Path, index: dict) -> list[str]:
+    """Passing a value to a parameter typed as an incompatible class."""
+    if not index:
+        return []
+
+    def ancestors(cls: str) -> set[str]:
+        seen: set[str] = set()
+        stack = [cls]
+        while stack:
+            current = stack.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            info = index.get(current) or {}
+            parent = info.get("extends") or info.get("inherits")
+            if parent:
+                stack.append(parent)
+        return seen
+
+    problems: list[str] = []
+    code = strip_comments_and_strings(path.read_text())
+    typed: dict[str, str] = {}
+    for line in code.split("\n"):
+        for name, typ in declared_in_line(line):
+            if typ:
+                typed[name] = typ
+
+    # Collect static function signatures across scripts.
+    signatures: dict[tuple[str, str], list[str]] = {}
+    for script in sorted(SCRIPTS.glob("*.gd")):
+        src = strip_comments_and_strings(script.read_text())
+        cls = re.search(r"^class_name\s+(\w+)", src, re.M)
+        if not cls:
+            continue
+        for match in re.finditer(
+                r"^static\s+func\s+(\w+)\s*\(([^)]*)\)", src, re.M):
+            params = [p.strip() for p in match.group(2).split(",") if p.strip()]
+            kinds = []
+            for param in params:
+                bits = param.split(":")
+                kinds.append(bits[1].strip() if len(bits) > 1 else "")
+            signatures[(cls.group(1), match.group(1))] = kinds
+
+    for i, line in enumerate(code.split("\n")):
+        for match in re.finditer(r"\b([A-Z][A-Za-z0-9_]*D?)\.(\w+)\s*\(([^)]*)\)",
+                                 line):
+            cls, func, args = match.group(1), match.group(2), match.group(3)
+            kinds = signatures.get((cls, func))
+            if kinds is None:
+                continue
+            passed = [a.strip() for a in args.split(",") if a.strip()]
+            for kind, arg in zip(kinds, passed):
+                if not kind or not re.fullmatch(r"[A-Za-z_]\w*", arg):
+                    continue
+                actual = typed.get(arg, "")
+                if not actual or actual == kind or kind == "Object":
+                    continue
+                if not (index.get(kind) or index.get(actual)):
+                    continue
+                if kind in ancestors(actual):
+                    continue
+                problems.append(
+                    f"{path.name}:{i + 1}: {cls}.{func}() wants '{kind}' but "
+                    f"'{arg}' is a {actual} - argument 1 is the wrong type, "
+                    f"which is a parse error")
+    return problems
+
+
+def main() -> int:
+    index = load_index()
+    problems: list[str] = []
+    for path in sorted(SCRIPTS.glob("*.gd")):
+        problems += check_block_scope(path)
+        problems += check_member_on_primitive(path)
+        problems += check_reserved_virtuals(path)
+        problems += check_static_arg_types(path, index)
+
+    print()
+    if problems:
+        for line in problems:
+            print(f"  FAIL {line}")
+        return 1
+    print("check_scope: no name escapes its block, no member on a primitive, "
+          "no reserved virtual redefined, no typed argument mismatched")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -171,6 +171,10 @@ func _begin_wave(index: int) -> void:
 	# player has killed them, and a good player is genuinely faster. The pacing
 	# then lives where it belongs: in the hounds' own approach and bite cycle.
 	wave_started.emit(index, WAVES.size(), count)
+	# Slots are handed out per hound so six of them do not share one spot on
+	# the far edge. This is a counter, not a queue - it was reset here and then
+	# never advanced, so every hound in every wave spawned at slot 0 and piled
+	# on top of each other.
 	_spawn_queue = 0
 	for i in count:
 		_spawn_hound(i >= count - swift)
@@ -188,7 +192,8 @@ func _spawn_hound(swift: bool) -> void:
 		# answered with the sword. That is the whole job of this variant.
 		hound.speed_multiplier = 1.22
 		hound.eye_color = Color(1.0, 0.22, 0.18, 1.0)
-	hound.position = _spawn_point(swift, _spawn_queue.size())
+	hound.position = _spawn_point(swift, _spawn_queue)
+	_spawn_queue += 1
 	hound.died.connect(_on_hound_died)
 	enemy_parent.add_child(hound)
 
