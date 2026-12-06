@@ -99,6 +99,9 @@ def main() -> int:
     if not solids:
         raise SystemExit("check_level: no solids parsed")
 
+    problems: list[str] = []
+    tight: list[str] = []
+
     cam_width = 14.0
     print(f"level: {len(solids)} solids, x {solids[0][0]:.1f} .. {solids[-1][1]:.1f} "
           f"({(solids[-1][1] - solids[0][0]) / cam_width:.1f} screens)")
@@ -133,9 +136,6 @@ def main() -> int:
               f"({walk_speed:.2f} m/s) - the run key changes nothing and the "
               f"level never asks for it")
         problems.append("the run key is never required by the level")
-
-    problems: list[str] = []
-    tight: list[str] = []
 
     # Walk the surfaces left to right; every gap between consecutive tops is a
     # place the player must jump.

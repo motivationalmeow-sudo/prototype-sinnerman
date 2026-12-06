@@ -315,7 +315,7 @@ here.
 
 ## Validation without the editor
 
-The authoring environment had no Godot binary, so fourteen checks ship with
+The authoring environment had no Godot binary, so sixteen checks ship with
 the project:
 
 ```sh
@@ -338,6 +338,8 @@ python3 tools/check_jump.py         # the jump actually leaves the ground
 python3 tools/check_waves.py        # the wave curve rises, peaks last, fits the arc
 python3 tools/check_shove.py        # a hound's bite staggers him, it does not
                                     # launch him across a room
+python3 tools/check_arena_floor.py   # an arena is one flat, unbroken room
+python3 tools/check_corridor_shape.py # the corridor has a run in it, and no runway
 python3 tools/preview_level.py      # writes preview/level_screens.png
 
 # with an engine available, prove the animation wiring at runtime:
