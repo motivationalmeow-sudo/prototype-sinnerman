@@ -108,7 +108,9 @@ const VERB_KEYS: Dictionary = {
 ## burst, and its authored length (5 frames @ 28 fps = 0.179 s) matches the dash
 ## window almost exactly. Roll is kept as an alternative (it was authored at
 ## 0.29 s, so it has to be compressed to fit).
-@export_enum("Slide", "Roll") var dash_style: int = 0
+## ROLL. The tumbling sheet belongs to the verb that travels; the brace used to
+## play it, which is why he rolled on the spot. See try_brace().
+@export_enum("Slide", "Roll") var dash_style: int = 1
 ## World height of the drawn character in metres.
 @export var character_height: float = 1.9
 
@@ -142,8 +144,9 @@ const VERB_KEYS: Dictionary = {
 ## are permanently in.
 @export var walk_speed_scale: float = 0.70
 
-@export var dash_speed: float = 13.5
-@export var dash_duration: float = 0.18
+## worth a cooldown: 15.5 m/s over 0.2 s is 3.10 m, 3.5x the running pace.
+@export var dash_speed: float = 15.5
+@export var dash_duration: float = 0.20
 @export var dash_cooldown: float = 1.1
 @export var invulnerability_time: float = 0.9
 ## Grace period at the start of a run, before the hounds can land a hit.
@@ -161,13 +164,13 @@ const VERB_KEYS: Dictionary = {
 ## A hound closer than this when the leap lifts off gets vaulted and staggered.
 @export var vault_range: float = 1.7
 
-# --- Brace (roll sheet): a defensive stance --------------------------------
+# --- Brace: a planted guard, absorbed by the flinch sheet ------------------
 @export var brace_duration: float = 0.6
 @export var brace_cooldown: float = 2.2
-## While braced, i-frames after a hit are this much longer, so a brace turns a
-## hound's second bite into a miss. (Hearts are whole, so damage cannot be a
-## half heart.)
+## longer i-frames after a hit, so a brace turns a second bite into a miss.
 @export var brace_invuln_multiplier: float = 1.4
+## He can still shuffle while braced, at this fraction of his pace: a guard
+## that roots him completely is a free hit with extra steps.
 @export var brace_move_scale: float = 0.45
 @export var brace_absorb_hits: int = 1
 
@@ -515,18 +518,22 @@ func try_leap() -> void:
 
 
 func try_brace() -> void:
-	## Drop into the roll and brace: incoming damage is halved for a moment.
-	## The slowest, most forgiving option — it buys time instead of distance.
+	## The guard: plant, absorb one bite. It buys time instead of distance.
+	##
+	## It used to play the ROLL sheet while rooted - a roll on the spot, which
+	## is what was reported - and spent the one tumbling animation on the only
+	## verb that cannot move. The flinch sheet is a bite that is sopped up: he
+	## recoils and stays standing. Missing it, he keeps his pose rather than
+	## borrowing an animation that means something else.
 	if not active or _dying or _brace_left > 0.0 or _brace_cooldown_left > 0.0:
 		return
 	if _reaction_playing or _is_dashing or _leap_left > 0.0:
 		return
 	_brace_left = brace_duration
 	_brace_absorb_left = brace_absorb_hits
-	# The roll is a 0.29 s drawing but the guard has to read for the whole
-	# 0.6 s window, otherwise he untucks and stands idle while still safe.
-	_retime(_roll_anim, brace_duration)
-	_play_reaction(_roll_anim)
+	if not _hit_anim.is_empty():
+		_retime(_hit_anim, brace_duration)
+		_play_reaction(_hit_anim)
 
 
 func toggle_sword() -> void:
@@ -1376,13 +1383,7 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 
 
 func _run_held() -> bool:
-	## The run key: a PACE, held, not a toggle. Walking is what he does by
-	## default; this asks him to hurry.
-	##
-	## It is deliberately not a verb. A verb in VERB_KEYS is a one-shot with a
-	## cooldown and an animation window; this has neither, it just asks for more
-	## speed, so it lives beside the action map rather than inside it. Holding
-	## it while standing still does nothing, which is what a pace key should do.
+	## The run key: a held PACE, not a verb - no cooldown, no window.
 	return KeyBindings.pressed("run", [KEY_CTRL])
 
 
