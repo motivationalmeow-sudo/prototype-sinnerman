@@ -476,8 +476,11 @@ func _best_text() -> String:
 
 func _format_time(seconds: float) -> String:
 	var total: int = int(seconds)
-	# Integer division is intended here: whole minutes, then the remainder.
-	return "%02d:%02d" % [total / 60, total % 60]
+	# Whole minutes, then the remainder. The division is done in floats and cast,
+	# which says "truncate deliberately" instead of leaving a bare int division
+	# for the compiler to warn about.
+	var minutes: int = int(total / 60.0)
+	return "%02d:%02d" % [minutes, total % 60]
 
 
 func _load_best() -> void:

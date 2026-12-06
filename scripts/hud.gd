@@ -61,7 +61,10 @@ func set_souls(collected: int, required: int) -> void:
 
 func set_time(seconds: float) -> void:
 	var total: int = int(seconds)
-	_time_label.text = "%02d:%02d" % [total / 60, total % 60]  # integer minutes
+	# `int()` on the division, not a plain `/`: a bare integer division is what
+	# the compiler warns about, and the cast states the truncation on purpose.
+	var minutes: int = int(total / 60.0)
+	_time_label.text = "%02d:%02d" % [minutes, total % 60]
 
 
 func set_best(text: String) -> void:

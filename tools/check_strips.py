@@ -19,7 +19,9 @@ This gate proves the numbers line up before that can happen again:
   * the strip is exactly `frame_count * cell_width` wide by `cell_height` tall,
   * the clip's frame count matches the strip it points at,
   * the ground row sits inside the cell,
-  * a looping clip repeats at the same cadence it was drawn at.
+  * a looping clip repeats at the same cadence it was drawn at,
+  * retiming a clip never rewrites its key times (that crashed the game - see
+    `_retime_crash` below).
 
     python3 tools/check_strips.py
 
@@ -128,12 +130,29 @@ def main() -> int:
               f"{fps:4.1f} fps  frame {cell_w}px wide  "
               f"(region+hframes would draw {sliver:.0f}px = {ratio:.0%})")
 
-    # Re-timing must be driven by the track's key count, not the clip's.
+    # ------------------------------------------------------------------
+    # Retiming must not touch key times.
+    #
+    # `Animation::track_set_key_time` removes a key and re-inserts it at the new
+    # time, and `Animation::_insert` REPLACES any key it is `is_equal_approx`
+    # to. So the track shrinks underneath the loop and the game crashed with
+    #
+    #   Index (uint32_t)p_key_idx = 6 is out of bounds (vt->values.size() = 6)
+    #
+    # even after the loop was switched to track_get_key_count(). Playback is
+    # stretched with speed_scale instead, which cannot lose a key.
+    # ------------------------------------------------------------------
     player_src = (ROOT / "scripts" / "character_player.gd").read_text()
-    if "track_get_key_count" not in player_src:
+    # Strip comments first: the docstring explains the crash and names the call.
+    code = "\n".join(line.split("#", 1)[0] for line in player_src.split("\n"))
+    if "track_set_key_time" in code:
         problems.append(
-            "character_player.gd: _rescale() must size its loop with "
-            "track_get_key_count(), not with the clip's frame_count")
+            "character_player.gd must not call track_set_key_time: re-keying "
+            "shrinks the track and crashes (use speed_scale)")
+    if "pin_to_window" not in player_src:
+        problems.append(
+            "character_player.gd: expected pin_to_window() for stretching a "
+            "one-shot clip to a gameplay window")
 
     if problems:
         for line in problems:
