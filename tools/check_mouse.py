@@ -6,10 +6,15 @@ keyboard - one owner, no key on two verbs - and the mouse had no such check, so
 it drifted into three different jobs on the same two buttons:
 
     left   swung nothing; it dashed
-    right  leapt instead of rolling
+    right  leapt, then braced - and the roll still had no mouse binding
     wheel  did nothing, so a mouse-only player could not reach the sword at
            all - and the sword toggle is the mechanic the whole trade-off is
            built on
+
+Right click must reach `try_dash()`, because the roll IS the dash: `dash_style`
+is Roll and `play_dash_visual()` draws the tumbling sheet. Binding the wheel
+and the swing while the roll stayed keyboard-only is what made "rolling is not
+possible anymore" true for a mouse player.
 
 The rule now is the same rule the keyboard has: **one button, one verb.**
 
@@ -39,7 +44,7 @@ PLAYER = ROOT / "scripts" / "player.gd"
 ## Mouse buttons the game claims to support, and what each must reach.
 REQUIRED = {
     "MOUSE_BUTTON_LEFT": "try_attack",
-    "MOUSE_BUTTON_RIGHT": "try_brace",
+    "MOUSE_BUTTON_RIGHT": "try_dash",
 }
 ## The wheel is one verb, both directions.
 WHEEL = {

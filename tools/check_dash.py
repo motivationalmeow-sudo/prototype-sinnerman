@@ -102,13 +102,32 @@ def main() -> int:
         for sheet in ("_roll_anim", "_slide_anim"):
             if re.search(rf"_play_reaction\({sheet}\)", body):
                 problems.append(
-                    f"player.gd: try_brace() plays {sheet}, but the brace does "
+                    f"player.gd: try_brace() plays {sheet}, but the guard does "
                     f"not move the player - that is a roll on the spot, which "
                     f"is what a player sees as a bug")
-        if "_brace_left = brace_duration" in body and "velocity" in body:
+        if "velocity" in body:
             problems.append(
-                "player.gd: the brace touches velocity; it is supposed to plant "
-                "him, and that is what makes it the slowest option")
+                "player.gd: the guard touches velocity; it is supposed to slow "
+                "him, not move him")
+
+    # --- 3b. the MOVING verb must be reachable from the mouse -----------
+    # The roll is the dash. A player who was told "right click is rolling" and
+    # gets a root-the-player guard has been told the truth about the art and a
+    # lie about the button. This is the exact pair that failed in the field.
+    mouse = re.search(r"func _unhandled_input\([^)]*\)[\s\S]*?\n\n\n", text)
+    if mouse is None:
+        problems.append("player.gd: cannot find _unhandled_input()")
+    else:
+        body = mouse.group(0)
+        right = re.search(r"MOUSE_BUTTON_RIGHT:\s*\n\s*([a-z_]+)\(", body)
+        if right is None:
+            problems.append("player.gd: right click is unbound, so the roll has "
+                            "no mouse binding at all")
+        elif right.group(1) != "try_dash":
+            problems.append(
+                f"player.gd: right click calls {right.group(1)}(), not "
+                f"try_dash() - the roll IS the dash, and this is how the roll "
+                f"went missing for a mouse player")
 
     # --- 4. the dash's own style must be a moving sheet -----------------
     if style is None:

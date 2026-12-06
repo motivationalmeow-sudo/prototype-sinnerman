@@ -215,15 +215,17 @@ func _build_top_bar() -> void:
 	# during play, so the save line moves out of the top bar entirely and into
 	# the help line at the bottom of the screen. That frees the whole top-right
 	# block for the 2x2 grid and keeps the controls and the best run on one row.
-	# Four meters, one per verb: dash (slide), leap (jump), brace (roll), smite
-	# (attack). Labels carry the key so the HUD doubles as the control list, in
-	# a 2x2 grid with each label directly above its own bar.
-	# The mouse is the fight hand and the keyboard is the body, so both are
-	# named here: a player with only a mouse must be able to see the swing, the
-	# roll and the sword, and a player on keys must not lose the dash.
-	_dash_bar = _make_meter("DASH  Shift", 736, 20, Color(0.4, 0.9, 1.0))
+	# Four meters, one per verb: roll, leap, guard, swing. Labels carry the key
+	# so the HUD doubles as the control list, in a 2x2 grid with each label
+	# directly above its own bar.
+	#
+	# The roll and the dash are the SAME verb: `dash_style` is Roll, so the
+	# meter says ROLL and the key that dashes is the key that rolls. Calling it
+	# DASH here while the art rolled - and while RMB did something else - is how
+	# a player ends up being told the roll does not exist.
+	_dash_bar = _make_meter("ROLL  RMB / Shift", 736, 20, Color(0.4, 0.9, 1.0))
 	_leap_bar = _make_meter("LEAP  E", 942, 20, Color(0.55, 1.0, 0.7))
-	_brace_bar = _make_meter("ROLL  RMB / Q", 736, 46, Color(1.0, 0.85, 0.45))
+	_brace_bar = _make_meter("GUARD  hold Q", 736, 46, Color(1.0, 0.85, 0.45))
 	_attack_bar = _make_meter("SWING  LMB / F", 942, 46, Color(1.0, 0.55, 0.5))
 
 
@@ -269,7 +271,7 @@ func _build_help() -> void:
 		# Two spaces between verbs, not three: adding the pace key at the old
 		# spacing pushed the legend to 649 px inside a 700 px slot, and the one
 		# place this line may not go is off the right edge.
-		"A/D move  Ctrl run  Shift dash  Space jump  E leap  Q roll  "
+		"A/D move  Ctrl run  RMB roll  Space jump  E leap  hold Q guard  "
 		+ "F swing  X sword  R restart",
 		14, Vector2(16, 620), Color(0.62, 0.68, 0.78))
 	keys.size = Vector2(700, 20)
@@ -371,10 +373,10 @@ func _build_panels() -> void:
 		"SINNERMAN: RUN",
 		"Where you gonna run to?\n\n"
 		+ "Four rooms, four waves; clear them and the gate opens.\n\n"
-		+ "LMB swings, RMB rolls, the wheel draws the sword.\n"
-		+ "X sheathes: bare-handed you are faster, but nothing\n"
+		+ "LMB swings. RMB rolls (Shift too). Wheel or X draws\n"
+		+ "and sheathes: bare-handed you are faster, but nothing\n"
 		+ "you hit dies.\n\n"
-		+ "Shift slips a hound, E leaps one, Q rolls.\n"
+		+ "Hold Q to guard one bite; E leaps a hound.\n"
 		+ "Souls pay for the altars between rooms.",
 		"▶   Start Run", true)
 	_start_panel = start["panel"] as PanelContainer

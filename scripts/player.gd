@@ -162,16 +162,18 @@ const VERB_KEYS: Dictionary = {
 @export var leap_duration: float = 0.55
 @export var leap_cooldown: float = 2.4
 ## A hound closer than this when the leap lifts off gets vaulted and staggered.
+## A hound this close when the leap lifts off gets vaulted and staggered.
 @export var vault_range: float = 1.7
 
-# --- Brace: a planted guard, absorbed by the flinch sheet ------------------
+# --- The guard: held, one drawn bite long, and it BREAKS on a bite --------
+## How long the flinch sheet is stretched to fill the guard. The guard lasts
+## exactly as long, so the drawing ends when the protection does.
 @export var brace_duration: float = 0.6
 @export var brace_cooldown: float = 2.2
-## longer i-frames after a hit, so a brace turns a second bite into a miss.
-@export var brace_invuln_multiplier: float = 1.4
-## He can still shuffle while braced, at this fraction of his pace: a guard
-## that roots him completely is a free hit with extra steps.
+## Shuffling while guarded, at this fraction of his pace: a guard that roots
+## him completely is a free hit with extra steps.
 @export var brace_move_scale: float = 0.45
+## Bites one guard eats before breaking: a saved heart, not a stance.
 @export var brace_absorb_hits: int = 1
 
 # --- Attack (attack sheet): smite the hounds back --------------------------
@@ -208,6 +210,8 @@ var _leap_left: float = 0.0
 var _leap_cooldown_left: float = 0.0
 var _leap_dir: Vector3 = Vector3.FORWARD
 var _brace_left: float = 0.0
+## True from the moment the guard goes up until it is released or broken.
+var _brace_held: bool = false
 var _brace_absorb_left: int = 0
 var _brace_cooldown_left: float = 0.0
 var _attack_cooldown_left: float = 0.0
@@ -518,18 +522,14 @@ func try_leap() -> void:
 
 
 func try_brace() -> void:
-	## The guard: plant, absorb one bite. It buys time instead of distance.
-	##
-	## It used to play the ROLL sheet while rooted - a roll on the spot, which
-	## is what was reported - and spent the one tumbling animation on the only
-	## verb that cannot move. The flinch sheet is a bite that is sopped up: he
-	## recoils and stays standing. Missing it, he keeps his pose rather than
-	## borrowing an animation that means something else.
-	if not active or _dying or _brace_left > 0.0 or _brace_cooldown_left > 0.0:
+	## He plants; the first bite costs him nothing, then the guard breaks.
+	## HELD, not a tap: as a one-shot, pressing again mid-guard returned early,
+	## so re-upping meant waiting out the window AND a 2.2 s cooldown.
+	if not active or _dying or _brace_held or _brace_cooldown_left > 0.0:
 		return
 	if _reaction_playing or _is_dashing or _leap_left > 0.0:
 		return
-	_brace_left = brace_duration
+	_brace_held = true
 	_brace_absorb_left = brace_absorb_hits
 	if not _hit_anim.is_empty():
 		_retime(_hit_anim, brace_duration)
@@ -605,9 +605,35 @@ func _retime(clip_name: String, duration: float) -> void:
 	_pending_window_clip = clip_name
 
 
+func _tick_brace(delta: float) -> void:
+	## `brace_duration` stretches the DRAWN flinch to fill the guard and the
+	## guard lasts exactly as long, so the pose ends when the protection does.
+	if not _brace_held:
+		return
+	_brace_left = maxf(0.0, _brace_left - delta)
+	if _brace_left <= 0.0:
+		_lower_brace()
+
+
+func _lower_brace() -> void:
+	## Release, a spent charge, or the clock running out: the only way out. It
+	## releases the reaction lock and starts the cooldown as well, so no caller
+	## can leak either.
+	if not _brace_held:
+		return
+	_brace_held = false
+	_brace_left = 0.0
+	_brace_cooldown_left = brace_cooldown
+	# The guard owns the reaction lock for its whole window (the flinch drawing
+	# is shorter than it), so release it when the guard ends.
+	_reaction_playing = false
+
+
 func brace_fraction() -> float:
-	if _brace_left > 0.0:
-		return 0.0
+	## Full WHILE the guard is up. It used to read 0.0 then - empty at the one
+	## moment the verb was doing something.
+	if _brace_held:
+		return 1.0
 	if brace_cooldown <= 0.0:
 		return 1.0
 	return clampf(1.0 - (_brace_cooldown_left / brace_cooldown), 0.0, 1.0)
@@ -656,10 +682,10 @@ func _on_animation_finished(_anim_name: String) -> void:
 	## Locomotion clips loop and never reach here.
 	##
 	## A pose held on a gameplay window must NOT release the lock when the
-	## drawing ends: brace pins the 0.29 s roll to a 0.6 s guard, so freeing the
-	## lock at 0.29 s let the gait switch to idle mid-guard, blanking the clip
-	## and losing the pose for the rest of the window. The window owns the lock.
-	if _brace_left > 0.0:
+	## drawing ends: the guard stretches the flinch to fill its whole window, so
+	## freeing the lock when the drawing ends let the gait switch to idle
+	## mid-guard. The window owns the lock - and `_lower_brace()` releases it.
+	if _brace_held:
 		return
 	_reaction_playing = false
 
@@ -686,12 +712,8 @@ func play_hit(from_position: Vector3) -> void:
 
 
 func play_dash_visual() -> void:
-	## The dash pose, chosen by `dash_style` (Slide / Roll).
-	##
-	## Either sheet is stretched to the dash window, so the pose ends exactly when
-	## the dash and its i-frames do and can never outlive its gameplay. Slide
-	## needs almost no stretch (authored 0.179 s vs 0.18 s); roll compresses from
-	## 0.29 s.
+	## The dash pose, chosen by `dash_style` (Slide / Roll) and stretched to the
+	## dash window, so it can never outlive the i-frames it represents.
 	if _dying:
 		return
 	# Fall back to whichever sheet actually exists.
@@ -737,6 +759,7 @@ func reset_player(spawn_position: Vector3) -> void:
 	_leap_left = 0.0
 	_leap_cooldown_left = 0.0
 	_brace_left = 0.0
+	_brace_held = false
 	_brace_absorb_left = 0
 	_brace_cooldown_left = 0.0
 	_attack_cooldown_left = 0.0
@@ -784,8 +807,12 @@ func _process(_delta: float) -> void:
 	# from VERB_KEYS, so it can never disagree with the InputMap binding.
 	if _just_pressed("leap", _verb_key("leap")):
 		try_leap()
-	if _just_pressed("brace", _verb_key("brace")):
+	# The guard is HELD: read every frame, so a bite breaks it early and the key
+	# can re-raise it the moment the cooldown clears.
+	if KeyBindings.pressed("brace", [_verb_key("brace")]):
 		try_brace()
+	elif _brace_held:
+		_lower_brace()
 	if _just_pressed("dash", _verb_key("dash")):
 		try_dash()
 	if _just_pressed("attack", _verb_key("attack")):
@@ -813,7 +840,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		match button.button_index:
 			MOUSE_BUTTON_RIGHT:
-				try_brace()        # right click: the roll
+				try_dash()         # right click: the ROLL (dash_style = Roll)
 			MOUSE_BUTTON_LEFT:
 				try_attack()       # left click: the swing
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
@@ -874,17 +901,22 @@ func take_damage(from_position: Vector3) -> void:
 	if not active or _invuln_time_left > 0.0 or _is_dashing:
 		# Dashing gives brief i-frames: you slip past the hounds.
 		return
-	# Hearts are whole, so a brace cannot halve damage. What it does instead:
-	# the first bite lands but is sopped up (a free hit, spent), and the
-	# resulting i-frames run longer so the follow-up misses too. That is one
-	# save per brace — enough to matter, not enough to camp.
+	# Hearts are whole, so the guard cannot halve damage: it EATS one bite. The
+	# first bite costs no heart, the guard breaks, and the shove follows.
 	if _brace_left > 0.0 and _brace_absorb_left > 0:
+		# The guard EATS the bite and then breaks: that is a trade - one heart
+		# saved for the rest of the guard - where it used to cost nothing at all
+		# and keep standing, which made the guard strictly better than not
+		# guarding. Shorter i-frames than the old absorbing brace, because the
+		# hound now gets to follow up the moment the shove ends.
 		_brace_absorb_left -= 1
-		_invuln_time_left = invulnerability_time * brace_invuln_multiplier
+		_invuln_time_left = invulnerability_time
 		var recoil: Vector3 = global_position - from_position
 		recoil.y = 0.0
 		if recoil.length() > 0.05:
 			_knockback = recoil.normalized() * knockback_strength * 0.5
+		# Lower FIRST: _lower_brace() releases the reaction lock.
+		_lower_brace()
 		play_hit(from_position)
 		brace_absorbed.emit()
 		return
@@ -962,20 +994,10 @@ func _physics_process(delta: float) -> void:
 		var speed: float = move_speed * weight * (brace_move_scale if _brace_left > 0.0 else 1.0)
 		# Ground control is crisp, air control is weaker: you commit to a jump.
 		var control: float = 1.0 if is_on_floor() else 0.72
-		# Accelerate rather than snap to full speed.
-		#
-		# This is what makes walking exist. The speed used to be assigned
-		# outright, so the player was at 100% of move_speed on the first frame
-		# of every press - the walk/run ratio was ALWAYS 1.0, the run clip won
-		# every time, and the walk sheet was dead art on disk. Nothing in the
-		# game could ever be slower than full tilt.
-		# Walking is the default and the run key is the exception.
-		#
-		# The run key is a PACE, not a second speed: it removes the walk
-		# discount rather than adding a bonus, so `move_speed` stays the top
-		# pace and every gap, hound and gate in the game keeps the numbers it
-		# was tuned against. Sheathing still multiplies whatever pace is in
-		# effect, so the sword trade-out survives the flip.
+		# Accelerate, never snap: assigning speed outright made the walk sheet
+		# dead art, because he was at full tilt on the first frame of every
+		# press. The run key is a PACE, not a second speed - it removes the walk
+		# discount, so `move_speed` stays the top pace every gap was tuned to.
 		if not _run_held():
 			speed *= walk_speed_scale
 		var wanted_speed: float = input_dir.x * speed * control
@@ -984,16 +1006,9 @@ func _physics_process(delta: float) -> void:
 			else ground_acceleration * 0.55
 		if absf(input_dir.x) < 0.05:
 			accel = ground_deceleration
-		# A bite plants him: the shove REPLACES ground control rather than
-		# adding to it.
-		#
-		# It used to be added on top: `move_toward(velocity.x, wanted, a*dt) +
-		# _knockback.x`. move_toward eases from the velocity of the PREVIOUS
-		# frame, and that frame's velocity already had the knockback in it, so
-		# every frame of the shove added another 6 m/s. One bite from a hound
-		# reached 20.8 m/s and slid him 11 m - two rooms, through an arena that
-		# had just started. A velocity is not an impulse; accumulating one is
-		# never what "knock him back" means.
+		# The shove REPLACES ground control. Added on top it fed back through
+		# move_toward every frame: one bite reached 20.8 m/s and slid him 11 m,
+		# two rooms and out of an arena that had just started.
 		var driven: float = move_toward(velocity.x, wanted_speed, accel * delta)
 		velocity.x = _knockback.x if absf(_knockback.x) > 0.05 else driven
 		# Walk one way, look that way. Gated on real input rather than velocity so
@@ -1027,14 +1042,9 @@ func _physics_process(delta: float) -> void:
 	pos.x = clampf(pos.x, CORRIDOR_MIN_X, CORRIDOR_MAX_X)
 	global_position = pos
 
-	# Animated character: walk / run / idle from the speed this frame was
-	# STEERED at, or the jump sheet while airborne.
-	#
-	# The clip used to be chosen from the measured speed - after move_and_slide,
-	# so it lagged a frame - and both the lean and the cadence were divided by
-	# the authored full pace, `move_speed`. That made a walking character lean
-	# half as far and cycle at 45% of the rate: a slowed-down run, which is what
-	# "always running" looks like when the art is not at fault.
+	# Gait from the speed this frame was STEERED at, not the measured one: the
+	# measured version lagged a frame and divided lean and cadence by the full
+	# pace, which is a slowed-down run - "always running" with the art innocent.
 	var planar_speed: float = _steer_speed
 	_moving = planar_speed > 0.4
 	_update_locomotion_anim(planar_speed)
@@ -1049,13 +1059,9 @@ func _physics_process(delta: float) -> void:
 		# Read the frame the AnimationPlayer is actually showing; the strike
 		# windows are fractions of this clip.
 		var progress: float = char_player.current_progress(_attack_anim)
-		# One window, on the frame the blade actually sweeps through.
-		#
-		# This is read from the drawn art, not chosen: the hand-drawn swing is
-		# six frames - wind up, wind up, THE ARC, follow through, follow
-		# through, recover - so the arc is frame 3 of 6 and the strike lands when
-		# playback enters it. A fixed 0.42 was tuned against the old 13-frame
-		# placeholder strip and landed a full frame late on this one.
+		# Read from the drawn art: the swing is six frames with THE ARC third,
+		# so the strike lands when playback enters it. A fixed 0.42 was tuned
+		# against a 13-frame placeholder and landed a frame late on this strip.
 		var window: float = _strike_window
 		if progress >= window:
 			_attack_hits_left -= 1
@@ -1124,13 +1130,7 @@ func _tick_timers(delta: float) -> void:
 		_brace_cooldown_left -= delta
 	if _attack_cooldown_left > 0.0:
 		_attack_cooldown_left -= delta
-	if _brace_left > 0.0:
-		_brace_left -= delta
-		if _brace_left <= 0.0:
-			_brace_cooldown_left = brace_cooldown
-			# The guard owns the reaction lock for its whole window (the roll
-			# drawing is shorter than it), so release it when the window ends.
-			_reaction_playing = false
+	_tick_brace(delta)
 	_tick_blink(delta)
 
 
