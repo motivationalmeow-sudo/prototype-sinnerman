@@ -41,6 +41,38 @@ except ImportError:  # pragma: no cover - the rest of the tooling needs it too
     raise SystemExit("check_strips: needs Pillow (pip install Pillow)")
 
 
+def is_equal_approx(a: float, b: float) -> bool:
+    """Port of Godot's Math::is_equal_approx for the ranges used here."""
+    return a == b or abs(a - b) < 1e-5
+
+
+def key_times(frames: int, fps: float) -> list[float]:
+    """The key list Animation._insert() actually ends up with.
+
+    Ported from Godot 4.7.2 `Animation::_insert`, which REPLACES a key whose
+    time is is_equal_approx to an existing one rather than adding a second. Two
+    frames closer together than ~1e-5 s therefore collapse into one key, and the
+    track ends up shorter than the clip's frame count. Re-timing by index then
+    walks off the end of the track:
+
+        Index (uint32_t)p_key_idx = 6 is out of bounds (vt->values.size() = 6)
+
+    Which is why character_player._rescale() must read the track's own key
+    count, never the clip's frame count.
+    """
+    duration = float(frames) / max(1.0, fps)
+    keys: list[float] = []
+    for i in range(frames):
+        t = duration * float(i) / float(frames)
+        if keys and is_equal_approx(keys[-1], t):
+            keys[-1] = t                      # Godot replaces, not appends
+        elif not keys or keys[-1] < t:
+            keys.append(t)
+        else:
+            keys.append(t)
+    return keys
+
+
 def main() -> int:
     meta_files = sorted(ART.glob("*.json"))
     if not meta_files:
@@ -79,6 +111,14 @@ def main() -> int:
         if fps <= 0:
             problems.append(f"{name}: fps must be positive, got {fps}")
 
+        # A track that ends up shorter than the clip would crash on a retime.
+        built = key_times(frames, fps)
+        if len(built) != frames:
+            problems.append(
+                f"{name}: {frames} frames but only {len(built)} distinct key times "
+                f"at {fps} fps - two frames land on the same time and the engine "
+                f"merges them, so re-timing by frame index walks off the track")
+
         # What Sprite3D would draw for one frame if region slicing were left on
         # alongside hframes - the exact bug this gate exists to prevent.
         sliver = cell_w / max(1, frames)
@@ -87,6 +127,13 @@ def main() -> int:
         print(f"  {name:7s} {frames:2d}x{cell_w}x{cell_h}  {width}x{height}  "
               f"{fps:4.1f} fps  frame {cell_w}px wide  "
               f"(region+hframes would draw {sliver:.0f}px = {ratio:.0%})")
+
+    # Re-timing must be driven by the track's key count, not the clip's.
+    player_src = (ROOT / "scripts" / "character_player.gd").read_text()
+    if "track_get_key_count" not in player_src:
+        problems.append(
+            "character_player.gd: _rescale() must size its loop with "
+            "track_get_key_count(), not with the clip's frame_count")
 
     if problems:
         for line in problems:

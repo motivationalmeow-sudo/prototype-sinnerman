@@ -217,6 +217,10 @@ python3 tools/preview_level.py      # writes preview/level_screens.png
 godot --headless --path . --script tools/smoke_animation.gd
 ```
 
+`check_api.py` also flags an **unused private variable** and a **declared but
+never emitted signal**. The second is not tidiness: `signal dashed` was declared
+and connected to the dash sound, but never emitted, so dashing was silent.
+
 `check_api.py` also rejects a **bare integer where an engine call expects an
 enum**, and validates `ClassName.CONSTANT` against the class reference. Both
 exist because a hand-copied constant passed every check and then failed inside

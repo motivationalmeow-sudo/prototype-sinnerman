@@ -173,17 +173,32 @@ func retime(anim_name: String, duration: float) -> void:
 
 
 func _rescale(anim_name: String, new_length: float) -> void:
-	## Re-key every frame evenly across `new_length`. Key times are the clip's
-	## timing, so this retimes playback without touching which drawing is which.
+	## Spread the track's existing keys evenly across `new_length`. Key times are
+	## the clip's timing, so this retimes playback without touching which drawing
+	## is which.
+	##
+	## The key count comes from the TRACK, never from `frame_count`. Assuming the
+	## two agree crashed the game:
+	##
+	##     Index (uint32_t)p_key_idx = 6 is out of bounds (vt->values.size() = 6)
+	##
+	## and the cause is in the engine. `Animation::_insert()` replaces a key whose
+	## time is `is_equal_approx` to an existing one. For a 13-frame attack strip
+	## the keys sit 0.048 s apart and is_equal_approx compares at ~1e-5, so on a
+	## strip this dense two frames can land on the same time and one key is
+	## silently swallowed. Re-timing indices 0..12 then walks off the end of a
+	## 6-key track. Reading the real key count is correct whatever the cause.
 	var anim := get_animation(anim_name)
-	var c := clip(anim_name)
-	if anim == null or c == null or c.frame_count <= 0:
+	if anim == null:
 		return
 	var track: int = anim.find_track(NodePath(_sprite_path + ":frame"), TYPE_VALUE)
 	if track < 0:
 		return
-	for i in c.frame_count:
-		var t: float = new_length * float(i) / float(c.frame_count)
+	var count: int = anim.track_get_key_count(track)
+	if count <= 0:
+		return
+	for i in count:
+		var t: float = new_length * float(i) / float(count)
 		anim.track_set_key_time(track, i, t)
 	anim.length = new_length
 
