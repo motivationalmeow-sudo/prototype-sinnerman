@@ -147,6 +147,10 @@ var _brace_cooldown_left: float = 0.0
 var _attack_cooldown_left: float = 0.0
 var _attack_hits_left: int = 0
 var _attack_facing: Vector3 = Vector3.RIGHT
+## The direction he is facing: -1.0 left, +1.0 right. Every animation is drawn
+## facing RIGHT, so this is the one place that decides which way the billboard
+## is mirrored; nothing else writes `sprite.flip_h`.
+var _facing: float = 1.0
 var _verb_held: Dictionary = {}
 var _coyote_left: float = 0.0
 var _jump_buffer_left: float = 0.0
@@ -274,6 +278,20 @@ func _apply_clip(clip_name: String) -> void:
 	sprite.position.y = c.sprite_offset_y(sprite.pixel_size)
 
 
+func _set_facing(direction: float) -> void:
+	## The ONLY writer of `sprite.flip_h`.
+	##
+	## Every strip is drawn facing right, so facing left is the mirrored draw.
+	## Turn only on a real direction: passing 0 through would snap him back to
+	## the default orientation, which reads as a flicker whenever a sign flips.
+	if absf(direction) < 0.01:
+		return
+	var wanted: float = 1.0 if direction > 0.0 else -1.0
+	_facing = wanted
+	if sprite != null:
+		sprite.flip_h = wanted < 0.0
+
+
 func try_leap() -> void:
 	## Vault a hound. Unlike the dash (i-frames, 0.18 s), the leap covers ground
 	## for longer and staggers whatever it clears — so it answers a hound that is
@@ -286,7 +304,7 @@ func try_leap() -> void:
 	_leap_dir = Vector3(facing, 0.0, 0.0)
 	_leap_left = leap_duration
 	_invuln_time_left = maxf(_invuln_time_left, leap_duration)
-	sprite.flip_h = _leap_dir.x < 0.0
+	_set_facing(_leap_dir.x)
 	# State the window, then start the clip: _play_reaction applies the stretch
 	# once playback is running, which is when speed_scale takes effect.
 	_retime(_jump_anim, leap_duration)
@@ -332,7 +350,7 @@ func try_attack() -> void:
 	# Swing toward the cursor, and freeze that direction for the whole swing:
 	# the hit windows must not wander if the mouse drifts mid-animation.
 	_attack_facing = Vector3(_aim_direction(), 0.0, 0.0)
-	sprite.flip_h = _attack_facing.x < 0.0
+	_set_facing(_attack_facing.x)
 	_play_reaction(_attack_anim)
 
 
@@ -407,7 +425,7 @@ func play_hit(from_position: Vector3) -> void:
 		return
 	var push: Vector3 = global_position - from_position
 	push.y = 0.0
-	sprite.flip_h = push.x > 0.0
+	_set_facing(-push.x)
 	_play_reaction(_hit_anim)
 
 
@@ -427,7 +445,7 @@ func play_dash_visual() -> void:
 	if clip_name.is_empty():
 		return
 	# Mirror when travelling left so the pose always faces the way we move.
-	sprite.flip_h = _dash_direction.x < 0.0
+	_set_facing(_dash_direction.x)
 	# State the window, then start the clip (see _play_reaction).
 	_retime(clip_name, dash_duration)
 	_play_reaction(clip_name)
@@ -468,7 +486,7 @@ func reset_player(spawn_position: Vector3) -> void:
 	_knockback = Vector3.ZERO
 	_walk_phase = 0.0
 	_lean = 0.0
-	sprite.flip_h = false
+	_set_facing(1.0)
 	sprite.rotation.z = 0.0
 	_fell = false
 	_coyote_left = coyote_time
@@ -559,7 +577,7 @@ func _aim_direction() -> float:
 		return signf(input_x)
 	# Standing still: face the way he is already looking, so a dash away from
 	# a hound is deliberate rather than accidental.
-	return -1.0 if sprite != null and sprite.flip_h else 1.0
+	return _facing
 
 
 func dash_cooldown_fraction() -> float:
@@ -691,6 +709,11 @@ func _physics_process(delta: float) -> void:
 		# Ground control is crisp, air control is weaker: you commit to a jump.
 		var control: float = 1.0 if is_on_floor() else 0.72
 		velocity.x = input_dir.x * speed * control + _knockback.x
+		# Walk one way, look that way. Gated on real input rather than velocity so
+		# a knockback does not spin him around, and gated on `active` because a
+		# dead player keeps his pose.
+		if active and not _dying and absf(input_dir.x) > 0.1:
+			_set_facing(input_dir.x)
 		_knockback = _knockback.move_toward(Vector3.ZERO, 42.0 * delta)
 		_squash = lerpf(_squash, 1.0, delta * 10.0)
 		if trail != null:
