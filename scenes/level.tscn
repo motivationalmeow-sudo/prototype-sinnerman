@@ -218,7 +218,7 @@ position = Vector3(44.6, 0.55, 0.45)
 position = Vector3(48.6, 0.55, 0.45)
 
 [node name="Soul07" type="Marker3D" parent="SoulSpots"]
-position = Vector3(53, 1.55, 0.45)
+position = Vector3(57.3, 2.55, 0.45)
 
 [node name="Soul08" type="Marker3D" parent="SoulSpots"]
 position = Vector3(66, 0.55, 0.45)
@@ -254,7 +254,7 @@ position = Vector3(117.5, 0.55, 0.45)
 position = Vector3(128.5, 0.55, 0.45)
 
 [node name="Soul19" type="Marker3D" parent="SoulSpots"]
-position = Vector3(133.5, 1.15, 0.45)
+position = Vector3(136.5, 1.75, 0.45)
 
 [node name="Soul20" type="Marker3D" parent="SoulSpots"]
 position = Vector3(143.5, 0.95, 0.45)
