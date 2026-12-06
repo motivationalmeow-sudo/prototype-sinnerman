@@ -14,12 +14,16 @@ extends Node3D
 enum State { MENU, PLAYING, WIN, DEAD }
 
 
-const ARENA_MIN := Vector2(-6.7, -4.6)   # x, z
-const ARENA_MAX := Vector2(6.7, 4.6)
-const PLAYER_SPAWN := Vector3(0, 0, 2.4)
-const PORTAL_POSITION := Vector3(0.0, 0.0, -4.2)
+## The corridor. X is the level: four screens of 14 m, so about 56 m of run.
+const PLAYER_SPAWN := Vector3(1.2, 0.1, 0.0)
+const PORTAL_POSITION := Vector3(54.4, 0.0, 0.0)
+## Souls and hounds are placed along the corridor, never inside a floor.
+const RUN_START_X := 0.5
+const RUN_END_X := 53.0
 const SAVE_PATH := "user://sinnerman_save.cfg"
 const SPAWN_MARGIN := 1.2
+## Falling costs one heart and puts him back on the last solid ground.
+const FALL_DAMAGE := 1
 
 # A hound must never appear on top of the player: at 2.85 m/s a spawn 2 m away
 # kills you in the first second, which reads as an unfair start rather than a
@@ -57,6 +61,7 @@ var _wins: int = 0
 @onready var player: Player = $Player
 @onready var portal: ExitPortal = $ExitPortal
 @onready var hud: HUD = $HUD
+@onready var level: Level = $Level as Level
 @onready var audio: AudioManager = $AudioManager
 @onready var rocks_node: Node3D = $Rocks
 @onready var pickups_node: Node3D = $Pickups
@@ -75,13 +80,17 @@ func _ready() -> void:
 	player.brace_absorbed.connect(_on_brace_absorbed)
 	player.hit.connect(_on_player_hit)
 	player.died.connect(_on_player_died)
+	player.fell_out_of_level.connect(_on_fell_out_of_level)
 	portal.player_entered.connect(_on_portal_entered)
 	hud.start_requested.connect(start_run)
 	hud.restart_requested.connect(start_run)
 
+	# The camera follows the corridor, not the old shelf.
+	if camera_rig != null:
+		camera_rig.configure_bounds(0.0, level.level_length())
+
 	player.active = false
-	portal.global_position = PORTAL_POSITION
-	portal.set_closed()
+	_place_portal()
 	hud.set_health(player.max_hp, player.max_hp)
 	hud.set_souls(0, souls_required)
 	hud.set_time(0.0)
@@ -134,8 +143,7 @@ func start_run() -> void:
 	_runs_played += 1
 	_save_best()
 
-	portal.global_position = PORTAL_POSITION
-	portal.set_closed()
+	_place_portal()
 	player.reset_player(PLAYER_SPAWN)
 
 	_spawn_rocks()
@@ -148,6 +156,29 @@ func start_run() -> void:
 	hud.set_souls(souls_collected, souls_required)
 	hud.set_time(0.0)
 	hud.show_message("Run, Sinnerman! Collect %d souls!" % souls_required, 3.5)
+
+
+func _place_portal() -> void:
+	## The portal stands on whatever solid it was authored over, so moving the
+	## platform moves the portal with it.
+	var ground: float = level.ground_height_at(PORTAL_POSITION.x)
+	portal.global_position = PORTAL_POSITION + Vector3(0.0, ground, 0.0)
+	portal.set_closed()
+
+
+func _on_fell_out_of_level() -> void:
+	## Falling is a mistake, not a run-ender: one heart and back to the last
+	## checkpoint. Permadeath is for the hounds.
+	if state != State.PLAYING:
+		return
+	audio.play("hit")
+	if camera_rig != null:
+		camera_rig.add_shake(0.6)
+	hud.show_message("Down you go.", 1.4)
+	player.fall_damage(FALL_DAMAGE)
+	if player.current_hp <= 0:
+		return                      # died() already ended the run
+	player.reset_player(level.respawn_point_for(player.global_position.x))
 
 
 func _on_vaulted() -> void:
@@ -237,38 +268,48 @@ func _on_pickup_collected(pickup: Pickup) -> void:
 		hud.show_message("A heart! You feel stronger.", 1.5)
 
 
-# --- Spawning (the procedural floor) --------------------------------------
+# --- Spawning along the corridor ------------------------------------------
 
 func _spawn_rocks() -> void:
-	var placed: Array[Vector2] = [
-		Vector2(PLAYER_SPAWN.x, PLAYER_SPAWN.z),
-		Vector2(PORTAL_POSITION.x, PORTAL_POSITION.z),
-	]
+	## Rubble along the corridor. A side-scroller gets its variety from the
+	## level, not from scattered props, so these stay low and out of the way:
+	## all of them sit ON a solid span, never over a gap.
+	var placed: Array[float] = []
 	for i in rock_count:
-		var pos: Vector2 = _random_arena_position(placed, [2.4, 1.9])
-		placed.append(pos)
+		var x: float = _random_corridor_x(placed, 3.2)
+		if x < 0.0:
+			continue
+		placed.append(x)
 		var rock := RockScene.instantiate() as Rock
-		rock.position = Vector3(pos.x, 0.0, pos.y)
+		rock.position = Vector3(x, level.ground_height_at(x) - 0.35, -1.6)
+		# Rocks are StaticBody3D on the solid layer: in a side-scroller a
+		# billboard standing in the running lane would be an invisible wall.
+		# Pushed back and told not to block, they are set dressing instead.
+		rock.scale = Vector3.ONE * 0.75
+		rock.collision_layer = 0
+		rock.collision_mask = 0
 		rocks_node.add_child(rock)
 
 
 func _spawn_souls() -> void:
-	var avoid: Array[Vector2] = [
-		Vector2(PLAYER_SPAWN.x, PLAYER_SPAWN.z),
-		Vector2(PORTAL_POSITION.x, PORTAL_POSITION.z),
-	]
+	## Souls are spread across all four screens, so the run is a route through
+	## the level rather than a sweep of one area.
+	var placed: Array[float] = []
 	for child in rocks_node.get_children():
 		var rock_node := child as Node3D
 		if rock_node != null:
-			avoid.append(Vector2(rock_node.position.x, rock_node.position.z))
-	for i in souls_required:
-		var pos: Vector2 = _random_arena_position(avoid, [1.4, 1.4])
-		avoid.append(pos)
-		_spawn_pickup(Pickup.Kind.SOUL, Vector3(pos.x, 0.0, pos.y))
-	for i in heart_count:
-		var pos: Vector2 = _random_arena_position(avoid, [1.4, 1.4])
-		avoid.append(pos)
-		_spawn_pickup(Pickup.Kind.HEART, Vector3(pos.x, 0.0, pos.y))
+			placed.append(rock_node.position.x)
+	var total: int = souls_required + heart_count
+	for i in total:
+		var kind: Pickup.Kind = Pickup.Kind.SOUL
+		if i >= souls_required:
+			kind = Pickup.Kind.HEART
+		var x: float = _random_corridor_x(placed, 2.6, true)
+		if x < 0.0:
+			continue
+		placed.append(x)
+		var y: float = level.ground_height_at(x) + 0.55
+		_spawn_pickup(kind, Vector3(x, y, 0.0))
 
 
 func _spawn_pickup(kind: Pickup.Kind, pos: Vector3) -> void:
@@ -289,55 +330,49 @@ func _spawn_enemy() -> void:
 	enemies_node.add_child(enemy)
 
 
-func _random_arena_position(avoid: Array, min_distances: Array) -> Vector2:
-	# Try a few times to find a spot far enough from everything in `avoid`.
-	for attempt in 24:
-		var pos := Vector2(
-			_rng.randf_range(ARENA_MIN.x + SPAWN_MARGIN, ARENA_MAX.x - SPAWN_MARGIN),
-			_rng.randf_range(ARENA_MIN.y + SPAWN_MARGIN, ARENA_MAX.y - SPAWN_MARGIN))
-		var ok := true
-		for j in avoid.size():
-			var needed: float = float(min_distances[mini(j, min_distances.size() - 1)])
-			var avoid_pos: Vector2 = avoid[j]
-			if pos.distance_to(avoid_pos) < needed:
-				ok = false
+func _random_corridor_x(placed: Array, min_gap: float, prefer_forward: bool = false) -> float:
+	## A random X that is (a) on solid ground, (b) inside the run, and (c) not
+	## too close to anything already placed. Returns -1.0 if it cannot find one.
+	for attempt in 40:
+		var x: float = _rng.randf_range(RUN_START_X, RUN_END_X)
+		if prefer_forward and x < player.global_position.x + 2.0:
+			continue
+		if not level.is_solid_at(x):
+			continue
+		var too_close := false
+		for other in placed:
+			if absf(x - float(other)) < min_gap:
+				too_close = true
 				break
-		if ok:
-			return pos
-	return Vector2(_rng.randf_range(-3.0, 3.0), _rng.randf_range(-2.0, 2.0))
+		if too_close:
+			continue
+		return x
+	return -1.0
 
 
 func _safe_enemy_spawn() -> Vector3:
-	## An edge point at least ENEMY_SPAWN_MIN_DISTANCE from the player.
+	## Hounds come from behind and from ahead: in a side-scroller the threat is
+	## being closed in on, not being surrounded in two dimensions. They spawn
+	## off the screen edge so they arrive rather than appear.
 	for attempt in 28:
-		var candidate: Vector3 = _random_edge_position()
-		if candidate.distance_to(player.global_position) >= ENEMY_SPAWN_MIN_DISTANCE:
-			return candidate
-	# Last resort: push the hound to the far corner from the player.
-	var far := [
-		Vector3(ARENA_MAX.x - 0.6, 0.0, ARENA_MAX.y - 0.6),
-		Vector3(ARENA_MIN.x + 0.6, 0.0, ARENA_MAX.y - 0.6),
-		Vector3(ARENA_MAX.x - 0.6, 0.0, ARENA_MIN.y + 0.6),
-		Vector3(ARENA_MIN.x + 0.6, 0.0, ARENA_MIN.y + 0.6),
-	]
-	var best: Vector3 = far[0]
-	for corner in far:
-		if corner.distance_to(player.global_position) > best.distance_to(player.global_position):
-			best = corner
-	return best
+		var side: float = -1.0 if _rng.randf() < 0.55 else 1.0
+		var offset: float = _rng.randf_range(9.0, 14.0) * side
+		var x: float = clampf(player.global_position.x + offset, RUN_START_X, RUN_END_X)
+		if absf(x - player.global_position.x) < ENEMY_SPAWN_MIN_DISTANCE:
+			continue
+		if not level.is_solid_at(x):
+			continue
+		return Vector3(x, level.ground_height_at(x) + 0.1, 0.0)
+	return Vector3(RUN_END_X, level.ground_height_at(RUN_END_X) + 0.1, 0.0)
 
 
 func _random_edge_position() -> Vector3:
-	var edge: int = _rng.randi_range(0, 3)
-	match edge:
-		0:
-			return Vector3(_rng.randf_range(ARENA_MIN.x, ARENA_MAX.x), 0.0, ARENA_MIN.y + 0.6)
-		1:
-			return Vector3(_rng.randf_range(ARENA_MIN.x, ARENA_MAX.x), 0.0, ARENA_MAX.y - 0.6)
-		2:
-			return Vector3(ARENA_MIN.x + 0.6, 0.0, _rng.randf_range(ARENA_MIN.y, ARENA_MAX.y))
-		_:
-			return Vector3(ARENA_MAX.x - 0.6, 0.0, _rng.randf_range(ARENA_MIN.y, ARENA_MAX.y))
+	## Kept for compatibility with older callers: the corridor has no edges to
+	## spawn from, so this is now just a solid spot.
+	var x: float = _random_corridor_x([], 1.0)
+	if x < 0.0:
+		x = RUN_START_X
+	return Vector3(x, level.ground_height_at(x) + 0.1, 0.0)
 
 
 func _freeze_enemies() -> void:
@@ -360,7 +395,10 @@ func _setup_input_map() -> void:
 	_add_key_action("move_right", [KEY_D, KEY_RIGHT])
 	_add_key_action("move_up", [KEY_W, KEY_UP])
 	_add_key_action("move_down", [KEY_S, KEY_DOWN])
-	_add_key_action("dash", [KEY_SPACE, KEY_SHIFT])
+	# Space is jump; the dash moves to Shift and left click, because in a
+	# side-scroller the jump is the verb you press constantly.
+	_add_key_action("jump", [KEY_SPACE])
+	_add_key_action("dash", [KEY_SHIFT])
 	_add_key_action("restart", [KEY_R])
 	# Gameplay verbs, one per animation:
 	#   LMB / Space  dash   -> slide   (i-frames, short)

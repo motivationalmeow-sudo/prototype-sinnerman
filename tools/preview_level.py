@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""Render the four-screen side-scroller level as a contact strip.
+
+There is no Godot binary in this sandbox, so this reads the real data — the
+SOLIDS profile and camera numbers out of scripts/, the background plates and
+billboard PNGs out of assets/ — and renders each screen with the same
+projection the game camera uses. It is a composition check: does the level
+read as a corridor, are the jumps visible, do the four zones differ.
+
+    python3 tools/preview_level.py
+
+Writes preview/level_screens.png (four screens side by side, 2x2).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+import tempfile
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+ROOT = Path(__file__).resolve().parent.parent
+TEX = ROOT / "assets" / "textures"
+SPRITES = ROOT / "assets" / "sprites"
+CHARACTER = SPRITES / "character"
+OUT = ROOT / "preview" / "level_screens.png"
+
+W, H = 1152, 648
+SCREEN_WIDTH = 14.0
+SCREEN_COUNT = 4
+
+
+# ------------------------------------------------------------------- data
+def level_numbers() -> dict:
+    """SOLIDS, SLAB_DEPTH and the camera framing, straight from the scripts."""
+    text = (ROOT / "scripts" / "level.gd").read_text()
+    block = re.search(r"const SOLIDS: Array = \[(.*?)\n\]", text, re.S)
+    solids = []
+    for line in block.group(1).splitlines():
+        nums = re.findall(r"-?\d+\.?\d*", line.split("#")[0])
+        if len(nums) >= 3:
+            solids.append((float(nums[0]), float(nums[1]), float(nums[2])))
+    depth = float(re.search(r"const SLAB_DEPTH: float = ([\d.]+)", text).group(1))
+
+    rig = (ROOT / "scripts" / "camera_rig.gd").read_text()
+    cam = {
+        "eye_height": float(re.search(r"var eye_height: float = ([\d.]+)", rig).group(1)),
+        "distance": float(re.search(r"var distance: float = ([\d.]+)", rig).group(1)),
+        "pitch": float(re.search(r"var pitch_degrees: float = ([\d.]+)", rig).group(1)),
+        "fov": float(re.search(r"var fov: float = ([\d.]+)", rig).group(1)),
+    }
+    return {"solids": solids, "slab_depth": depth, "cam": cam}
+
+
+# ----------------------------------------------------------------- camera
+class SideCam:
+    """Mirrors scripts/camera_rig.gd: -Z forward, tilted down, panning on X."""
+
+    def __init__(self, cam: dict, centre_x: float, w: int = W, h: int = H):
+        p = math.radians(-cam["pitch"])
+        self.eye = np.array([centre_x, cam["eye_height"], cam["distance"]])
+        self.right = np.array([1.0, 0.0, 0.0])
+        self.fwd = np.array([0.0, math.sin(p), -math.cos(p)])
+        self.up = np.array([0.0, math.cos(p), math.sin(p)])
+        self.t = math.tan(math.radians(cam["fov"]) / 2.0)
+        self.aspect = w / h
+        self.w, self.h = w, h
+
+    def project(self, point):
+        v = np.asarray(point, dtype=float) - self.eye
+        x = v @ self.right
+        y = v @ self.up
+        z = v @ self.fwd
+        if z <= 0.05:
+            return None
+        return (self.w / 2 + (x / z) / (self.t * self.aspect) * (self.w / 2),
+                self.h / 2 - (y / z) / self.t * (self.h / 2))
+
+
+# ---------------------------------------------------------------- drawing
+def quad(base: Image.Image, cam: SideCam, pts, top_col, bot_col=None) -> None:
+    """Fill a world quad; a plain colour when bot_col is omitted."""
+    screen = [cam.project(p) for p in pts]
+    if any(s is None for s in screen):
+        return
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).polygon(screen, fill=255)
+    if bot_col is None:
+        layer = Image.new("RGBA", (W, H), (*top_col[:3], top_col[3] if len(top_col) > 3 else 255))
+        base.paste(layer, (0, 0), mask)
+        return
+    ys = [p[1] for p in screen]
+    y0, y1 = int(min(ys)), int(max(ys)) + 1
+    y1 = max(y1, y0 + 2)
+    grad = Image.new("RGBA", (1, y1 - y0))
+    gp = grad.load()
+    for i in range(grad.height):
+        t = i / max(1, grad.height - 1)
+        gp[0, i] = tuple(int(top_col[c] + (bot_col[c] - top_col[c]) * t) for c in range(4))
+    base.paste(grad.resize((W, y1 - y0)), (0, y0), mask.crop((0, y0, W, y1)))
+
+
+def billboard(base: Image.Image, cam: SideCam, path: Path, pos, height_m: float,
+              flip: bool = False, tint=(1, 1, 1, 1), glow=None) -> None:
+    img = Image.open(path).convert("RGBA")
+    box = img.getbbox()
+    if box is None:
+        return
+    img = img.crop(box)
+    if flip:
+        img = img.transpose(Image.FLIP_LEFT_RIGHT)
+
+    anchor = np.asarray(pos, dtype=float)
+    bottom = cam.project(anchor)
+    top = cam.project(anchor + np.array([0.0, height_m, 0.0]))
+    if bottom is None or top is None:
+        return
+    screen_h = abs(bottom[1] - top[1])
+    if screen_h < 1:
+        return
+    screen_w = screen_h * (img.width / img.height)
+    img = img.resize((max(1, int(screen_w)), max(1, int(screen_h))), Image.LANCZOS)
+    if tint != (1, 1, 1, 1):
+        arr = np.asarray(img, dtype=np.float32)
+        for i, k in enumerate(tint):
+            arr[..., i] *= k
+        img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+    x = int(bottom[0] - img.width / 2)
+    y = int(bottom[1] - img.height)
+    if glow is not None:
+        halo = Image.new("RGBA", (img.width * 2, img.height * 2), (0, 0, 0, 0))
+        hd = ImageDraw.Draw(halo)
+        cx, cy = halo.width // 2, halo.height // 2
+        r = int(max(img.width, img.height) * 0.45)
+        for i in range(7, 0, -1):
+            a = int(13 * glow[3] * (i / 7.0) ** 2)
+            hd.ellipse([cx - r * i / 7, cy - r * i / 7, cx + r * i / 7, cy + r * i / 7],
+                       fill=(*glow[:3], a))
+        halo = halo.filter(ImageFilter.GaussianBlur(7))
+        base.paste(halo, (x + img.width // 2 - halo.width // 2,
+                          y + img.height - halo.height // 2), halo)
+    base.paste(img, (x, y), img)
+
+
+def character_at(anim: str, index: int):
+    meta = json.loads((CHARACTER / f"{anim}.json").read_text())
+    cw, ch = int(meta["cell_width"]), int(meta["cell_height"])
+    strip = Image.open(CHARACTER / str(meta["strip"])).convert("RGBA")
+    index = max(0, min(int(meta.get("frames", 1)) - 1, index))
+    cell = strip.crop((index * cw, 0, (index + 1) * cw, ch))
+    box = cell.getbbox()
+    if box is None:
+        return None, 0.0
+    px = 1.9 / 188.0
+    out = Path(tempfile.gettempdir()) / f"lvl_{anim}_{index}.png"
+    cell.crop(box).save(out)
+    return out, (box[3] - box[1]) * px
+
+
+# ------------------------------------------------------------------ screen
+def render_screen(index: int, data: dict) -> Image.Image:
+    cam = SideCam(data["cam"], centre_x=index * SCREEN_WIDTH + SCREEN_WIDTH / 2)
+    base = Image.new("RGBA", (W, H), (4, 6, 14, 255))
+
+    # Background plate: the far plate is one continuous 4608 px panorama, so
+    # this screen shows its own quarter of it, mapped to the frame.
+    far = Image.open(TEX / "backgrounds" / "far_plate.png").convert("RGBA")
+    slice_w = far.width // SCREEN_COUNT
+    base.alpha_composite(far.crop((index * slice_w, 0, (index + 1) * slice_w, far.height))
+                         .resize((W, H), Image.LANCZOS))
+
+    # Midground silhouettes, low and close behind the play plane.
+    mid = Image.open(TEX / "backgrounds" / "mid_plate.png").convert("RGBA")
+    mid_slice = mid.crop((index * slice_w, 0, (index + 1) * slice_w, mid.height))
+    mid_slice = mid_slice.resize((W, int(H * 0.62)), Image.LANCZOS)
+    base.alpha_composite(mid_slice, (0, int(H * 0.40)))
+
+    solid_top = {}
+    for (x0, x1, top) in data["solids"]:
+        if x1 < index * SCREEN_WIDTH - 4 or x0 > (index + 1) * SCREEN_WIDTH + 4:
+            continue
+        solid_top[round(x0, 2)] = top
+
+    # Cliffs behind: every solid gets a slab reaching down out of frame, so the
+    # level reads as rock with gaps cut into it rather than floating shelves.
+    depth = 1.2
+    z0, z1 = -1.2, 1.2
+    for (x0, x1, top) in data["solids"]:
+        if x1 < index * SCREEN_WIDTH - 4 or x0 > (index + 1) * SCREEN_WIDTH + 4:
+            continue
+        bottom = top - depth - 9.0
+        # front face
+        quad(base, cam, [(x0, bottom, z1), (x1, bottom, z1), (x1, top, z1), (x0, top, z1)],
+             (34, 38, 50, 255), (7, 9, 14, 255))
+        # top face, lit
+        quad(base, cam, [(x0, top, z0), (x1, top, z0), (x1, top, z1), (x0, top, z1)],
+             (16, 19, 28, 255), (72, 84, 112, 255))
+        # lip highlight
+        a = cam.project((x0, top, z1))
+        b = cam.project((x1, top, z1))
+        if a and b:
+            ImageDraw.Draw(base).line([a, b], fill=(126, 146, 184, 255), width=3)
+        # strata on the front face
+        for k in range(1, 5):
+            yy = top - k * 0.9
+            a = cam.project((x0, yy, z1))
+            b = cam.project((x1, yy, z1))
+            if a and b:
+                ImageDraw.Draw(base).line([a, b], fill=(22, 26, 36, 255), width=2)
+
+    # Props standing on the ground: rocks and the portal on the last screen.
+    if index == 3:
+        billboard(base, cam, SPRITES / "portal_open.png", (54.4, 0.0, -0.9), 2.6,
+                  glow=(90, 235, 255, 1.0))
+    for (x, art, h) in ((4.8, "rock_2.png", 1.1), (8.9, "rock_1.png", 0.9),
+                        (15.9, "rock_3.png", 1.0), (28.6, "rock_2.png", 1.0),
+                        (37.1, "rock_1.png", 1.1), (43.4, "rock_3.png", 1.0),
+                        (50.9, "rock_2.png", 0.9)):
+        if index * SCREEN_WIDTH <= x <= (index + 1) * SCREEN_WIDTH:
+            billboard(base, cam, SPRITES / art, (x, 0.0, -0.9), h,
+                      tint=(0.72, 0.74, 0.82, 1.0))
+
+    # Souls spread along the run.
+    for x in (6.2, 18.6, 21.0, 33.4, 36.9, 47.4):
+        if index * SCREEN_WIDTH <= x <= (index + 1) * SCREEN_WIDTH:
+            billboard(base, cam, SPRITES / "soul.png", (x, 0.62, 0.2), 0.55,
+                      glow=(90, 235, 255, 1.0))
+
+    # Hounds, mid-chase.
+    for (x, flip) in ((9.8, True), (20.2, True), (34.8, True), (48.0, True)):
+        if index * SCREEN_WIDTH <= x <= (index + 1) * SCREEN_WIDTH:
+            billboard(base, cam, SPRITES / "hound.png", (x, 0.0, 0.0), 0.95,
+                      flip=flip, glow=(255, 70, 40, 0.7))
+
+    # The player on the first screen, mid-run.
+    if index == 0:
+        tex, fig_h = character_at("run", 3)
+        if tex is not None:
+            billboard(base, cam, tex, (3.2, 0.0, 0.0), fig_h,
+                      glow=(255, 140, 100, 0.5))
+
+    # Screen label, faint.
+    d = ImageDraw.Draw(base)
+    try:
+        f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 16)
+        d.text((16, H - 30), f"SCREEN {index + 1} / 4   x {index * 14}"
+                             f"..{(index + 1) * 14} m", font=f, fill=(255, 255, 255, 60))
+    except OSError:
+        pass
+    return base.convert("RGB")
+
+
+def main() -> None:
+    data = level_numbers()
+    print(f"solids: {len(data['solids'])}, "
+          f"camera: eye {data['cam']['eye_height']} m, {data['cam']['distance']} m back, "
+          f"{data['cam']['pitch']} deg, fov {data['cam']['fov']}")
+    screens = [render_screen(i, data) for i in range(SCREEN_COUNT)]
+    sheet = Image.new("RGB", (W * 2, H * 2), (0, 0, 0))
+    for i, s in enumerate(screens):
+        sheet.paste(s, ((i % 2) * W, (i // 2) * H))
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(OUT)
+    print(f"wrote {OUT.relative_to(ROOT)}  {sheet.width}x{sheet.height}")
+
+
+if __name__ == "__main__":
+    main()

@@ -21,11 +21,22 @@ signal brace_absorbed
 signal dashed
 signal hit
 signal died
+signal jumped
+signal landed
+signal fell_out_of_level
 
 
 # Arena bounds in metres (must match the walls in scenes/main.tscn).
-const ARENA_MIN := Vector2(-6.9, -4.8)
-const ARENA_MAX := Vector2(6.9, 4.8)
+## The corridor: X is the level, and Z is pinned to the play plane because
+## this is a side-scroller seen in profile. Y is free (gravity).
+const CORRIDOR_MIN_X := -1.5
+const CORRIDOR_MAX_X := 57.5
+const PLAY_Z := 0.0
+## Depth drift is not gameplay in a side view, but a tiny amount of give stops
+## the body feeling welded to a rail if a collider nudges it.
+const Z_SNAP_RATE := 14.0
+## Below this Y he has fallen out of the level.
+const FALL_LINE_Y := -4.0
 
 # Centre height of the billboard (Sprite3D is centred, so half its world
 # height: 184 px * 0.0086 m/px / 2).
@@ -57,6 +68,18 @@ const _FALLBACK_KEYS: Dictionary = {
 @export var character_height: float = 1.9
 
 @export var max_hp: int = 3
+## Falling. Gravity is deliberately heavy and jump velocity moderate: the
+## arc should read as a leap of faith, not a float.
+@export var gravity: float = 26.0
+@export var jump_velocity: float = 8.1
+## Extra downward pull once you are past the apex, so falls land decisively.
+@export var fall_gravity_multiplier: float = 1.35
+@export var max_fall_speed: float = 22.0
+## Coyote time: a few frames of grace after walking off a ledge, which is what
+## makes platforming feel fair rather than precise.
+@export var coyote_time: float = 0.10
+## Jump buffering: a press just before landing still jumps on landing.
+@export var jump_buffer_time: float = 0.12
 @export var move_speed: float = 4.4
 @export var dash_speed: float = 13.5
 @export var dash_duration: float = 0.18
@@ -111,6 +134,14 @@ var _attack_cooldown_left: float = 0.0
 var _attack_hits_left: int = 0
 var _attack_facing: Vector3 = Vector3.RIGHT
 var _verb_held: Dictionary = {}
+var _coyote_left: float = 0.0
+var _jump_buffer_left: float = 0.0
+var _was_on_floor: bool = true
+var _falling_since_y: float = 0.0
+var _fell: bool = false
+var _fall_report_y: float = 0.0
+var _squash_from_landing: bool = true
+var _move_was_playing: bool = false
 
 var _attack_anim: CharacterAnim = null
 var _run_anim: CharacterAnim = null
@@ -220,13 +251,8 @@ func try_leap() -> void:
 		return
 	if _is_dashing or _reaction_playing:
 		return
-	var dir: Vector3 = _aim_point() - global_position
-	dir.y = 0.0
-	if dir.length() < 0.2:
-		dir = Vector3(velocity.x, 0.0, velocity.z)
-	if dir.length() < 0.2:
-		dir = Vector3.FORWARD
-	_leap_dir = dir.normalized()
+	var facing: float = _aim_direction()
+	_leap_dir = Vector3(facing, 0.0, 0.0)
 	_leap_left = leap_duration
 	_invuln_time_left = maxf(_invuln_time_left, leap_duration)
 	sprite.flip_h = _leap_dir.x < 0.0
@@ -272,16 +298,7 @@ func try_attack() -> void:
 	_attack_hits_left = 2  # two hit windows across the 13-frame swing
 	# Swing toward the cursor, and freeze that direction for the whole swing:
 	# the hit windows must not wander if the mouse drifts mid-animation.
-	var aim: Vector3 = _aim_point() - global_position
-	aim.y = 0.0
-	if aim.length() > 0.2:
-		_attack_facing = aim.normalized()
-	elif Vector2(velocity.x, velocity.z).length() > 0.2:
-		_attack_facing = Vector3(velocity.x, 0.0, velocity.z).normalized()
-	elif sprite.flip_h:
-		_attack_facing = Vector3.LEFT
-	else:
-		_attack_facing = Vector3.RIGHT
+	_attack_facing = Vector3(_aim_direction(), 0.0, 0.0)
 	sprite.flip_h = _attack_facing.x < 0.0
 	_play_reaction(_attack_anim)
 
@@ -404,6 +421,12 @@ func reset_player(spawn_position: Vector3) -> void:
 	_lean = 0.0
 	sprite.flip_h = false
 	sprite.rotation.z = 0.0
+	_fell = false
+	_coyote_left = coyote_time
+	_jump_buffer_left = 0.0
+	_was_on_floor = true
+	_fall_report_y = spawn_position.y
+	velocity = Vector3.ZERO
 	_set_sprite_alpha(1.0)
 	if _idle_anim != null:
 		_current_anim = _idle_anim
@@ -421,6 +444,8 @@ func _process(_delta: float) -> void:
 		return
 	# The four verbs. Actions are registered by main.gd, so they exist even
 	# without touching Project Settings.
+	if _just_pressed("jump", KEY_SPACE):
+		_jump_buffer_left = jump_buffer_time
 	if _just_pressed("leap", KEY_E):
 		try_leap()
 	if _just_pressed("brace", KEY_Q):
@@ -462,47 +487,27 @@ func try_dash() -> void:
 		return
 	if _leap_left > 0.0 or _brace_left > 0.0 or _reaction_playing:
 		return
-	# Dash toward the mouse cursor (aim), like a runner leaning into the run.
-	var to_mouse: Vector3 = _aim_point() - global_position
-	to_mouse.y = 0.0
-	if to_mouse.length() > 0.2:
-		_dash_direction = to_mouse.normalized()
-	else:
-		var input_dir: Vector2 = _get_input_direction()
-		if input_dir != Vector2.ZERO:
-			_dash_direction = Vector3(input_dir.x, 0.0, input_dir.y).normalized()
+	# Dash the way he is facing or heading.
+	_dash_direction = Vector3(_aim_direction(), 0.0, 0.0)
 	_is_dashing = true
 	_dash_time_left = dash_duration
 	_dash_cooldown_left = dash_cooldown
 	play_dash_visual()
 
 
-func _aim_point() -> Vector3:
-	## Where the cursor lands on the shelf.
+func _aim_direction() -> float:
+	## Which way the next dash / leap / smite points: -1 left, +1 right.
 	##
-	## In 3D there is no "global mouse position": the cursor is a 2D point on
-	## the screen, so we cast a ray from the active camera through it and
-	## intersect it with the ground plane at y = 0.
-	var camera := get_viewport().get_camera_3d()
-	if camera == null:
-		return global_position
-	var screen: Vector2 = get_viewport().get_mouse_position()
-	var from: Vector3 = camera.project_ray_origin(screen)
-	var direction: Vector3 = camera.project_ray_normal(screen)
-	# Ray/plane intersection with y = 0, solved directly so the result stays
-	# statically typed (Plane.intersects_ray returns a Variant).
-	if absf(direction.y) < 0.0001:
-		return global_position
-	var distance: float = -from.y / direction.y
-	if distance <= 0.0:
-		# Cursor is above the horizon: aim at the shelf point under the middle
-		# of the screen instead of losing the dash entirely.
-		var forward: Vector3 = -camera.global_transform.basis.z
-		forward.y = 0.0
-		if forward.length() < 0.001:
-			return global_position
-		return global_position + forward.normalized() * 2.0
-	return from + direction * distance
+	## In a side-scroller there is no ground plane to raycast onto, so aim comes
+	## from input and facing, in that order. Mouse aiming is gone on purpose —
+	## it was a top-down concept, and in profile it would mean aiming sideways
+	## into the set.
+	var input_x: float = Input.get_axis("move_left", "move_right")
+	if absf(input_x) > 0.1:
+		return signf(input_x)
+	# Standing still: face the way he is already looking, so a dash away from
+	# a hound is deliberate rather than accidental.
+	return -1.0 if sprite != null and sprite.flip_h else 1.0
 
 
 func dash_cooldown_fraction() -> float:
@@ -510,6 +515,21 @@ func dash_cooldown_fraction() -> float:
 	if dash_cooldown <= 0.0:
 		return 1.0
 	return clampf(1.0 - (_dash_cooldown_left / dash_cooldown), 0.0, 1.0)
+
+
+func fall_damage(amount: int = 1) -> void:
+	## A fall bypasses i-frames and the brace: the hounds get no credit for it,
+	## so it has to be applied directly rather than through take_damage().
+	if not active or _dying:
+		return
+	current_hp = maxi(0, current_hp - amount)
+	health_changed.emit(current_hp, max_hp)
+	hit.emit()
+	if current_hp <= 0:
+		active = false
+		velocity = Vector3.ZERO
+		play_death()
+		died.emit()
 
 
 func take_damage(from_position: Vector3) -> void:
@@ -583,14 +603,15 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
+	_apply_vertical_physics(delta)
+
 	if _leap_left > 0.0:
-		# Leap: a fast arc across the shelf. Speed falls as the leap runs out so
-		# he decelerates into the landing instead of stopping dead.
+		# Leap: the jump. Gravity still owns Y; we only drive X, so the arc is
+		# the jump arc and the leap is a forward commitment on top of it.
 		_leap_left -= delta
 		var progress: float = clampf(1.0 - _leap_left / leap_duration, 0.0, 1.0)
 		var speed: float = (leap_distance / leap_duration) * (1.25 - 0.55 * progress)
 		velocity.x = _leap_dir.x * speed
-		velocity.z = _leap_dir.z * speed
 		if trail != null:
 			trail.emitting = true
 		if _leap_left <= 0.0:
@@ -599,7 +620,6 @@ func _physics_process(delta: float) -> void:
 			_leap_cooldown_left = leap_cooldown
 	elif _is_dashing:
 		velocity.x = _dash_direction.x * dash_speed
-		velocity.z = _dash_direction.z * dash_speed
 		_dash_time_left -= delta
 		if _dash_time_left <= 0.0:
 			_is_dashing = false
@@ -613,8 +633,9 @@ func _physics_process(delta: float) -> void:
 		# Bracing plants him: the guard buys time, it must not also be a
 		# free sprint with i-frames bolted on.
 		var speed: float = move_speed * (brace_move_scale if _brace_left > 0.0 else 1.0)
-		velocity.x = input_dir.x * speed + _knockback.x
-		velocity.z = input_dir.y * speed + _knockback.z
+		# Ground control is crisp, air control is weaker: you commit to a jump.
+		var control: float = 1.0 if is_on_floor() else 0.72
+		velocity.x = input_dir.x * speed * control + _knockback.x
 		_knockback = _knockback.move_toward(Vector3.ZERO, 42.0 * delta)
 		_squash = lerpf(_squash, 1.0, delta * 10.0)
 		if trail != null:
@@ -622,23 +643,20 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# Safety clamp in case a wall is missing / edited away.
+	_track_fall(delta)
+
+	# Keep him on the play plane, and inside the corridor's two ends.
 	var pos := global_position
-	pos.x = clampf(pos.x, ARENA_MIN.x, ARENA_MAX.x)
-	pos.z = clampf(pos.z, ARENA_MIN.y, ARENA_MAX.y)
-	pos.y = 0.0
+	pos.z = lerpf(pos.z, PLAY_Z, clampf(delta * Z_SNAP_RATE, 0.0, 1.0))
+	pos.x = clampf(pos.x, CORRIDOR_MIN_X, CORRIDOR_MAX_X)
 	global_position = pos
 
-	# Animated character: pick walk / idle from the actual speed and advance.
-	var planar_speed: float = Vector2(velocity.x, velocity.z).length()
+	# Animated character: walk / run / idle from ground speed, or the jump
+	# sheet while airborne.
+	var planar_speed: float = absf(velocity.x)
 	_moving = planar_speed > 0.4
-	if _current_anim != null and not _dying and not _reaction_playing:
-		if _moving and _current_anim != _run_anim and _run_anim != null:
-			_current_anim = _run_anim
-			_current_anim.play("walk", true)
-		elif not _moving and _current_anim != _idle_anim and _idle_anim != null:
-			_current_anim = _idle_anim
-			_current_anim.play("idle", true)
+	_update_locomotion_anim(planar_speed)
+
 	if _current_anim != null:
 		_current_anim.tick(delta)
 		_update_gait(planar_speed, delta)
@@ -661,6 +679,91 @@ func _physics_process(delta: float) -> void:
 	# Glow reacts to i-frames whether or not the character is animated.
 	if glow != null:
 		glow.light_energy = 2.4 if _invuln_time_left > 0.0 else 1.4
+
+
+func _apply_vertical_physics(delta: float) -> void:
+	## Gravity, jump, coyote time and jump buffering.
+	##
+	## Coyote time and buffering are not polish here: a side-scroller with a
+	## 152 px character on a 14 m screen lives and dies by its jumps feeling
+	## fair, and without these every ledge is a precision test.
+	if is_on_floor():
+		_coyote_left = coyote_time
+		if not _was_on_floor:
+			_landed()
+		_was_on_floor = true
+	else:
+		_coyote_left = maxf(0.0, _coyote_left - delta)
+		_was_on_floor = false
+
+	if _jump_buffer_left > 0.0:
+		if _coyote_left > 0.0 and not _dying:
+			_do_jump()
+		else:
+			_jump_buffer_left = maxf(0.0, _jump_buffer_left - delta)
+
+	if is_on_floor():
+		# A small downward bias keeps is_on_floor() true on flat ground instead
+		# of flickering between frames.
+		velocity.y = -0.1
+	else:
+		var g: float = gravity
+		if velocity.y < 0.0:
+			g *= fall_gravity_multiplier
+		velocity.y = maxf(velocity.y - g * delta, -max_fall_speed)
+
+
+func _do_jump() -> void:
+	velocity.y = jump_velocity
+	_jump_buffer_left = 0.0
+	_coyote_left = 0.0
+	jumped.emit()
+
+
+func _landed() -> void:
+	## A landing has weight: the billboard squashes briefly.
+	_squash = 0.88
+	landed.emit()
+
+
+func _track_fall(_delta: float) -> void:
+	## Falling out of the level is a run-level rule, not a movement detail, so
+	## the player only reports it and main.gd decides what it costs.
+	if not active or _dying or _fell:
+		return
+	if global_position.y < FALL_LINE_Y:
+		_fell = true
+		fell_out_of_level.emit()
+
+
+func _update_locomotion_anim(planar_speed: float) -> void:
+	## Walk / run / idle, or the jump sheet while airborne.
+	##
+	## Airborne takes priority: in a side view the legs must not keep jogging
+	## through a jump, and the jump sheet is the only cue for how high he is.
+	if _current_anim == null or _dying or _reaction_playing:
+		return
+	if not _dying and not is_on_floor() and _jump_anim != null:
+		if _current_anim != _jump_anim:
+			_play_locomotion(_jump_anim, "jump")
+			# The leap's own timing already owns the sheet; if we got here that
+			# is because he jumped normally, so give it the authored speed.
+		return
+	var wanted: CharacterAnim = _movement_anim(planar_speed)
+	if wanted == null:
+		if _idle_anim != null and _current_anim != _idle_anim:
+			_play_locomotion(_idle_anim, "idle")
+		return
+	if _current_anim != wanted:
+		_play_locomotion(wanted, "walk" if wanted == _walk_anim else "run")
+
+
+func _play_locomotion(anim: CharacterAnim, anim_name: String) -> void:
+	if anim == null:
+		return
+	_current_anim = anim
+	_apply_anim(anim)
+	anim.play(anim_name, true)
 
 
 func _movement_anim(speed: float) -> CharacterAnim:
