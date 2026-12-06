@@ -301,7 +301,10 @@ func _physics_process(delta: float) -> void:
 		if should_face_left != _face_left:
 			_face_left = should_face_left
 			sprite.flip_h = _face_left
-			var trot: float = absf(sin(Time.get_ticks_msec() * 0.014)) * 0.06
+		# `trot` used to be declared inside the flip branch above and then read
+		# out here, so the whole script failed to parse. It is a property of
+		# running, not of turning round: declare it at the level that uses it.
+		var trot: float = absf(sin(Time.get_ticks_msec() * 0.014)) * 0.06
 		sprite.position.y = SPRITE_BASE_Y + trot
 		sprite.scale = Vector3(1.0 - trot * 0.5, 1.0 + trot, 1.0)
 
