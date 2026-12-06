@@ -12,6 +12,14 @@ extends Resource
 ## The cell size is not stored here on purpose: it is read off each strip PNG at
 ## load (`strip_width / frame_count`), so a clip and its art cannot disagree.
 
+## How far down the camera looks, in RADIANS, derived from the rig's own
+## `pitch_degrees`. check_visibility.py fails if these two disagree: a
+## billboard's ground contact depends on it, so it is not a free number.
+const CAMERA_PITCH_DEGREES: float = 8.0
+const DEG_TO_RAD: float = PI / 180.0
+const CAMERA_PITCH: float = CAMERA_PITCH_DEGREES * DEG_TO_RAD
+
+
 @export var anim_name: String = ""
 ## The strip PNG: `frame_count` cells laid out in a single row.
 @export var strip: Texture2D = null
@@ -53,9 +61,6 @@ extends Resource
 ## here, so no sheet can ever put him off his own feet.
 @export var body_offset: float = 0.0
 
-
-
-
 func cell_width() -> int:
 	## One cell of the strip. Derived, so it always matches the PNG.
 	if strip == null or frame_count <= 0:
@@ -81,15 +86,32 @@ func sprite_offset_x(pixel_size: float) -> float:
 
 
 func sprite_offset_y(pixel_size: float) -> float:
-	## Height of the sprite's origin above the ground, so the feet land on the
+	## Height of the sprite's origin above the ground, so the feet land ON the
 	## floor. Sprite3D is CENTRED on its origin: cell rows 0..H map to
-	## +H/2 .. -H/2 around it, so the ground row G sits at (H/2 - G) from the
-	## origin. Putting that at world y = 0 means the origin goes (G - H/2) up.
+	## +H/2 .. -H/2, so the ground row G sits (H/2 - G) below it and the origin
+	## goes (G - H/2) up.
 	##
-	## Verified per sheet: this keeps every one of the nine ground rows exactly
-	## at y = 0. Do not "fix" the sign without checking that again.
-	return (ground_row_px - cell_height * 0.5) * pixel_size
-
+	## That is only true for a sprite standing upright in the world. This one is
+	## `billboard = 1`, so the quad stands perpendicular to the CAMERA, which is
+	## pitched 8 deg down - his feet hang half*sin(8) = 0.156 m toward the camera
+	## AND (1 - cos 8) of the half-height BELOW the origin. Uncorrected, 7 cm of
+	## him sat inside the floor and his boots painted onto the slab's front face,
+	## which reads as "he is standing too low" and is exactly what was reported.
+	##
+	## Solved exactly rather than approximated. The drawing is laid out along the
+	## quad's own up axis, and one cell row is `pixel_size` along that axis. The
+	## ground row sits (G - H/2) rows BELOW THE CENTRE - not G rows from the top
+	## of a cell whose origin is its centre - so its world height under the
+	## camera's tilt is that many rows times pixel_size times cos(pitch), and
+	## putting it on the floor means the centre goes exactly that far up:
+	##
+	##     sprite.position.y = (G - H/2) * pixel_size * cos(pitch)
+	##
+	## Three earlier attempts each got a different term wrong and each left him
+	## visibly wrong in a different way: forgetting the tilt buried 10.3 cm of
+	## him, correcting only the origin offset buried 9.3 cm, and using G where
+	## (G - H/2) belongs lifted him 1.1 m into the air.
+	return (ground_row_px - cell_height * 0.5) * pixel_size * cos(CAMERA_PITCH)
 
 func metres_per_pixel(body_height_m: float, reference_ink_px: float) -> float:
 	## Metres per *cell* pixel for a character whose standing figure measures

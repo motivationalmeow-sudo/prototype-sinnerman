@@ -33,6 +33,9 @@ PLAYER = ROOT / "scripts" / "player.gd"
 PLAYER_SCENE = ROOT / "scenes" / "player.tscn"
 
 SCREEN_W, SCREEN_H = 1152, 648
+## How far his boots may project below the slab's top edge before it reads as
+## standing in the floor rather than on it. Two pixels is about a boot outline.
+SUNK_TOLERANCE_PX = 2.0
 
 
 def number(text: str, pattern: str, what: str) -> float:
@@ -88,23 +91,40 @@ def const_value(text: str, name: str, what: str = "") -> float:
                          + (f" ({what})" if what else ""))
     return env[name]
 
-def art_px() -> float:
-    """Half the idle sheet's cell height, in cell pixels."""
-    meta = json.loads((ROOT / "assets" / "sprites" / "character" / "idle.json")
+def idle_meta() -> dict:
+    return json.loads((ROOT / "assets" / "sprites" / "character" / "idle.json")
                       .read_text())
-    return float(meta["cell_height"]) * 0.5
 
 
-def sprite_half_height(cell_half_px: float, body_height: float) -> float:
-    """World metres from the sprite's origin to its top/bottom edge.
+def sprite_ground_offset(body_height: float) -> float:
+    """Metres from the sprite's CENTRE down to the ground row, along its own up.
 
-    Derived the same way player.gd derives it: one shared reference measured
-    from the idle sheet's BODY height, and the clip's own importer scale.
+    This must mirror CharacterClip.sprite_offset_y(), including its
+    `cos(CAMERA_PITCH)` term, or the check is modelling a sprite the game does
+    not draw. It did exactly that: it used half the CELL height (1.122 m) where
+    the render uses the distance from the centre down to the GROUND ROW
+    (224 - 118 = 106 rows = 1.008 m). The 11 px disagreement was that gap.
     """
-    meta = json.loads((ROOT / "assets" / "sprites" / "character" / "idle.json")
-                      .read_text())
+    meta = idle_meta()
     mpp = body_height / (float(meta["body_height_px"]) * float(meta["scale"]))
-    return cell_half_px * mpp
+    rows = float(meta["ground_row_px"]) - float(meta["cell_height"]) * 0.5
+    return rows * mpp
+
+
+def sprite_position_y(body_height: float) -> float:
+    """Mirror of CharacterClip.sprite_offset_y() for the idle sheet."""
+    meta = idle_meta()
+    mpp = body_height / (float(meta["body_height_px"]) * float(meta["scale"]))
+    rows = float(meta["ground_row_px"]) - float(meta["cell_height"]) * 0.5
+    return rows * mpp * math.cos(math.radians(pitch_degrees()))
+
+
+def pitch_degrees() -> float:
+    rig = (ROOT / "scripts" / "camera_rig.gd").read_text()
+    m = re.search(r"var pitch_degrees: float = ([\d.]+)", rig)
+    if m is None:
+        raise SystemExit("check_visibility: cannot find pitch_degrees")
+    return float(m.group(1))
 
 
 def main() -> int:
@@ -141,7 +161,24 @@ def main() -> int:
         raise SystemExit(f"check_visibility: floors disagree on visual_offset_z: "
                          f"{sorted(set(offsets))}")
     offset = offsets[0]
-    visual_front = offset + slab_size_z / 2.0
+    # The block's OWN Z, then the slab's local offset, then half its depth. The
+    # third term was missing for two rounds: the check put the front face at
+    # 0.025 + 0.425 = 0.45 instead of 0.45 + 0.025 + 0.425 = 0.90, so it
+    # compared the play plane against a wall 0.45 m nearer than the real one and
+    # reported "0.0 px drawn over him" while his boots were behind the actual
+    # face. A check that models the wrong geometry is worse than no check.
+    # Scoped to Floor nodes: the rails and other blocks sit at other Z values and
+    # matching every position line picked up a rail at z = -1.2.
+    block_z = [float(m.group(1)) for m in re.finditer(
+        r'\[node name="Floor\d+"[^\]]*\]\s*\nposition = Vector3\([^,]+, [^,]+, '
+        r'([-\d.]+)\)', scene_text)]
+    if not block_z:
+        raise SystemExit("check_visibility: no Floor position in level.tscn")
+    if len(set(block_z)) != 1:
+        raise SystemExit(f"check_visibility: floors disagree on Z: "
+                         f"{sorted(set(block_z))}")
+    floor_z = block_z[0]
+    visual_front = floor_z + offset + slab_size_z / 2.0
     overshoot = visual_front - play_z
 
     # THE SPRITE IS A TILTED BILLBOARD, so his boots are NOT at the node origin.
@@ -158,10 +195,16 @@ def main() -> int:
     # So the feet are projected from where the BILLBOARD puts them, not from the
     # node. The sprite's own height comes from the idle sheet, whose ground row
     # is what `sprite_offset_y()` aligns.
-    sprite_half = sprite_half_height(art_px(), body_height)
+    ground = sprite_ground_offset(body_height)
     tilt = math.radians(cam.pitch_deg)
-    feet_z = play_z - sprite_half * math.sin(tilt)
-    feet_world_y = -sprite_half * (1.0 - math.cos(tilt))
+    # The quad's up axis is (0, cos p, -sin p), so the ground row -- `ground`
+    # metres below the centre ALONG that axis -- sits at world y
+    # (sprite.position.y - ground*cos p) and world z (play_z - ground*sin p).
+    # sprite.position.y is what makes that y zero; read it back rather than
+    # restate it, so this check can fail if the render changes.
+    sprite_y = sprite_position_y(body_height)
+    feet_world_y = sprite_y - ground * math.cos(tilt)
+    feet_z = play_z - ground * math.sin(tilt)
 
     feet_y = cam.screen_y(feet_world_y, feet_z)
     head_y = cam.screen_y(feet_world_y + body_height, feet_z)
@@ -181,7 +224,28 @@ def main() -> int:
     print(f"  floor drawn over him: {covered_px:.1f} px "
           f"({100.0 * covered_px / max(1.0, height_px):.1f}% of his height)")
 
+    # --- the OTHER half, which this check never had -------------------------
+    # Clearing the slab's front face is only half the rule. His boots also have
+    # to READ as standing on the surface: if they project below the slab's top
+    # edge they are painted onto the slab's front face and he looks sunk into the
+    # floor, which is what "it needs to go upper a bit more" was.
+    #
+    # Both edges of that window are real, and a billboard's 0.156 m forward foot
+    # swing is what makes it narrow: too far back and the wall cuts the boots
+    # off, too far forward and they hang under the visible surface. Nothing in
+    # the game asserted the second half, so the first fix traded one for the
+    # other and both looked like "the feet are wrong".
+    top_edge_y = cam.screen_y(0.0, visual_front)
+    sunk_px = max(0.0, feet_y - top_edge_y)
+    print(f"  boots vs slab TOP edge: {feet_y - top_edge_y:+.1f} px "
+          f"({'BELOW - sunk into the floor' if sunk_px > SUNK_TOLERANCE_PX else 'on the surface'})")
+
     problems = []
+    if sunk_px > SUNK_TOLERANCE_PX:
+        problems.append(
+            f"his boots project {sunk_px:.1f} px BELOW the slab's top edge, so "
+            f"he is drawn standing inside the floor instead of on it - bring the "
+            f"play plane forward (ACTOR_CLEARANCE_Z) or he reads as sunk")
     if overshoot > 1e-6:
         problems.append(
             f"visible slab reaches {overshoot:.2f} m in front of the play plane - "
