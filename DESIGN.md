@@ -167,6 +167,14 @@ just asserted here.
 - **The roll and the dash are one verb.** `dash_style` is Roll: 15.5 m/s for
   0.2 s = 3.10 m, 3.5x the running pace, with i-frames through the whole
   window. You slip *past* hounds, not through damage.
+- **The play plane puts the BOOTS on the slab's near edge, not the node.** A
+  `billboard = 1` sprite leans back with the camera, so the character's boots
+  sit `ground·sin(8°)` = 0.140 m *behind* his node and his head the same amount
+  in front. The node therefore stands 0.140 m in front of the slab's front face
+  (`PLAY_Z` = 1.04), which lands the boots exactly on the face: level with the
+  near edge on screen, in front of the wall, nothing drawn over them.
+  `check_visibility.py` fails on all three neighbours — boots sunk below the
+  near edge, boots behind the wall, or slab drawn over him.
 - **The play plane is derived from the slab, never typed in.** Actors stand
   `FLOOR_Z + VISUAL_OFFSET_Z + SLAB_SIZE_Z/2 + ACTOR_CLEARANCE_Z` = **1.20 m**,
   i.e. 0.30 m in front of the floor's front face. Two reasons, both learned by
