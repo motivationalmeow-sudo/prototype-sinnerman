@@ -190,18 +190,39 @@ func is_stunned() -> bool:
 	return _stun_left > 0.0
 
 
-func _gap_ahead(dir_x: float) -> float:
-	## How far the floor runs out in the direction of travel, up to 4 m.
+func _has_footing(dir_x: float) -> bool:
+	## Is there floor one step ahead in this direction, at foot level? One step
+	## is 0.45 m, a little wider than the collider, so a hound cannot stand with
+	## its centre over solid ground and its far edge over nothing.
+	var feet: float = global_position.y
+	var x: float = global_position.x + signf(dir_x) * 0.45
+	var query := PhysicsRayQueryParameters3D.create(
+		Vector3(x, feet + 0.35, global_position.z),
+		Vector3(x, feet - 0.9, global_position.z))
+	query.collision_mask = 2
+	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func _gap_ahead(dir_x: float, reach: float = 4.0) -> float:
+	## How far the floor runs out in the direction of travel, up to `reach`.
 	## Returns 0.0 when there is ground under the next step, and a large number
 	## when there is no floor at all, so callers can treat it as "do not go".
+	##
+	## The probe starts at the FOOT LINE (global_position.y), not 0.6 m below it.
+	## Probing below the feet meant a hound standing on a raised slab saw the
+	## slab's own top surface at a lower level as "floor" all the way over the
+	## edge, so it walked off ledges with no warning - the one case the gap test
+	## exists to prevent.
 	if absf(dir_x) < 0.05:
 		return 0.0
-	var probe := Vector3(global_position.x, global_position.y - 0.6, global_position.z)
+	var feet: float = global_position.y
+	var probe := Vector3(global_position.x, feet, global_position.z)
 	var travel: float = signf(dir_x)
-	for step in range(1, 9):
+	var span: float = minf(reach, 4.0)
+	for step in range(1, int(span / 0.5) + 1):
 		var x: float = probe.x + travel * step * 0.5
 		var query := PhysicsRayQueryParameters3D.create(
-			Vector3(x, probe.y + 1.2, probe.z), Vector3(x, probe.y - 1.2, probe.z))
+			Vector3(x, feet + 0.35, probe.z), Vector3(x, feet - 1.2, probe.z))
 		query.collision_mask = 2
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		if hit.is_empty():
@@ -253,6 +274,14 @@ func _physics_process(delta: float) -> void:
 	# straight at the player. Separation still matters so a pack does not
 	# collapse into one silhouette.
 	var desired_x: float = dir_x
+	# Separation is CLAMPED so it can never outvote the chase.
+	#
+	# It used to sum freely: two hounds crowding the same side added up to 4.4 m
+	# of push against a chase vector of 1.0, so a hound in a pack walked away
+	# from the player entirely. The player's report was "they walk the opposite
+	# direction", and that is exactly what the arithmetic did. Separation now
+	# nudges the heading; it never reverses it.
+	var push: float = 0.0
 	for other in get_tree().get_nodes_in_group("enemies"):
 		if other == self:
 			continue
@@ -261,7 +290,8 @@ func _physics_process(delta: float) -> void:
 			continue
 		var dx: float = global_position.x - other_node.global_position.x
 		if absf(dx) < separation_radius and absf(dx) > 0.01:
-			desired_x += signf(dx) * (1.0 - absf(dx) / separation_radius) * separation_strength
+			push += signf(dx) * (1.0 - absf(dx) / separation_radius)
+	desired_x = dir_x + clampf(push * separation_strength, -0.55, 0.55)
 
 	# A little animal wobble in the run cadence.
 	_wobble_phase += delta * 5.0
@@ -269,10 +299,19 @@ func _physics_process(delta: float) -> void:
 
 	# Stop at the lip of a gap too wide to clear. Without this they walk in and
 	# the gaps become a hound disposal system instead of an escape route.
-	var gap: float = _gap_ahead(desired_x)
 	var want_x: float = clampf(desired_x, -1.0, 1.0)
-	if gap > max_hop_gap:
-		want_x = -want_x * 0.35        # back off from the edge and pace
+	# LEDGE SAFETY, decided by standing where the hound is ABOUT to be rather
+	# than by what is under it now. `_gap_ahead` goes back to the foot line, so
+	# a hound on a slab finally notices its own edge; and a want_x that would
+	# carry it over the lip is vetoed outright instead of being reversed into a
+	# creep, which is how they used to shuffle over the edge anyway.
+	if is_on_floor():
+		var travel_dir: float = signf(want_x)
+		if absf(travel_dir) > 0.01 and not _has_footing(travel_dir):
+			want_x = 0.0
+			# Reeling at the lip: hold still and look at the player rather than
+			# pacing back and forth across it.
+			velocity.x = move_toward(velocity.x, 0.0, acceleration * 2.0 * delta)
 	velocity.x = move_toward(velocity.x, want_x * _speed * speed_scale,
 		acceleration * delta)
 	# Keep the pack on the play plane.
@@ -297,7 +336,13 @@ func _physics_process(delta: float) -> void:
 	# Billboard: face the camera, but mirror to face the way it runs,
 	# and bob its feet so it reads as a trot.
 	if sprite != null and absf(velocity.x) > 0.2:
-		var should_face_left: bool = velocity.x < 0.0
+		# Face the PLAYER, not the direction of travel.
+		#
+		# Facing the velocity meant a hound shoved backwards by separation, or
+		# backing off a ledge, turned its back on the player and read as
+		# "walking the opposite direction" even when its chase was correct. A
+		# hound's eyes should never leave what it is hunting.
+		var should_face_left: bool = dist_x < 0.0
 		if should_face_left != _face_left:
 			_face_left = should_face_left
 			sprite.flip_h = _face_left
