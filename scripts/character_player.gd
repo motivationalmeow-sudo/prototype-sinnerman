@@ -46,6 +46,9 @@ const UPDATE_DISCRETE: Animation.UpdateMode = Animation.UPDATE_DISCRETE
 
 ## Clips by animation name (`run`, `jump`, ...), for the presentation numbers.
 var clips: Dictionary = {}
+## The clip currently holding a pose instead of finishing. One at a time: a
+## hold is released by playing anything else.
+var _held_clip: String = ""
 ## Authored timing per clip, so a clip pinned to a gameplay window (a 0.18 s
 ## dash) can be put back to its drawn speed for normal use. Without this a leap
 ## leaves the jump sheet stretched for every later jump.
@@ -129,11 +132,24 @@ func play_looping(anim_name: String) -> void:
 	## loop mode on so a held direction never stalls on the last frame.
 	if not has_clip(anim_name):
 		return
+	_release_hold()
 	if current_animation != anim_name:
 		play(anim_name)
+	# Flip the engine's loop mode on, but NEVER off: this is locomotion, and it
+	# is called for walk / run / idle, which are all drawn to repeat.
+	#
+	# The jump sheet also came through here, so an 8-frame one-shot drawn as
+	# rise -> apex -> fall was wrapped and looped, and the character re-coiled
+	# into a crouch every half second while airborne. Whether a sheet loops is
+	# the ARTIST'S answer, already written in its JSON (`loop: false`), and the
+	# loader honours it at build time. This line was overwriting that answer.
 	var anim := get_animation(anim_name)
-	if anim != null and anim.loop_mode == LOOP_NONE:
+	if anim != null and clip_loops(anim_name) and anim.loop_mode == LOOP_NONE:
 		anim.loop_mode = LOOP_LINEAR
+	# One-way on purpose. A non-looping sheet handed to this function is left
+	# exactly as the art drew it: silently switching it to LOOP_NONE would make
+	# a one-shot played through the wrong function look like a correct
+	# one-shot, and hide the mistake. tools/check_loops.py rejects the call.
 
 
 func play_once(anim_name: String) -> void:
@@ -146,6 +162,36 @@ func play_once(anim_name: String) -> void:
 	if anim != null:
 		anim.loop_mode = LOOP_NONE
 	play(anim_name)
+
+
+func play_once_and_hold(anim_name: String) -> void:
+	## Play a one-shot sheet through once, then stop on its LAST drawing.
+	##
+	## Not `play_once` plus a timer: LOOP_NONE genuinely halts the clip, with
+	## `speed_scale` still applied, so a clip already pinned to a gameplay window
+	## stays pinned and the freeze lands at the end of that window rather than at
+	## the end of the drawing. That is the whole reason this is not a Timer -
+	## the leap stretches the jump sheet to 0.55 s, and a separate clock would
+	## have to duplicate that number to agree with it.
+	if not has_clip(anim_name):
+		return
+	_held_clip = anim_name
+	play_once(anim_name)
+
+
+func clip_loops(anim_name: String) -> bool:
+	## Whether the ARTIST drew this sheet to repeat. The JSON is the only
+	## authority; nothing in the game may decide a one-shot should loop.
+	var c := clip(anim_name)
+	return c != null and c.loops
+
+
+func is_holding(anim_name: String) -> bool:
+	return _held_clip == anim_name and current_animation == anim_name
+
+
+func _release_hold() -> void:
+	_held_clip = ""
 
 
 func reset_timing(anim_name: String) -> void:

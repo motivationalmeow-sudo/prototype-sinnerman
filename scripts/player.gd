@@ -161,19 +161,16 @@ const VERB_KEYS: Dictionary = {
 @export var leap_distance: float = 2.6
 @export var leap_duration: float = 0.55
 @export var leap_cooldown: float = 2.4
-## A hound closer than this when the leap lifts off gets vaulted and staggered.
 ## A hound this close when the leap lifts off gets vaulted and staggered.
 @export var vault_range: float = 1.7
 
 # --- The guard: held, one drawn bite long, and it BREAKS on a bite --------
-## How long the flinch sheet is stretched to fill the guard. The guard lasts
-## exactly as long, so the drawing ends when the protection does.
+## The flinch sheet is stretched to fill the guard, which lasts this long.
 @export var brace_duration: float = 0.6
 @export var brace_cooldown: float = 2.2
-## Shuffling while guarded, at this fraction of his pace: a guard that roots
-## him completely is a free hit with extra steps.
+## Shuffling while guarded: a guard that roots him is a free hit, extra steps.
 @export var brace_move_scale: float = 0.45
-## Bites one guard eats before breaking: a saved heart, not a stance.
+## Bites one guard eats before it breaks: a saved heart, not a stance.
 @export var brace_absorb_hits: int = 1
 
 # --- Attack (attack sheet): smite the hounds back --------------------------
@@ -210,7 +207,7 @@ var _leap_left: float = 0.0
 var _leap_cooldown_left: float = 0.0
 var _leap_dir: Vector3 = Vector3.FORWARD
 var _brace_left: float = 0.0
-## True from the moment the guard goes up until it is released or broken.
+## The guard is up. See _lower_brace() for the three ways it ends.
 var _brace_held: bool = false
 var _brace_absorb_left: int = 0
 var _brace_cooldown_left: float = 0.0
@@ -322,14 +319,12 @@ func _setup_character() -> void:
 	if sword != null and not sword.changed.is_connected(_on_sword_changed):
 		sword.changed.connect(_on_sword_changed)
 	_refresh_strike_window()
-	# Reached from a sword swap too, which is what un-freezes the sprite after
+	# Also reached from a sword swap, which is what un-freezes the sprite after
 	# the old library was thrown away.
-	var start_clip: String = _idle_anim
 	if not is_on_floor() and not _dying and not _jump_anim.is_empty():
-		start_clip = _jump_anim
-	_current_anim = start_clip
-	_apply_clip(start_clip)
-	char_player.play_looping(start_clip)
+		_play_airborne(_jump_anim)
+	else:
+		_play_locomotion(_idle_anim)
 
 
 func _refresh_strike_window() -> void:
@@ -522,9 +517,8 @@ func try_leap() -> void:
 
 
 func try_brace() -> void:
-	## He plants; the first bite costs him nothing, then the guard breaks.
-	## HELD, not a tap: as a one-shot, pressing again mid-guard returned early,
-	## so re-upping meant waiting out the window AND a 2.2 s cooldown.
+	## He plants; the first bite costs him nothing, then the guard breaks. HELD,
+	## not a tap: as a one-shot, re-upping meant outlasting window AND cooldown.
 	if not active or _dying or _brace_held or _brace_cooldown_left > 0.0:
 		return
 	if _reaction_playing or _is_dashing or _leap_left > 0.0:
@@ -606,8 +600,8 @@ func _retime(clip_name: String, duration: float) -> void:
 
 
 func _tick_brace(delta: float) -> void:
-	## `brace_duration` stretches the DRAWN flinch to fill the guard and the
-	## guard lasts exactly as long, so the pose ends when the protection does.
+	## `brace_duration` stretches the drawn flinch to fill the guard, which lasts
+	## exactly as long: the pose ends when the protection does.
 	if not _brace_held:
 		return
 	_brace_left = maxf(0.0, _brace_left - delta)
@@ -616,9 +610,8 @@ func _tick_brace(delta: float) -> void:
 
 
 func _lower_brace() -> void:
-	## Release, a spent charge, or the clock running out: the only way out. It
-	## releases the reaction lock and starts the cooldown as well, so no caller
-	## can leak either.
+	## Release, a spent charge, or time up: the only way out - it releases the
+	## lock and starts the cooldown, so no caller can leak either.
 	if not _brace_held:
 		return
 	_brace_held = false
@@ -630,7 +623,7 @@ func _lower_brace() -> void:
 
 
 func brace_fraction() -> float:
-	## Full WHILE the guard is up. It used to read 0.0 then - empty at the one
+	## Full WHILE the guard is up - it used to read 0.0 then, empty at the one
 	## moment the verb was doing something.
 	if _brace_held:
 		return 1.0
@@ -712,8 +705,8 @@ func play_hit(from_position: Vector3) -> void:
 
 
 func play_dash_visual() -> void:
-	## The dash pose, chosen by `dash_style` (Slide / Roll) and stretched to the
-	## dash window, so it can never outlive the i-frames it represents.
+	## The pose for `dash_style` (Slide / Roll), stretched to the dash window so
+	## it can never outlive the i-frames it represents.
 	if _dying:
 		return
 	# Fall back to whichever sheet actually exists.
@@ -807,8 +800,8 @@ func _process(_delta: float) -> void:
 	# from VERB_KEYS, so it can never disagree with the InputMap binding.
 	if _just_pressed("leap", _verb_key("leap")):
 		try_leap()
-	# The guard is HELD: read every frame, so a bite breaks it early and the key
-	# can re-raise it the moment the cooldown clears.
+	# HELD: read every frame, so a bite breaks it early and the cooldown alone
+	# decides when it can go up again.
 	if KeyBindings.pressed("brace", [_verb_key("brace")]):
 		try_brace()
 	elif _brace_held:
@@ -827,11 +820,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	## actions set up in main.gd and read in _process.
 	##
 	## This used to also map a physical KEY_SPACE to the dash, on top of
-	## `dash` = Shift. So one press of space jumped *and* dashed: the keyboard had
-	## two binding paths, and only one of them knew what space was for.
+	## `dash` = Shift, so one press jumped *and* dashed: two binding paths for
+	## the keyboard, only one of them knowing what space was for.
 	##
 	## Left swings, right rolls, the wheel draws: the mouse is the FIGHT hand.
-	## Before the wheel a mouse-only player could not reach the sword at all.
 	if not active:
 		return
 	if event is InputEventMouseButton:
@@ -1007,8 +999,7 @@ func _physics_process(delta: float) -> void:
 		if absf(input_dir.x) < 0.05:
 			accel = ground_deceleration
 		# The shove REPLACES ground control. Added on top it fed back through
-		# move_toward every frame: one bite reached 20.8 m/s and slid him 11 m,
-		# two rooms and out of an arena that had just started.
+		# move_toward every frame: one bite slid him 11 m, through two rooms.
 		var driven: float = move_toward(velocity.x, wanted_speed, accel * delta)
 		velocity.x = _knockback.x if absf(_knockback.x) > 0.05 else driven
 		# Walk one way, look that way. Gated on real input rather than velocity so
@@ -1044,7 +1035,7 @@ func _physics_process(delta: float) -> void:
 
 	# Gait from the speed this frame was STEERED at, not the measured one: the
 	# measured version lagged a frame and divided lean and cadence by the full
-	# pace, which is a slowed-down run - "always running" with the art innocent.
+	# pace, which is what "always running" looks like when the art is innocent.
 	var planar_speed: float = _steer_speed
 	_moving = planar_speed > 0.4
 	_update_locomotion_anim(planar_speed)
@@ -1059,9 +1050,8 @@ func _physics_process(delta: float) -> void:
 		# Read the frame the AnimationPlayer is actually showing; the strike
 		# windows are fractions of this clip.
 		var progress: float = char_player.current_progress(_attack_anim)
-		# Read from the drawn art: the swing is six frames with THE ARC third,
-		# so the strike lands when playback enters it. A fixed 0.42 was tuned
-		# against a 13-frame placeholder and landed a frame late on this strip.
+		# Read from the drawn art (the arc is the third of six frames), never a
+		# fixed number.
 		var window: float = _strike_window
 		if progress >= window:
 			_attack_hits_left -= 1
@@ -1201,15 +1191,16 @@ func _fall(delta: float) -> void:
 
 
 func _update_inactive_pose() -> void:
-	## The menu left the last clip looping, so a player who stepped off the spawn
-	## ledge showed the jump strip on a loop before the run had started.
+	## Before the run starts: idle on the ground, the held jump pose in the air.
+	## The same one-shot rule as in play - the jump sheet may not wrap.
 	var wanted: String = _idle_anim if is_on_floor() else _jump_anim
 	if _dying or char_player == null or wanted.is_empty() \
 			or _current_anim == wanted:
 		return
-	_current_anim = wanted
-	_apply_clip(wanted)
-	char_player.play_looping(wanted)
+	if is_on_floor():
+		_play_locomotion(wanted)
+	else:
+		_play_airborne(wanted)
 
 
 func _do_jump() -> void:
@@ -1236,17 +1227,15 @@ func _track_fall(_delta: float) -> void:
 
 
 func _update_locomotion_anim(planar_speed: float) -> void:
-	## Walk / run / idle, or the jump sheet while airborne.
-	##
-	## Airborne takes priority: in a side view the legs must not keep jogging
-	## through a jump, and the jump sheet is the only cue for how high he is.
+	## Walk / run / idle, or the jump sheet while airborne. The jump sheet is one
+	## drawn arc, played once and HELD - see character_player.play_looping().
 	if _current_anim.is_empty() or _dying or _reaction_playing:
 		return
 	if not _dying and not is_on_floor() and not _jump_anim.is_empty():
 		if _current_anim != _jump_anim:
-			_play_locomotion(_jump_anim)
-			# The leap's own timing already owns the sheet; if we got here that
-			# is because he jumped normally, so give it the authored speed.
+			# The leap's own timing already owns the sheet; if we got here it is
+			# an ordinary jump, so play it at the authored rate and hold.
+			_play_airborne(_jump_anim)
 		return
 	var wanted: String = _movement_anim(planar_speed)
 	if wanted.is_empty():
@@ -1263,6 +1252,17 @@ func _play_locomotion(clip_name: String) -> void:
 	_current_anim = clip_name
 	_apply_clip(clip_name)
 	char_player.play_looping(clip_name)
+
+
+func _play_airborne(clip_name: String) -> void:
+	## One-shot, then hold. `speed_scale` belongs to the AnimationPlayer, not the
+	## clip, so the reset matters: without it a jump after a dash runs at 1.45x.
+	if clip_name.is_empty():
+		return
+	_current_anim = clip_name
+	_apply_clip(clip_name)
+	char_player.reset_timing(clip_name)
+	char_player.play_once_and_hold(clip_name)
 	# Normal use wants the drawn speed, even if a leap or dash stretched this
 	# clip to a gameplay window earlier in the run.
 	char_player.reset_timing(clip_name)

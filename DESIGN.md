@@ -159,6 +159,10 @@ just asserted here.
 - **The roll and the dash are one verb.** `dash_style` is Roll: 15.5 m/s for
   0.2 s = 3.10 m, 3.5x the running pace, with i-frames through the whole
   window. You slip *past* hounds, not through damage.
+- **A sheet loops only if the art says so.** `loop` in each strip's JSON is the
+  only authority: idle / walk / run wrap, everything else (jump, roll, slide,
+  swing, flinch, death) plays once and stops on its last drawing. The jump is
+  one drawn arc - coil, rise, hang, apex, fall - so it is held, not wrapped.
 - **The guard is held, and it breaks.** Hold Q: he plants, shuffles at 45% pace,
   and the first bite costs nothing but ends the guard and starts a 2.2 s
   cooldown. A guard is a saved heart, not a stance to live in.
