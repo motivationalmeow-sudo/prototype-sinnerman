@@ -97,6 +97,26 @@ def checkpoints() -> list[float]:
     return [x for x, _y, _z in _positions("Checkpoints")]
 
 
+def rails() -> list[tuple[float, float]]:
+    """Every invisible end rail as (centre_x, half_width).
+
+    A rail is a Block with `visible_block = false`: an 8 m tall wall on the
+    solid layer with nothing drawn. It is legal and it is invisible, which is
+    exactly why one sat in the middle of the corridor for months.
+    """
+    out = []
+    for m in re.finditer(
+            r'\[node name="Rail\d+" parent="Floors" instance=ExtResource\("2"\)\]\n'
+            r'position = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n'
+            r'visible_block = false\n'
+            r'size = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)',
+            _text()):
+        cx = float(m.group(1))
+        sx = float(m.group(4))
+        out.append((cx, sx * 0.5))
+    return out
+
+
 def ground_height_at(x: float, spans: list[tuple[float, float, float]]) -> float:
     best = -1.0
     for x0, x1, top in spans:
