@@ -82,6 +82,8 @@ func _ready() -> void:
 	player.smote.connect(_on_smote)
 	player.brace_absorbed.connect(_on_brace_absorbed)
 	player.hit.connect(_on_player_hit)
+	player.jumped.connect(func() -> void: audio.play("jump"))
+	player.landed.connect(func() -> void: audio.play("land"))
 	player.died.connect(_on_player_died)
 	player.fell_out_of_level.connect(_on_fell_out_of_level)
 	portal.player_entered.connect(_on_portal_entered)
@@ -101,6 +103,7 @@ func _ready() -> void:
 	hud.set_best(_best_text())
 	hud.show_start_panel(_best_text())
 	state = State.MENU
+	audio.play_music("menu")
 
 
 func _process(delta: float) -> void:
@@ -159,6 +162,7 @@ func start_run() -> void:
 		_spawn_enemy()
 
 	state = State.PLAYING
+	audio.play_music("chase")
 	hud.hide_panels()
 	hud.set_souls(souls_collected, souls_required)
 	hud.set_time(0.0)
@@ -217,6 +221,9 @@ func _on_player_hit() -> void:
 
 func _on_player_died() -> void:
 	state = State.DEAD
+	# Let the lose sting land in silence, then the calm bed comes back under the
+	# panel so the end screen is not a dead room.
+	audio.stop_music()
 	audio.play("lose")
 	if camera_rig != null:
 		camera_rig.add_shake(1.4)
@@ -232,12 +239,14 @@ func _on_player_died() -> void:
 	hud.show_dead_panel(
 		"Souls collected:  %d / %d\nTime survived:  %s\n\n%s\n\nPress R or click below for a new floor."
 		% [souls_collected, souls_required, _format_time(run_time), _best_text()])
+	audio.play_music("menu")
 
 
 func _on_portal_entered() -> void:
 	if state != State.PLAYING:
 		return
 	state = State.WIN
+	audio.stop_music()
 	audio.play("win")
 	_wins += 1
 	if _best_time <= 0.0 or run_time < _best_time:

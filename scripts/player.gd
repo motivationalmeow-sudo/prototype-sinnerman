@@ -193,6 +193,7 @@ var _reference_ink_px: float = 0.0
 @onready var char_player: CharacterPlayer = $AnimationPlayer
 @onready var glow: OmniLight3D = $Glow
 @onready var trail: CPUParticles3D = $DashTrail
+@onready var smite_arc: CPUParticles3D = $SmiteArc
 
 
 func _ready() -> void:
@@ -290,6 +291,26 @@ func _set_facing(direction: float) -> void:
 		sprite.flip_h = wanted < 0.0
 
 
+func _play_smite_arc() -> void:
+	## The visible swing.
+	##
+	## The attack sheet is drawn front-on: shoulders square to the camera, both
+	## arms out symmetrically. Mirroring it for direction achieves nothing,
+	## because the pose has no direction to mirror - so the *strike* is carried by
+	## a burst travelling the way he is facing instead of by the drawing. Fire it
+	## at the start of the swing, where the hit windows are, so the flash and the
+	## knockback are the same event.
+	if smite_arc == null:
+		return
+	var dir: float = _attack_facing.x
+	# Sit the burst just in front of the hand, pointing the way he swings. The box
+	# extents are authored in the scene, so they are not restated here.
+	smite_arc.position.x = 0.45 * dir
+	smite_arc.direction = Vector3(dir, 0.0, 0.0)
+	smite_arc.restart()
+	smite_arc.emitting = true
+
+
 func try_leap() -> void:
 	## Vault a hound. Unlike the dash (i-frames, 0.18 s), the leap covers ground
 	## for longer and staggers whatever it clears — so it answers a hound that is
@@ -349,6 +370,7 @@ func try_attack() -> void:
 	# the hit windows must not wander if the mouse drifts mid-animation.
 	_attack_facing = Vector3(_aim_direction(), 0.0, 0.0)
 	_set_facing(_attack_facing.x)
+	_play_smite_arc()
 	_play_reaction(_attack_anim)
 
 

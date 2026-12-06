@@ -92,6 +92,12 @@ def main():
     write_wav("lose.wav", sequence([392.0, 329.63, 261.63, 196.0], 0.2, 0.45))
     # UI click.
     write_wav("click.wav", tone(880, 0.07, 0.35))
+    # Jump: a short upward blip. Fires on every press, so it is quiet and quick
+    # - a jump sound you notice on the tenth jump is a jump sound too loud.
+    write_wav("jump.wav", tone(330, 0.10, 0.30, freq_end=520))
+    # Land: a soft low thud with the sharp edge filed off.
+    write_wav("land.wav", mix(tone(140, 0.09, 0.28, freq_end=90),
+                              noise(0.06, 0.10)))
 
 
 if __name__ == "__main__":
