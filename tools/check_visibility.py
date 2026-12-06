@@ -26,6 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LEVEL = ROOT / "scripts" / "level.gd"
+LEVEL_SCENE = ROOT / "scenes" / "level.tscn"
 RIG = ROOT / "scripts" / "camera_rig.gd"
 PLAYER = ROOT / "scripts" / "player.gd"
 PLAYER_SCENE = ROOT / "scenes" / "player.tscn"
@@ -84,12 +85,18 @@ def main() -> int:
     # Read the offset the level actually applies, and evaluate it, rather than
     # restating the rule here: a check that recomputes the invariant instead of
     # reading it cannot fail, and this one silently passed a regression.
-    m = re.search(r'block\.set\("visual_offset_z",\s*([^)\n]+)\)', level)
-    if not m:
-        raise SystemExit("check_visibility: cannot find visual_offset_z in level.gd")
-    expr = m.group(1).strip()
-    offset = eval(expr, {"__builtins__": {}}, {  # noqa: S307 - own source, fixed names
-        "PLAY_Z": play_z, "SLAB_SIZE_Z": slab_size_z, "SLAB_DEPTH": slab_depth})
+    # Read the offset the blocks ACTUALLY carry in the scene, not a formula
+    # recomputed here: a check that restates the invariant can never fail.
+    scene_text = LEVEL_SCENE.read_text()
+    offsets = [float(v) for v in
+               re.findall(r"visual_offset_z = ([-\d.]+)", scene_text)]
+    if not offsets:
+        raise SystemExit("check_visibility: no Floor block sets visual_offset_z "
+                         "in scenes/level.tscn")
+    if len(set(offsets)) != 1:
+        raise SystemExit(f"check_visibility: floors disagree on visual_offset_z: "
+                         f"{sorted(set(offsets))}")
+    offset = offsets[0]
     visual_front = offset + slab_size_z / 2.0
     overshoot = visual_front - play_z
 

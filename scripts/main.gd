@@ -327,7 +327,7 @@ func _spawn_souls() -> void:
 	## the rest drawn at random from the same authored list. That keeps the run
 	## learnable (screen 2 always costs you the climb) while stopping it becoming
 	## the same muscle memory every time.
-	var spots: Array = level.SOUL_SPOTS.duplicate()
+	var spots: Array = level.soul_spots.duplicate()
 	spots.shuffle()
 
 	# One per ZONE first, so no run can finish without crossing all four
@@ -336,7 +336,7 @@ func _spawn_souls() -> void:
 	var chosen: Array = []
 	for zone in 4:
 		for spot in spots:
-			var x: float = float((spot as Array)[0])
+			var x: float = (spot as Vector3).x
 			if level.zone_at(x) == zone and not chosen.has(spot):
 				chosen.append(spot)
 				break
@@ -349,20 +349,11 @@ func _spawn_souls() -> void:
 			chosen.append(spot)
 
 	for spot in chosen:
-		_place_pickup(Pickup.Kind.SOUL, spot)
+		_spawn_pickup(Pickup.Kind.SOUL, spot)
 
 	for i in heart_count:
-		if i < level.HEART_SPOTS.size():
-			_place_pickup(Pickup.Kind.HEART, level.HEART_SPOTS[i])
-
-
-func _place_pickup(kind: Pickup.Kind, spot: Array) -> void:
-	## A spot is [x, height above whatever is under it], so a soul on a ledge
-	## sits on the ledge and a soul over a gap hangs in the air where the jump
-	## passes — no second set of coordinates to keep in sync with the level.
-	var x: float = float(spot[0])
-	var y: float = level.ground_height_at(x) + float(spot[1])
-	_spawn_pickup(kind, Vector3(x, y, 0.45))
+		if i < level.heart_spots.size():
+			_spawn_pickup(Pickup.Kind.HEART, level.heart_spots[i])
 
 
 func _spawn_pickup(kind: Pickup.Kind, pos: Vector3) -> void:
