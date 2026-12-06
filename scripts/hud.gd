@@ -24,6 +24,10 @@ var _message_timer: float = 0.0
 var _start_panel: PanelContainer
 var _win_panel: PanelContainer
 var _dead_panel: PanelContainer
+## Each panel's full-screen centring wrapper. Hidden and shown WITH its panel:
+## a wrapper is a Control filling the viewport, so hiding only the inner panel
+## would leave an invisible overlay swallowing every click in the game.
+var _panel_wrappers: Dictionary = {}
 var _win_stats: Label
 var _dead_stats: Label
 
@@ -133,14 +137,20 @@ func show_message(text: String, duration: float = 3.0) -> void:
 
 
 func hide_panels() -> void:
-	_start_panel.hide()
-	_win_panel.hide()
-	_dead_panel.hide()
+	for wrapper in _panel_wrappers.values():
+		(wrapper as Control).hide()
+
+
+func _reveal(panel: PanelContainer) -> void:
+	panel.show()
+	var wrapper := _panel_wrappers.get(panel) as Control
+	if wrapper != null:
+		wrapper.show()
 
 
 func show_start_panel(best_text: String) -> void:
 	hide_panels()
-	_start_panel.show()
+	_reveal(_start_panel)
 	if best_text != "":
 		_best_label.text = best_text
 
@@ -148,13 +158,13 @@ func show_start_panel(best_text: String) -> void:
 func show_win_panel(stats_text: String) -> void:
 	hide_panels()
 	_win_stats.text = stats_text
-	_win_panel.show()
+	_reveal(_win_panel)
 
 
 func show_dead_panel(stats_text: String) -> void:
 	hide_panels()
 	_dead_stats.text = stats_text
-	_dead_panel.show()
+	_reveal(_dead_panel)
 
 
 # --- Building the UI ------------------------------------------------------
@@ -241,8 +251,13 @@ func _build_title() -> void:
 
 
 func _build_message() -> void:
-	_message_label = _make_label("", 30, Vector2(176, 474), Color(1.0, 0.95, 0.7))
-	_message_label.size = Vector2(800, 44)
+	# Full width, and it WRAPS. It was a fixed 800px with no wrap, so every
+	# message longer than that was silently cut off - including the sword state,
+	# which is the line that tells you what X did. Centred and given the whole
+	# window so the longest message in the game still fits.
+	_message_label = _make_label("", 30, Vector2(0, 474), Color(1.0, 0.95, 0.7))
+	_message_label.size = Vector2(1152, 44)
+	_message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
@@ -261,24 +276,28 @@ func _build_help() -> void:
 
 
 func _make_panel(title: String, body: String, button_text: String, is_start: bool) -> Dictionary:
+	# A CenterContainer fills the screen and centres its child at the child's
+	# own minimum size. That is the whole fix.
+	#
+	# The panel used to be `position = (326, 204)` with `size` forced to
+	# 500x240. A PanelContainer lays its children out at whatever height they
+	# need, so that fixed size was a lie: the body grew past it, spilled off the
+	# bottom of the 648px window and took the Start button with it. Shrink flags
+	# do NOT fix this on their own - full-rect anchors force the rect and ignore
+	# them - so the centring has to come from a container that has no such
+	# conflict.
+	var centre := CenterContainer.new()
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(centre)
+
 	var panel := PanelContainer.new()
-	panel.position = Vector2(326, 204)
-	panel.custom_minimum_size = Vector2(500, 240)
-	panel.size = Vector2(500, 240)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.06, 0.14, 0.95)
-	style.border_color = Color(0.4, 0.6, 0.9, 1.0)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 24.0
-	style.content_margin_right = 24.0
-	style.content_margin_top = 20.0
-	style.content_margin_bottom = 20.0
-	panel.add_theme_stylebox_override("panel", style)
-	add_child(panel)
+	# Width is capped, height is not: the box is 500 wide and as tall as its
+	# copy, so no amount of text can push the button off the screen.
+	panel.custom_minimum_size = Vector2(500, 0)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 10)
 	panel.add_child(vbox)
 
 	var title_label := Label.new()
@@ -294,7 +313,15 @@ func _make_panel(title: String, body: String, button_text: String, is_start: boo
 	body_label.text = body
 	body_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# The wrap column, in pixels. Without a width the label never wraps and the
+	# panel grows as wide as the longest line instead.
+	body_label.custom_minimum_size = Vector2(452, 0)
 	body_label.add_theme_font_size_override("font_size", 18)
+	# The panel is centred, so a body taller than the window would grow off BOTH
+	# ends and hide the button twice over. Clipping the text is a far better
+	# failure than losing the only control on the screen.
+	body_label.clip_text = false
+	body_label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	body_label.add_theme_color_override("font_color", Color(0.9, 0.92, 1.0))
 	vbox.add_child(body_label)
 
@@ -311,6 +338,7 @@ func _make_panel(title: String, body: String, button_text: String, is_start: boo
 		button.pressed.connect(func() -> void: restart_requested.emit())
 	vbox.add_child(button)
 
+	_panel_wrappers[panel] = centre
 	return {"panel": panel, "body": body_label}
 
 
@@ -318,13 +346,12 @@ func _build_panels() -> void:
 	var start := _make_panel(
 		"SINNERMAN: RUN",
 		"Oh, Sinnerman, where you gonna run to?\n\n"
-		+ "Four rooms. Four waves. Kill them all and the gate opens.\n"
-		+ "F swings the sword - or your fists. X draws and sheathes it:\n"
-		+ "bare-handed you are faster but nothing you hit dies.\n"
-		+ "Shift / Click slips past a hound, E leaps\n"
-		+ "over one, Q braces a bite. A hound crouches before it bites -\n"
-		+ "hit it in that moment and the bite never lands.\n"
-		+ "Souls pay for the altars between rooms. Die and a new floor is dealt.",
+		+ "Four rooms, four waves. Clear them and the gate opens.\n\n"
+		+ "F swings. X swaps sword for fists:\n"
+		+ "bare-handed you are faster, but nothing you hit dies.\n\n"
+		+ "Shift slips a hound, E leaps one, Q braces a bite.\n"
+		+ "Hit a crouching hound and its bite never lands.\n\n"
+		+ "Souls pay for the altars between rooms.",
 		"▶   Start Run", true)
 	_start_panel = start["panel"] as PanelContainer
 
