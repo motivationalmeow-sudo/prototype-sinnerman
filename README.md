@@ -315,7 +315,7 @@ here.
 
 ## Validation without the editor
 
-The authoring environment had no Godot binary, so nineteen checks ship with
+The authoring environment had no Godot binary, so twenty checks ship with
 the project:
 
 ```sh
@@ -345,6 +345,8 @@ python3 tools/check_dash.py         # the dash covers ground a run cannot, and
                                     # no rooted verb plays a move's animation
 python3 tools/check_mouse.py        # one mouse button, one verb; the wheel
                                     # reaches the sword
+python3 tools/check_loops.py        # the gaits wrap; every one-shot sheet is
+                                    # played once and holds its last drawing
 python3 tools/preview_level.py      # writes preview/level_screens.png
 
 # with an engine available, prove the animation wiring at runtime:
