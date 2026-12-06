@@ -47,6 +47,12 @@ def level_numbers() -> dict:
         if len(nums) >= 3:
             solids.append((float(nums[0]), float(nums[1]), float(nums[2])))
     depth = float(re.search(r"const SLAB_DEPTH: float = ([\d.]+)", text).group(1))
+    # The depth rule that keeps the floor from drawing over the player's legs.
+    # These are read, not hardcoded, so a preview can never show geometry the
+    # game no longer builds (it did: the preview kept the old deep slab and
+    # showed occlusion that had already been fixed).
+    play_z = float(re.search(r"const PLAY_Z: float = ([\d.]+)", text).group(1))
+    size_z = float(re.search(r"const SLAB_SIZE_Z: float = ([\d.]+)", text).group(1))
 
     rig = (ROOT / "scripts" / "camera_rig.gd").read_text()
     cam = {
@@ -66,7 +72,8 @@ def level_numbers() -> dict:
         hearts = [(float(a), float(b)) for a, b in
                   re.findall(r"\[\s*(-?\d+\.?\d*)\s*,\s*(-?\d+\.?\d*)\s*\]", body)]
     return {"solids": solids, "slab_depth": depth, "cam": cam,
-            "souls": souls, "hearts": hearts}
+            "souls": souls, "hearts": hearts,
+            "play_z": play_z, "slab_size_z": size_z}
 
 
 # ----------------------------------------------------------------- camera
@@ -175,6 +182,15 @@ def character_at(anim: str, index: int):
 
 
 # ------------------------------------------------------------------ screen
+def ground_of(data: dict, x: float) -> float:
+    """Top of the highest solid under x, matching Level.ground_height_at()."""
+    top = 0.0
+    for a, b, height in data["solids"]:
+        if a <= x <= b:
+            top = max(top, height)
+    return top
+
+
 def render_screen(index: int, data: dict) -> Image.Image:
     cam = SideCam(data["cam"], centre_x=index * SCREEN_WIDTH + SCREEN_WIDTH / 2)
     base = Image.new("RGBA", (W, H), (4, 6, 14, 255))
@@ -212,7 +228,11 @@ def render_screen(index: int, data: dict) -> Image.Image:
     # Cliffs behind: every solid gets a slab reaching down out of frame, so the
     # level reads as rock with gaps cut into it rather than floating shelves.
     depth = 1.2
-    z0, z1 = -1.2, 1.2
+    # The visible slab sits entirely behind the play plane, so its front face is
+    # at PLAY_Z and it recedes away from the camera. It can never cover the
+    # character, however far down the camera tilts.
+    z1 = data["play_z"]
+    z0 = z1 - data["slab_size_z"]
     for (x0, x1, top) in data["solids"]:
         if x1 < index * SCREEN_WIDTH - 4 or x0 > (index + 1) * SCREEN_WIDTH + 4:
             continue
@@ -238,13 +258,21 @@ def render_screen(index: int, data: dict) -> Image.Image:
 
     # Props standing on the ground: rocks and the portal on the last screen.
     if index == SCREEN_COUNT - 1:
-        billboard(base, cam, SPRITES / "portal_open.png", (167.0, 0.0, -0.9), 2.6,
+        billboard(base, cam, SPRITES / "portal_open.png", (167.0, 0.0, data["play_z"] - 0.9), 2.6,
                   glow=(90, 235, 255, 1.0))
     for i, (a, b, _top) in enumerate(data["solids"]):
         x = a + (b - a) * 0.5
         if index * SCREEN_WIDTH <= x <= (index + 1) * SCREEN_WIDTH:
+            # Keep rubble out of the pickups' halos, as the game does: a dark
+            # rock lit from 1.7 m away turns cyan and reads as a glowing box.
+            near_pickup = any(
+                math.dist((x, _top, -0.6), (sx, sy + 0.8, data["play_z"])) <= 2.8
+                for sx, sy in [(px, ground_of(data, px) + h) for px, h in
+                               data["souls"] + data["hearts"]])
+            if near_pickup:
+                continue
             art = ("rock_1.png", "rock_2.png", "rock_3.png")[i % 3]
-            billboard(base, cam, SPRITES / art, (x, _top, -1.4), 0.9 + (i % 3) * 0.1,
+            billboard(base, cam, SPRITES / art, (x, _top, -0.6), 0.9 + (i % 3) * 0.1,
                       tint=(0.62, 0.64, 0.72, 1.0))
 
     # Souls and hearts at the authored spots, so the preview shows the route.
@@ -254,7 +282,7 @@ def render_screen(index: int, data: dict) -> Image.Image:
             for (a, b, top) in data["solids"]:
                 if a <= x <= b:
                     ground = max(ground, top)
-            billboard(base, cam, SPRITES / "soul.png", (x, ground + height, 0.3), 0.55,
+            billboard(base, cam, SPRITES / "soul.png", (x, ground + height, data["play_z"]), 0.55,
                       glow=(90, 235, 255, 1.0))
     for (x, height) in data["hearts"]:
         if index * SCREEN_WIDTH - 1 <= x <= (index + 1) * SCREEN_WIDTH + 1:
@@ -262,7 +290,7 @@ def render_screen(index: int, data: dict) -> Image.Image:
             for (a, b, top) in data["solids"]:
                 if a <= x <= b:
                     ground = max(ground, top)
-            billboard(base, cam, SPRITES / "heart.png", (x, ground + height, 0.3), 0.5,
+            billboard(base, cam, SPRITES / "heart.png", (x, ground + height, data["play_z"]), 0.5,
                       glow=(255, 80, 110, 1.0))
 
     # Hounds, mid-chase.
@@ -273,14 +301,14 @@ def render_screen(index: int, data: dict) -> Image.Image:
             for (a, b, top) in data["solids"]:
                 if a <= x <= b:
                     ground = max(ground, top)
-            billboard(base, cam, SPRITES / "hound.png", (x, ground, 0.0), 0.95,
+            billboard(base, cam, SPRITES / "hound.png", (x, ground, data["play_z"]), 0.95,
                       flip=True, glow=(255, 70, 40, 0.7))
 
     # The player on the first screen, mid-run.
     if index == 0:
         tex, fig_h = character_at("run", 3)
         if tex is not None:
-            billboard(base, cam, tex, (3.2, 0.0, 0.0), fig_h,
+            billboard(base, cam, tex, (3.2, 0.0, data["play_z"]), fig_h,
                       glow=(255, 140, 100, 0.5))
 
     # Screen label, faint.

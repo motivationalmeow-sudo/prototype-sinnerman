@@ -113,6 +113,8 @@ tools/
   preview_level.py       offline composition render of the four screens
   make_backgrounds.py    regenerates the background placeholder plates
   check_level.py         proves every gap is jumpable
+  check_lighting.py      keeps decor out of the pickups' halo range
+  check_visibility.py    proves no floor is drawn in front of the player
   validate_project.py    static validator (see below)
 preview/level_screens.png  the four screens, rendered from level.gd
 ```
@@ -230,6 +232,30 @@ the game shows (subject to Godot's lighting and shadow nuances).
 and fails if any gap in `level.gd` is wider than a running jump. A level
 whose gaps are 2.2 m against a 2.53 m reach has no margin for input jitter,
 and that is exactly the kind of mistake that ships.
+
+### Two rules the preview cannot check
+
+`preview_level.py` paints back-to-front by hand, so it will happily draw a floor
+in front of the character or light a boulder with a soul's halo and look
+plausible. Both of those shipped as visible defects, so each has its own gate.
+
+**`check_visibility.py`** — the camera sits 17 m back and tilts 8 degrees down,
+so it sees the *top* of the floor. Any slab depth in front of the character
+projects below his feet and paints over his shins; 25 px of him disappeared that
+way. Collision and appearance are now separate: `SLAB_DEPTH` (1.2 m) is an
+invisible walkable plane centred on the play plane, while the visible slab
+(`SLAB_SIZE_Z`, 0.85 m) sits entirely *behind* it. Its front face ends at
+`PLAY_Z`, so it recedes away from the camera and his own feet hide its edge.
+The gate reads the offset expression out of `level.gd` and fails if the visible
+slab ever reaches in front of the play plane again.
+
+**`check_lighting.py`** — souls and hearts carry a 2.8 m `OmniLight3D`. Decor
+parked behind the lane turns cyan inside that range and reads as an unexplained
+glowing box floating beside the player. Fixed shards are held clear of every
+halo, and `main.gd` asks `level.decor_clear_of_light()` before accepting a
+rubble spot — which only works because souls now spawn *before* rocks, so the
+pickups exist to be avoided. The gate proves the clearance, measures the
+worst-case clear floor per zone, and checks that spawn order in `main.gd`.
 
 ---
 

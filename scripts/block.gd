@@ -8,10 +8,17 @@ extends StaticBody3D
 ## and the sides/wall. Steepness is what decides which is which, so no special
 ## casing is needed for a box.
 ##
-## Two pieces are separate so level generation can size the collider to the
-## visual without keeping a second set of numbers in sync.
+## The collider and the visible slab are separate on purpose. Collision wants to
+## be deep so the player always has floor under his capsule; the visible slab
+## wants to be thin and recessed so the camera's downward tilt never draws floor
+## over his legs. Sizing one to the other is what made the character look cut
+## off at the shins.
 
 @export var size: Vector3 = Vector3(4.0, 1.0, 2.0)
+## Size of the visible block. Zero means "same as `size`".
+@export var visual_size: Vector3 = Vector3.ZERO
+## Offset of the visible block from the body origin, in local space.
+@export var visual_offset_z: float = 0.0
 ## Draw the block at all. Off for ledger-only geometry such as invisible walls.
 @export var visible_block: bool = true
 @export var tint: Color = Color(1, 1, 1, 1)
@@ -33,8 +40,9 @@ func _ready() -> void:
 	if visible_block:
 		_mesh = MeshInstance3D.new()
 		var mesh := BoxMesh.new()
-		mesh.size = size
+		mesh.size = size if visual_size == Vector3.ZERO else visual_size
 		_mesh.mesh = mesh
+		_mesh.position.z = visual_offset_z
 		_mesh.material_override = _make_material()
 		add_child(_mesh)
 

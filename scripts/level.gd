@@ -13,7 +13,14 @@ extends Node3D
 ## corridor in profile. Level geometry is centred on Z = 0 and a couple of
 ## metres deep so blocks have visible sides.
 
-const PLAY_Z: float = 0.0
+## Where actors stand: the FRONT edge of the floor slab.
+##
+## This is the whole depth rule of the side view. The camera looks slightly
+## down, so any floor in front of an actor draws over his feet — with him mid
+## slab, 25 px of his shins disappeared into the ledge. Standing him on the
+## front edge means every bit of floor is *behind* him and recedes away, so
+## nothing occludes him and the surface he stands on is still visible.
+const PLAY_Z: float = 0.45
 ## A screen is 14 m wide, matching the 26 deg FOV at 17 m back in the side rig.
 ## Twelve screens, grouped into four three-screen zones, one per background
 ## palette: the first draft was four screens total, which is only 53 m and 12
@@ -78,17 +85,33 @@ const SOLIDS: Array = [
 	[164.2, 170.0, 0.0],         # the portal landing
 ]
 
-## Depth of every floor: how thick the visible slab is and how deep the
-## collider runs. Kept generous so a fall beside a ledge still looks solid.
+## Depth of every floor slab. This is COLLISION only: a thin plane the player
+## walks on, reaching far enough forward that his capsule is never half off the
+## edge of it.
 const SLAB_DEPTH: float = 1.2
-const SLAB_SIZE_Z: float = 2.4
+## Depth of the part you can SEE. The visible slab sits entirely BEHIND the play
+## plane (.z <= PLAY_Z), so it can never draw over the character, and the
+## character's feet hide its front edge instead. Making it deep enough to stand
+## on is what clipped his legs: the camera's 8 deg downward tilt drew the floor
+## in front of him across his shins.
+const SLAB_SIZE_Z: float = 0.85
 
 ## Decoration only: pillars and floating shards, no collision, so the profile
 ## does not read as a floating strip of grey rectangles.
+##
+## Shards sit at z = -1.2, which is within the 2.8 m reach of a soul's halo. A
+## dark slab lit from 1.7 m away turns cyan and reads as an unexplained glowing
+## box floating beside the player, so each shard is kept outside every pickup's
+## halo radius: decor must stay out of the light.
 const SHARDS: Array = [
-	[5.2, 1.15, 1.1], [15.3, 0.75, 1.4], [27.9, 0.85, 1.2],
-	[34.4, 2.75, 0.9], [44.1, 0.7, 1.3], [53.0, 0.6, 1.6],
+	[7.9, 1.15, 1.1], [17.3, 0.75, 1.4], [27.9, 0.85, 1.2],
+	[34.4, 2.75, 0.9], [41.8, 0.7, 1.3], [49.4, 0.6, 1.6],  # see tools/check_lighting.py
 ]
+
+## Reach of a pickup's halo and how far above it the light sits. Mirrored from
+## scenes/pickup.tscn; tools/check_lighting.py fails if the two drift apart.
+const HALO_RANGE: float = 2.8
+const HALO_LIFT: float = 0.8
 
 ## Kill planes: falling past these Y values counts as a fall.
 const FALL_Y: float = -4.2
@@ -181,7 +204,13 @@ func _build_geometry() -> void:
 func _add_solid(parent: Node3D, centre_x: float, centre_y: float,
 		size_x: float, size_y: float) -> void:
 	var block := BlockScene.instantiate()
-	block.set("size", Vector3(size_x, size_y, SLAB_SIZE_Z))
+	block.set("size", Vector3(size_x, size_y, SLAB_DEPTH))
+	# Collision is centred on the play plane so the player's capsule always has
+	# floor under it. The visible slab is thinner and pushed entirely behind
+	# that plane: its front face ends at PLAY_Z, so it recedes away from the
+	# camera instead of rearing up in front of the character's legs.
+	block.set("visual_size", Vector3(size_x, size_y, SLAB_SIZE_Z))
+	block.set("visual_offset_z", PLAY_Z - SLAB_SIZE_Z * 0.5)
 	block.position = Vector3(centre_x, centre_y, PLAY_Z)
 	# Higher and nearer the portal reads cooler and darker.
 	var t: float = clampf(centre_x / (SCREEN_WIDTH * SCREEN_COUNT), 0.0, 1.0)
@@ -227,6 +256,23 @@ func is_solid_at(x: float) -> bool:
 		if x >= float(span[0]) and x <= float(span[1]):
 			return true
 	return false
+
+
+func decor_clear_of_light(x: float, y: float, z: float = -0.6) -> bool:
+	## Is a piece of set dressing far enough from every soul and heart that their
+	## halo cannot light it?
+	##
+	## Dark props parked behind the lane are lit by a soul's OmniLight3D from
+	## about 1.7 m away and turn bright cyan. Flattened against the night they
+	## read as an unexplained glowing box floating beside the player, not as
+	## rock, so decor has to stay out of the light rather than be re-coloured.
+	var here := Vector3(x, y, z)
+	for spot in SOUL_SPOTS + HEART_SPOTS:
+		var spot_x: float = float(spot[0])
+		var spot_y: float = ground_height_at(spot_x) + float(spot[1]) + HALO_LIFT
+		if here.distance_to(Vector3(spot_x, spot_y, PLAY_Z)) <= HALO_RANGE:
+			return false
+	return true
 
 
 func is_below_fall_line(y: float) -> bool:
