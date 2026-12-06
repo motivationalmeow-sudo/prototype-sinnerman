@@ -43,8 +43,9 @@ static func pressed(action: String, keys: Array) -> bool:
 			return true
 	# Modifier keys are not in `keycode`, they are in `keycode & KEY_MASK_MOD`,
 	# so a physical-key test for KEY_CTRL is never true and the fallback would
-	# be a dead path. Only reached when the action map is missing entirely,
-	# which is the standalone-F6 case this whole helper exists for.
+	# be a dead path (-1 means "held" here, see the caller). Only reached when
+	# the action map is missing entirely, which is the standalone-F6 case this
+	# whole helper exists for.
 	if Input.is_physical_key_pressed(KEY_CTRL):
 		return true
 	return false

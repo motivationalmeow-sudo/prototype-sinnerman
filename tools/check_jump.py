@@ -61,21 +61,40 @@ def check_walk_band() -> list[str]:
             "player is at full move_speed on the first frame of every press and "
             "the walk animation can never play")
 
-    band = re.search(r"var threshold: float = ([\d.]+)\n"
-                     r"\tif _current_anim == _run_anim:\n"
-                     r"\t\tthreshold = ([\d.]+)", text)
+    # The band must be DERIVED from the walk pace and must start above it.
+    # A hardcoded threshold under the walk pace is exactly the original bug:
+    # the character walks everywhere and plays the run clip the whole time.
+    band = re.search(r"var threshold: float = walk_speed_scale \\\n"
+                     r"\t\t\+ RUN_BAND_UP \* \(1\.0 - walk_speed_scale\)", text)
     if band is None:
-        problems.append("player.gd: cannot find the walk/run threshold")
+        problems.append(
+            "player.gd: the walk/run threshold is not derived from "
+            "walk_speed_scale - a fixed number silently puts the run band "
+            "below the pace the player actually moves at, and the walk clip "
+            "can then never play (this is the bug that shipped twice)")
+    pace = re.search(r"var walk_speed_scale: float = ([\d.]+)", text)
+    up = re.search(r"const RUN_BAND_UP := ([\d.]+)", text)
+    down = re.search(r"const RUN_BAND_DOWN := ([\d.]+)", text)
+    if pace is None or up is None or down is None:
+        problems.append("player.gd: cannot find the walk pace or the run bands")
     else:
-        up, down = float(band.group(1)), float(band.group(2))
-        if up <= 0.6:
+        w = float(pace.group(1))
+        if not 0.0 < w < 1.0:
+            problems.append(f"player.gd: walk_speed_scale is {w} - it is a "
+                            f"fraction of move_speed, so it must be in (0, 1)")
+        if float(down.group(1)) >= float(up.group(1)):
             problems.append(
-                f"player.gd: the run band starts at {up:.2f} of top speed, "
-                f"which leaves almost nothing to walk at")
-        if down >= up:
-            problems.append(
-                f"player.gd: run hysteresis is inverted ({down:.2f} >= "
-                f"{up:.2f}) - it would flicker between the two sheets")
+                f"player.gd: run hysteresis is inverted "
+                f"({down.group(1)} >= {up.group(1)}) - it would flicker "
+                f"between the two sheets")
+        # Where the run takes over, in real m/s, is worth stating: it is the
+        # number the walk is judged by.
+        full = re.search(r"@export var move_speed: float = ([\d.]+)", text)
+        if full is not None:
+            top = float(full.group(1))
+            print(f"check_jump: walk {top * w:.2f} m/s, run from "
+                  f"{top * (w + float(up.group(1)) * (1 - w)):.2f} m/s, "
+                  f"top {top:.2f} m/s")
 
     # Analog input: a digital read flattens a stick to 0 or 1.
     keys = ROOT / "scripts" / "key_bindings.gd"
@@ -92,7 +111,7 @@ def check_walk_band() -> list[str]:
 
 
 def check_walk_key() -> list[str]:
-    """The walk key must exist, be bound, and actually change the speed.
+    """Walking must be the DEFAULT pace, and the run key must raise it.
 
     The round before this one proved walking was *possible* - the speed is
     eased, so the walk clip shows on the way up to a run. That is not the same
@@ -113,26 +132,28 @@ def check_walk_key() -> list[str]:
                         "choose, only the run")
         return problems
 
-    held = re.search(r"func _walk_held\(\) -> bool:[\s\S]*?\n\n\n", text)
+    held = re.search(r"func _run_held\(\) -> bool:[\s\S]*?\n\n\n", text)
     if held is None:
-        problems.append("player.gd: no _walk_held() - the walk key has no reader")
-    elif 'pressed("walk"' not in held.group(0):
+        problems.append("player.gd: no _run_held() - the run key has no reader")
+    elif 'pressed("run"' not in held.group(0):
         problems.append(
-            'player.gd: _walk_held() does not read the "walk" action, so the '
-            'key is registered and never consulted')
+            'player.gd: _run_held() does not read the "run" action, so the key '
+            'is registered and never consulted')
 
-    # It has to be applied, and applied before the target speed is computed.
-    applies = re.search(r"if _walk_held\(\):\n\t+\t*speed \*= walk_speed_scale",
-                        text)
+    # Walking is the default, so the discount must be applied whenever the run
+    # key is NOT held. `if _walk_held()` inverted is the flip.
+    applies = re.search(
+        r"if not _run_held\(\):\n\t+\t\tspeed \*= walk_speed_scale", text)
     if applies is None:
-        problems.append("player.gd: walk_speed_scale is never applied to the "
-                        "speed - holding the key would do nothing")
+        problems.append(
+            "player.gd: walk_speed_scale is not applied when the run key is "
+            "up, so walking is not the default - the flip did not happen")
 
     # The gate that reads bindings owns the "one key, one action" rule; what
-    # matters here is that `walk` is registered at all.
+    # matters here is that `run` is registered at all.
     main_text = (ROOT / "scripts" / "main.gd").read_text()
-    if not re.search(r'_add_key_action\(\s*"walk"', main_text):
-        problems.append("main.gd: the walk action is never registered, so the "
+    if not re.search(r'_add_key_action\(\s*"run"', main_text):
+        problems.append("main.gd: the run action is never registered, so the "
                         "key the HUD advertises does nothing")
 
     # --- the look: the walk must not be a scaled-down run -----------------
@@ -278,8 +299,8 @@ def main() -> int:
         print(f"check_jump: FAIL - {problem}")
     if pace:
         return 1
-    print("check_jump: the walk key exists, is bound, changes the speed, and "
-          "the walk is its own clip at its own rate")
+    print("check_jump: walking is the default, the run key is bound and "
+          "raises the pace, and the walk is its own clip at its own rate")
     return 0
 
 

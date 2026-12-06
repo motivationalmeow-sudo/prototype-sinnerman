@@ -114,8 +114,25 @@ def main() -> int:
     walk_reach = jump_arc(p, walk_speed, 0.0, 0.0)
     print(f"running jump reach {run_reach:.2f} m, "
           f"walking jump reach {walk_reach:.2f} m at {walk_speed:.2f} m/s")
-    print(f"  (a gap wider than {walk_reach:.2f} m can only be crossed at a "
-          f"run - that is the walk key costing you something, not a defect)")
+
+    # Walking is the default now, so a level in which the walk can cross
+    # everything has quietly deleted the run key: there would be no reason to
+    # ever hold it. The reverse failure is the one that matters - a gap wider
+    # than a running jump is unplayable - and that is checked below at full
+    # speed. What is asserted here is that the two paces are BOTH load-bearing.
+    walkable = sum(1 for i in range(len(solids) - 1)
+                   if jump_arc(p, walk_speed, 0.0,
+                               max(0.0, solids[i + 1][2] - solids[i][2]))
+                   >= solids[i + 1][0] - solids[i][1] > 0.0)
+    total = sum(1 for i in range(len(solids) - 1)
+                if solids[i + 1][0] - solids[i][1] > 0.0)
+    needs_run = total - walkable
+    print(f"  {walkable}/{total} gaps can be walked; {needs_run} need the run")
+    if needs_run == 0:
+        print(f"  FAIL every gap is clearable at the walking pace "
+              f"({walk_speed:.2f} m/s) - the run key changes nothing and the "
+              f"level never asks for it")
+        problems.append("the run key is never required by the level")
 
     problems: list[str] = []
     tight: list[str] = []

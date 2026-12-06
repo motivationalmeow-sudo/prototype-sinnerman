@@ -3,7 +3,7 @@ extends Node
 ## Whether the sword is in the Sinnerman's hand, and what that costs him.
 ##
 ## One button, two states, and the trade is the whole point:
-##   * SHEATHED he moves faster and cannot kill anything;
+##   * SHEATHED he moves a step quicker and cannot kill anything;
 ##   * DRAWN he kills, and moves at his full weight.
 ##
 ## A hound runs 2.85 m/s (swift 3.48) against the player's 4.4, so the sheathed
@@ -119,4 +119,5 @@ func can_kill() -> bool:
 
 func state_text() -> String:
 	return "Sword out - you can kill, and you move at full weight." \
-		if _armed else "Sword away - faster, but nothing you swing at will die."
+		if _armed else "Sword away - a step quicker, a longer jump, " \
+			+ "but nothing you swing at will die."
