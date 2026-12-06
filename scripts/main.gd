@@ -153,6 +153,7 @@ func _ready() -> void:
 		var shrine := child as Shrine
 		if shrine != null:
 			shrine.purchase_requested.connect(_on_shrine_purchase)
+			shrine.armed.connect(_on_shrine_armed)
 			shrine.reset()
 
 	player.active = false
@@ -299,14 +300,19 @@ func _on_fell_out_of_level() -> void:
 
 
 func _on_vaulted() -> void:
-	audio.play("dash")
+	## Air going up. The roll already owns the low whoosh, so the leap must be
+	## a different sound entirely or the two most different verbs in the game
+	## sound identical.
+	audio.play("leap")
 	if camera_rig != null:
 		camera_rig.add_shake(0.5)
 	hud.show_message("Vaulted!", 0.9)
 
 
 func _on_smote() -> void:
-	audio.play("hit")
+	## Steel on hide, not a body taking a blow: the swing has its own voice now
+	## so a fight is legible with your eyes on the hound instead of the bar.
+	audio.play("sword")
 	if camera_rig != null:
 		camera_rig.add_shake(0.45)
 
@@ -476,6 +482,8 @@ func _summon_lord() -> void:
 	audio.play("hit")
 	if camera_rig != null:
 		camera_rig.add_shake(2.4)
+	audio.play("lord")
+	audio.play_music("lord")
 	hud.show_message("THE LORD. He does not run, and neither do you.", 4.2)
 
 
@@ -489,6 +497,7 @@ func _on_lord_defeated() -> void:
 	## NOW the gate opens. The reward for the fight is the way out, not a panel.
 	_lord = null
 	hud.set_boss(false)
+	audio.play_music("chase")
 	portal.open_portal()
 	audio.play("portal")
 	if camera_rig != null:
@@ -576,6 +585,10 @@ func _spawn_pickup(kind: Pickup.Kind, pos: Vector3) -> void:
 	pickups_node.add_child(pickup)
 
 
+func _on_shrine_armed() -> void:
+	audio.play("arm")
+
+
 func _on_shrine_purchase(kind: int, cost: int) -> void:
 	## Standing at an altar ARMS it; E commits. Walking past must never spend a
 	## soul - that version bought things the player had not chosen, which is the
@@ -648,6 +661,10 @@ func _on_hound_killed(_hound: Enemy) -> void:
 	if state != State.PLAYING:
 		return
 	souls_collected += souls_per_kill
+	# Two sounds, deliberately: the BODY falling under the CHIME of the soul it
+	# just paid out. The chime alone made a kill sound like picking up a coin;
+	# the death has to be audible or a fight reads as arithmetic.
+	audio.play("kill")
 	audio.play("pickup")
 	hud.set_souls(souls_collected, souls_required)
 	if camera_rig != null:

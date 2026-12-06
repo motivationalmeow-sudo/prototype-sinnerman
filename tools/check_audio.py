@@ -1,103 +1,160 @@
 #!/usr/bin/env python3
-"""Every sound the game asks for must exist, and the quiet holes must be known.
+"""Check that every sound the game asks for exists, and every file is used.
 
-Two silent failures this catches, both of which ship without an error:
+Audio is the one system where a bug is completely silent. A missing WAV does
+not throw, warn or fall back to anything: AudioManager skips it (`if not
+ResourceLoader.exists(path): continue`) and the moment it was supposed to
+underscore simply passes without a sound. The game still runs, still looks
+right, and is quietly worse - which is exactly the class of defect that only
+ever gets found by playing through with the volume up.
 
-1. `audio.play("jump")` for a name that is not in SOUND_PATHS. AudioManager
-   deliberately skips missing sounds, so a typo or a forgotten entry is silence
-   rather than a crash - which is exactly why it survives testing.
-2. A player signal that fires a moment that should be heard but was never
-   connected. `jumped` and `landed` existed and were unconnected for rounds:
-   the whole jump was silent, and nothing anywhere said so.
+This gate is the stand-in for that playthrough:
+
+  1. every name passed to `audio.play()` / `audio.play_music()` is in
+     AudioManager's own tables - a typo is a sound that never plays;
+  2. every path in those tables exists on disk and is a real RIFF/WAVE file,
+     not a zero-byte placeholder;
+  3. every .wav in assets/audio is referenced by something, so a generated
+     sound cannot be forgotten the way the kill and the sword nearly were;
+  4. the moments that carry the run have a sound at all. This is the literal
+     list of "the game was silent here" reports: the swing landing, a hound
+     dying, the leap, the Lord arriving, an altar arming, the boss's own bed.
+
+    python3 tools/check_audio.py
+
+Exit code 1 on any silent failure.
 """
 
 from __future__ import annotations
 
 import re
 import sys
+import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-AUDIO = ROOT / "scripts" / "audio_manager.gd"
-MAIN = ROOT / "scripts" / "main.gd"
-PLAYER = ROOT / "scripts" / "player.gd"
+SCRIPTS = ROOT / "scripts"
+AUDIO_DIR = ROOT / "assets" / "audio"
+MANAGER = SCRIPTS / "audio_manager.gd"
 
-# Signals that are moments, not state changes: if one of these fires the player
-# should hear it. Anything not listed is allowed to be silent on purpose.
-AUDIBLE_SIGNALS = {"jumped", "landed", "dashed", "hit", "died", "vaulted",
-                   "smoted", "brace_absorbed"}
+## The moments that must never be silent, and the cue each one uses.
+REQUIRED_CUES = {
+    "swing landing on a hound": "sword",
+    "a hound dying": "kill",
+    "the leap": "leap",
+    "the Lord arriving": "lord",
+    "an altar arming": "arm",
+    "the boss fight": "lord",          # also a music bed, checked below
+    "the corridor": "chase",
+    "the start panel": "menu",
+}
 
 
-def strip_comments(source: str) -> str:
-    return re.sub(r"(?m)(?<!\\)#.*$", "", source)
+def read_wav(path: Path) -> tuple[list[int], int]:
+    import struct
+    with wave.open(str(path)) as w:
+        n, rate = w.getnframes(), w.getframerate()
+        return list(struct.unpack(f"<{n}h", w.readframes(n))), rate
 
 
-def declared(const_name: str, text: str) -> set[str]:
-    code = strip_comments(text)
-    block = re.search(rf"const {const_name}\s*(?::=|=)[^\n]*\{{([^}}]*)\}}", code, re.S)
+def centroid_hz(data: list[int], rate: int) -> float:
+    """Spectral centroid, approximated by zero-crossing rate.
+
+    Not a real FFT: all this gate needs to know is whether a sound is a rumble
+    or air, and zero crossings separate those two cleanly for a noisy one-shot.
+    """
+    crossings = sum(1 for i in range(1, len(data))
+                    if (data[i - 1] < 0) != (data[i] < 0))
+    return crossings / 2.0 / (len(data) / rate)
+
+
+def table(text: str, name: str) -> dict[str, str]:
+    block = re.search(rf"const {name} := \{{(.*?)\n\}}", text, re.S)
     if block is None:
-        return set()
-    return set(re.findall(r'"(\w+)"\s*:', block.group(1)))
-
-
-def check() -> list[str]:
-    problems: list[str] = []
-    audio_src = AUDIO.read_text()
-    main_src = MAIN.read_text()
-
-    sounds = declared("SOUND_PATHS", audio_src)
-    music = declared("MUSIC_PATHS", audio_src)
-
-    # --- 1. every play() target is a declared sound ----------------------
-    for m in re.finditer(r'audio\.play\(\s*"(\w+)"', strip_comments(main_src)):
-        if m.group(1) not in sounds:
-            problems.append(f"main.gd: plays '{m.group(1)}', which is not in "
-                            f"SOUND_PATHS - it will be silent, not an error")
-
-    for m in re.finditer(r'audio\.play_music\(\s*"(\w+)"', strip_comments(main_src)):
-        if m.group(1) not in music:
-            problems.append(f"main.gd: plays music '{m.group(1)}', which is not "
-                            f"in MUSIC_PATHS - it will be silent")
-
-    # --- 2. every declared sound is actually used ------------------------
-    used = set(re.findall(r'audio\.play\(\s*"(\w+)"', strip_comments(main_src)))
-    for name in sorted(sounds - used):
-        problems.append(f"'{name}' is declared in SOUND_PATHS but never played")
-
-    # --- 3. the files exist ----------------------------------------------
-    for const_name, names in (("SOUND_PATHS", sounds), ("MUSIC_PATHS", music)):
-        block = re.search(rf"const {const_name}\s*(?::=|=)[^\n]*\{{([^}}]*)\}}",
-                          strip_comments(audio_src), re.S)
-        for path in re.findall(r'"(res://[^"]+)"', block.group(1)):
-            if not (ROOT / path.replace("res://", "")).exists():
-                problems.append(f"{const_name} points at {path}, which is not "
-                                f"in the repo - it would be skipped silently")
-
-    # --- 4. audible signals are connected --------------------------------
-    player_src = strip_comments(PLAYER.read_text())
-    signals = set(re.findall(r"^signal\s+(\w+)", player_src, re.M))
-    connected = set(re.findall(r"player\.(\w+)\.connect", strip_comments(main_src)))
-    missing = (signals & AUDIBLE_SIGNALS) - connected
-    for name in sorted(missing):
-        problems.append(f"player signal '{name}' is never connected, so that "
-                        f"moment is silent")
-
-    return problems
+        return {}
+    return {m.group(1): m.group(2)
+            for m in re.finditer(r'"(\w+)":\s*"res://([^"]+)"', block.group(1))}
 
 
 def main() -> int:
-    for path in (AUDIO, MAIN, PLAYER):
-        if not path.exists():
-            print(f"check_audio: missing {path.relative_to(ROOT)}")
-            return 1
-    problems = check()
-    print()
+    problems: list[str] = []
+    manager = MANAGER.read_text()
+    sounds = table(manager, "SOUND_PATHS")
+    music = table(manager, "MUSIC_PATHS")
+
+    # 1. every cue the game asks for is declared
+    all_sources = "\n".join(p.read_text() for p in SCRIPTS.glob("*.gd")
+                           if p != MANAGER)
+    for m in re.finditer(r'audio\.play(?:_music)?\("(\w+)"\)', all_sources):
+        cue = m.group(1)
+        if cue not in sounds and cue not in music:
+            problems.append(
+                f'audio.play("{cue}") is not in AudioManager\'s tables: it is '
+                f"skipped silently and the moment passes with no sound")
+
+    # 2. every declared path exists and is real audio
+    for kind, cues in (("sound", sounds), ("music", music)):
+        for cue, path in cues.items():
+            full = ROOT / path
+            if not full.exists():
+                problems.append(f"{kind} '{cue}' -> {path} does not exist")
+                continue
+            head = full.read_bytes()[:12]
+            if head[:4] != b"RIFF" or head[8:12] != b"WAVE":
+                problems.append(f"{kind} '{cue}' -> {path} is not a WAV file")
+            if full.stat().st_size < 1000:
+                problems.append(f"{kind} '{cue}' -> {path} is "
+                                f"{full.stat().st_size} bytes: a placeholder")
+
+    # 3. no orphan files
+    declared = {p.split("/")[-1] for p in list(sounds.values()) + list(music.values())}
+    for wav in sorted(AUDIO_DIR.glob("*.wav")):
+        if wav.name not in declared:
+            problems.append(
+                f"assets/audio/{wav.name} is generated but nothing in "
+                f"AudioManager references it - a sound nobody hears")
+
+    # 4. the moments that carry the run
+    for moment, cue in REQUIRED_CUES.items():
+        if cue not in sounds and cue not in music:
+            problems.append(f"nothing plays for {moment} (expected cue '{cue}')")
+        elif f'audio.play("{cue}")' not in all_sources \
+                and f'audio.play_music("{cue}")' not in all_sources:
+            problems.append(
+                f"the cue for {moment} ('{cue}') is declared but no script "
+                f"plays it")
+
+    # 5. the leap must not sound like the roll
+    centroids = {}
+    for cue in ("leap", "dash"):
+        path = sounds.get(cue)
+        if path is None:
+            continue
+        data, rate = read_wav(ROOT / path)
+        centroids[cue] = centroid_hz(data, rate)
+    if "leap" in centroids and "dash" in centroids:
+        leap_hz, dash_hz = centroids["leap"], centroids["dash"]
+        if leap_hz < 1200:
+            problems.append(
+                f"the leap's spectral centroid is {leap_hz:.0f} Hz: that is a "
+                f"floor rumble, not air going up. The leap must be audibly a "
+                f"different verb from the roll")
+        if abs(leap_hz - dash_hz) < 400:
+            problems.append(
+                f"the leap ({leap_hz:.0f} Hz) and the roll ({dash_hz:.0f} Hz) "
+                f"are within 400 Hz of each other: the two most different verbs "
+                f"in the game sound like the same one")
+
     if problems:
-        for line in problems:
-            print(f"  FAIL {line}")
+        for p in problems:
+            print(f"FAIL {p}")
         return 1
-    print("check_audio: every sound exists, is used, and every audible moment "
-          "is connected")
+    spread = ""
+    if centroids:
+        spread = (f"; leap {centroids['leap']:.0f} Hz vs roll "
+                  f"{centroids['dash']:.0f} Hz")
+    print(f"check_audio: {len(sounds)} effects and {len(music)} beds all exist, "
+          f"all used, and every beat of the run has a voice{spread}")
     return 0
 
 

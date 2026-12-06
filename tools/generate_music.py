@@ -13,6 +13,9 @@ Two beds, because a chase needs to change gear:
               A hound on your heels is a rhythm problem, not a melody one.
   menu.wav    the start panel and the end screens. Half the tempo, no kick,
               the same pentatonic so the two beds sit together.
+  lord.wav    the boss. The lowest thing in the game: half-time, a tritone
+              that the other two beds never touch, and a kick on every beat so
+              it feels like a countdown rather than a chase.
 
 Pentatonic on purpose: no seconds or tritones against the sound effects, and no
 leading tone, so a loop point cannot land on an unresolved note.
@@ -169,9 +172,46 @@ def menu() -> list[float]:
     return normalise(track, 0.72)
 
 
+def lord() -> list[float]:
+    """72 BPM, half-time, and the only bed with a tritone in it.
+
+    The other two beds stay pentatonic so nothing ever clashes with a sound
+    effect. This one has one dissonant interval and keeps returning to it,
+    because the Lord is the one thing in the game that is not merely
+    dangerous - he is wrong. It is still A-minor-rooted, so it is the same
+    piece of music the run has been hearing, gone bad.
+    """
+    bpm = 72.0
+    beat = 60.0 / bpm
+    bars = 4
+    length = bars * 4 * beat
+    track = [0.0] * int(SAMPLE_RATE * length)
+
+    # Tritone above the root: Eb against A. Used nowhere else in the score.
+    EB3 = 155.56
+    # A low pedal, one note per bar, held: the floor of the room.
+    for bar in range(bars):
+        place(track, bar * 4 * beat, bass(A2 * 0.5, 4 * beat, 0.46))
+        # The dissonance lands on beat 3 of every bar and rings out.
+        place(track, bar * 4 * beat + 2 * beat, bass(EB3, 2 * beat, 0.22))
+
+    # A kick on every beat. Not a groove - a countdown.
+    for index in range(bars * 4):
+        place(track, index * beat, kick(0.20, 0.52))
+
+    # Sparse, very low plucks: two notes a bar, and the tritone again.
+    low = [(0, A3), (2, EB3), (4, A3), (6, D4),
+           (8, A3), (10, EB3), (12, C4), (14, A3)]
+    for beat_pos, freq in low:
+        place(track, beat_pos * beat, pluck(freq * 0.5, beat * 1.8, 0.15))
+
+    return normalise(track, 0.80)
+
+
 def main() -> None:
     write_wav("chase.wav", chase())
     write_wav("menu.wav", menu())
+    write_wav("lord.wav", lord())
 
 
 if __name__ == "__main__":

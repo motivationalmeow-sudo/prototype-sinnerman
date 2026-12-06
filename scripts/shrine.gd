@@ -31,6 +31,8 @@ extends Node3D
 
 ## kind is a Purchase. main.gd validates the cost against the purse.
 signal purchase_requested(kind: int, cost: int)
+## An altar just went from unarmed to armed. main.gd plays the click for it.
+signal armed
 enum Purchase { MEND, SHARPEN }
 
 const COST_MEND: int = 3
@@ -126,7 +128,13 @@ func arm(player_position: Vector3, reach: float) -> void:
 		if minf(dm, ds) <= reach:
 			which = Purchase.MEND if dm <= ds else Purchase.SHARPEN
 	if which != _armed:
+		# Arming has a small voice of its own. Without it, stepping into range
+		# is a silent change of text colour - and the one thing the player must
+		# notice is that the offer just became actionable.
+		var was_armed: bool = _armed >= 0
 		_armed = which
+		if which >= 0 and not was_armed:
+			armed.emit()
 		_refresh_visual()
 
 

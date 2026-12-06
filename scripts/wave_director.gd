@@ -58,6 +58,11 @@ const ARENA_X: Array[float] = [40.0, 80.0, 120.0, 160.0]
 ## The player has to be this close to an arena's centre for it to trigger.
 const ARENA_TRIGGER_RADIUS := 7.0
 
+## A hound may never appear closer than this to the player. The player's sword
+## reaches 1.9 m and a hound's bite lands at 0.8 * 1.6 = 1.28 m, so this is the
+## first distance at which a spawn is something the player can react to.
+const MIN_SPAWN_DISTANCE: float = 5.5
+
 
 var active: bool = true
 var wave_index: int = -1
@@ -211,16 +216,52 @@ func _spawn_point(swift: bool, slot: int) -> Vector3:
 	var px: float = player.global_position.x
 	var behind: bool = px > centre
 	var side: float = -1.0 if (behind != swift) else 1.0
-	# Stagger depth-of-approach so six hounds do not share one spot.
-	var stagger: float = fmod(float(slot) * 0.55, span)
+	# Stagger along the approach instead of across the whole circle.
+	#
+	# It used to be `span - stagger`, which walked the slot from the far edge all
+	# the way to the arena CENTRE - and the centre is exactly where the player
+	# stands when a wave begins. By slot 12 a hound was appearing 0.4 m from
+	# him. The stagger now only ever eats the first two thirds of the approach,
+	# so the nearest a hound may appear is MIN_SPAWN_DISTANCE from the player.
+	# The stagger may only eat what is left of the approach after the minimum
+	# distance is reserved, so no arithmetic in the loop can reach the player -
+	# and the reserve is derived from MIN_SPAWN_DISTANCE rather than typed as a
+	# fraction, because a fraction and a distance disagree the moment either
+	# constant moves.
+	var room: float = maxf(span - MIN_SPAWN_DISTANCE, 0.0)
+	var stagger: float = fmod(float(slot) * 0.55, room) if room > 0.0 else 0.0
 	var x: float = centre + side * (span - stagger)
-	# Walk back toward the arena centre until there is floor. Arenas are built
-	# over broken ground, so the far edge of the circle is often a gap.
+	# Walk back OUTWARD - into the dark, away from the player - when the far
+	# edge of the circle is a gap. This used to step inward, toward the centre,
+	# which turned "there is no floor here" into "spawn on top of the player".
 	for step in 14:
 		if _has_floor(x):
 			break
-		x -= side * 0.6
+		x += side * 0.6
+	if not _has_floor(x):
+		# Nothing solid outward either. Give up on the edge and find the
+		# nearest span that is BOTH solid and far enough away, rather than
+		# settling for wherever the loop stopped.
+		x = _nearest_clear_ground(centre + side * span, side, px)
+	# Last line of defence, because every rule above is a search and a search
+	# can fail: refuse any spawn inside the player's own reach.
+	if absf(x - px) < MIN_SPAWN_DISTANCE:
+		x = px + side * MIN_SPAWN_DISTANCE
 	return Vector3(x, _floor_y(x) + 0.35, Level.PLAY_Z)
+
+
+func _nearest_clear_ground(from_x: float, side: float, px: float) -> float:
+	## Walk outward from `from_x` looking for solid floor that is also far enough
+	## from the player. Outward, not inward: the direction that is not the player
+	## is the direction that is always safe.
+	var x: float = from_x
+	for step in 24:
+		if _has_floor(x) and absf(x - px) >= MIN_SPAWN_DISTANCE:
+			return x
+		x += side * 0.5
+	# Both directions exhausted (a tiny pillar arena). Fall back to the centre
+	# offset away from the player, which at least is not on top of him.
+	return px + side * MIN_SPAWN_DISTANCE
 
 
 func _has_floor(x: float) -> bool:
