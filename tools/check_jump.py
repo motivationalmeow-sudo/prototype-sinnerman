@@ -91,6 +91,83 @@ def check_walk_band() -> list[str]:
     return problems
 
 
+def check_walk_key() -> list[str]:
+    """The walk key must exist, be bound, and actually change the speed.
+
+    The round before this one proved walking was *possible* - the speed is
+    eased, so the walk clip shows on the way up to a run. That is not the same
+    as being able to walk, and it was not enough: a player with no walk key
+    still has exactly one speed to choose, and the walk clip flashes past in a
+    quarter second at the start of every press.
+
+    So this asserts the pace is choosable, and - the part that actually broke
+    the look - that the two presentation numbers that USED to be divided by the
+    authored full pace are not any more. Lean and cadence scaled by 0.45 is a
+    slowed-down run; a walk has to be its own clip at its own rate.
+    """
+    text = PLAYER.read_text()
+    problems: list[str] = []
+
+    if "key" not in text or "walk_speed_scale" not in text:
+        problems.append("player.gd: no walk_speed_scale - there is no pace to "
+                        "choose, only the run")
+        return problems
+
+    held = re.search(r"func _walk_held\(\) -> bool:[\s\S]*?\n\n\n", text)
+    if held is None:
+        problems.append("player.gd: no _walk_held() - the walk key has no reader")
+    elif 'pressed("walk"' not in held.group(0):
+        problems.append(
+            'player.gd: _walk_held() does not read the "walk" action, so the '
+            'key is registered and never consulted')
+
+    # It has to be applied, and applied before the target speed is computed.
+    applies = re.search(r"if _walk_held\(\):\n\t+\t*speed \*= walk_speed_scale",
+                        text)
+    if applies is None:
+        problems.append("player.gd: walk_speed_scale is never applied to the "
+                        "speed - holding the key would do nothing")
+
+    # The gate that reads bindings owns the "one key, one action" rule; what
+    # matters here is that `walk` is registered at all.
+    main_text = (ROOT / "scripts" / "main.gd").read_text()
+    if not re.search(r'_add_key_action\(\s*"walk"', main_text):
+        problems.append("main.gd: the walk action is never registered, so the "
+                        "key the HUD advertises does nothing")
+
+    # --- the look: the walk must not be a scaled-down run -----------------
+    gait = re.search(r"func _update_gait\([\s\S]*?\n\n\n", text)
+    if gait is None:
+        problems.append("player.gd: cannot find _update_gait()")
+    else:
+        # Only the branch that runs when a run clip EXISTS (i.e. the real case).
+        # The fallback branch below it has no run art to play and legitimately
+        # scales a stride bob by the authored pace.
+        body = gait.group(0).split("var gait_weight")[0]
+        if "planar_speed / move_speed" in body:
+            problems.append(
+                "player.gd: _update_gait still divides the pace by the authored "
+                "full `move_speed`. At walking speed that is 0.45, so the lean "
+                "is half-strength and the cycle runs at 45% of its authored "
+                "rate - a slowed-down run, which is what 'always running' "
+                "looks like")
+    if "var wanted: float = 1.0" not in text:
+        problems.append(
+            "player.gd: the walk/run cadence is not pinned to the clip's own "
+            "rate - a walk sheet played slowly is not a walk")
+
+    # --- the gait must read the steered pace, not last frame's slide ------
+    if "_steer_speed" not in text:
+        problems.append(
+            "player.gd: the animation reads the measured speed, so the clip "
+            "lags the input by a frame and a walk key cannot agree with the "
+            "clip that is playing")
+    elif not re.search(r"var planar_speed: float = _steer_speed", text):
+        problems.append("player.gd: _steer_speed is tracked but the animation "
+                        "does not read it")
+    return problems
+
+
 def main() -> int:
     text = PLAYER.read_text()
     gravity = number(text, "gravity")
@@ -195,6 +272,14 @@ def main() -> int:
         return 1
     print("check_jump: walking is reachable - speed is eased, and the run band "
           "starts above the walk band")
+
+    pace = check_walk_key()
+    for problem in pace:
+        print(f"check_jump: FAIL - {problem}")
+    if pace:
+        return 1
+    print("check_jump: the walk key exists, is bound, changes the speed, and "
+          "the walk is its own clip at its own rate")
     return 0
 
 

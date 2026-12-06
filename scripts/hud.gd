@@ -263,8 +263,11 @@ func _build_message() -> void:
 
 func _build_help() -> void:
 	var keys := _make_label(
-		"A/D move   Space jump   Shift dash   E leap   Q brace   F smite   "
-		+ "X sword   R restart",
+		# Two spaces between verbs, not three: adding the walk key at the old
+		# spacing pushed the legend to 649 px inside a 700 px slot, and the one
+		# place this line may not go is off the right edge.
+		"A/D move  Ctrl walk  Shift dash  Space jump  E leap  Q brace  "
+		+ "F smite  X sword  R restart",
 		14, Vector2(16, 620), Color(0.62, 0.68, 0.78))
 	keys.size = Vector2(700, 20)
 	# Best run, clipped into its own slot so a long save string cannot collide
@@ -365,10 +368,11 @@ func _build_panels() -> void:
 		"SINNERMAN: RUN",
 		"Oh, Sinnerman, where you gonna run to?\n\n"
 		+ "Four rooms, four waves. Clear them and the gate opens.\n\n"
-		+ "F swings. X swaps sword for fists:\n"
-		+ "bare-handed you are faster, but nothing you hit dies.\n\n"
+		+ "F swings. X sheathes: bare-handed you are faster,\n"
+		+ "but nothing you hit dies.\n\n"
 		+ "Shift slips a hound, E leaps one, Q braces a bite.\n"
-		+ "Hit a crouching hound and its bite never lands.\n\n"
+		+ "Hit a crouching hound and its bite never lands.\n"
+		+ "Hold Ctrl to walk.\n\n"
 		+ "Souls pay for the altars between rooms.",
 		"▶   Start Run", true)
 	_start_panel = start["panel"] as PanelContainer

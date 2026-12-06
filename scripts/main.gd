@@ -594,6 +594,10 @@ func _setup_input_map() -> void:
 	# Space is jump; the dash moves to Shift and left click, because in a
 	# side-scroller the jump is the verb you press constantly.
 	_add_key_action("jump", [KEY_SPACE])
+	# The walk key. It does not belong in VERB_KEYS: those are one-shot verbs
+	# with cooldowns, and this is a held pace with no animation window. Ctrl and
+	# not Shift, because Shift already dashes and one key may not do two things.
+	_add_key_action("walk", [KEY_CTRL])
 	# The verb keys come from the player's own table, so the action map and the
 	# player's physical-key fallback cannot drift apart.
 	for action: String in Player.VERB_KEYS:
