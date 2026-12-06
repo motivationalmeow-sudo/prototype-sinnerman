@@ -45,146 +45,113 @@ visual_size_z = 0.85
 visual_offset_z = 0.025
 tint = Color(0.323759, 0.354714, 0.444714, 1)
 [node name="Floor02" parent="Floors" instance=ExtResource("2")]
-position = Vector3(22.8, 0.3, 0.45)
-size = Vector3(3.2, 1.2, 1.2)
+position = Vector3(26.2, -0.6, 0.45)
+size = Vector3(10, 1.2, 1.2)
 visual_size_z = 0.85
 visual_offset_z = 0.025
 tint = Color(0.316929, 0.348286, 0.438286, 1)
 [node name="Floor03" parent="Floors" instance=ExtResource("2")]
-position = Vector3(28.3, -0.6, 0.45)
-size = Vector3(5.4, 1.2, 1.2)
-visual_size_z = 0.85
-visual_offset_z = 0.025
-tint = Color(0.311363, 0.343048, 0.433048, 1)
-[node name="Floor04" parent="Floors" instance=ExtResource("2")]
 position = Vector3(41.4, -0.6, 0.45)
 size = Vector3(17.6, 1.2, 1.2)
 visual_size_z = 0.85
 visual_offset_z = 0.025
+tint = Color(0.311363, 0.343048, 0.433048, 1)
+[node name="Floor04" parent="Floors" instance=ExtResource("2")]
+position = Vector3(52.1, 0.4, 0.45)
+size = Vector3(1.8, 1.2, 1.2)
+visual_size_z = 0.85
+visual_offset_z = 0.025
 tint = Color(0.299827, 0.33219, 0.42219, 1)
 [node name="Floor05" parent="Floors" instance=ExtResource("2")]
-position = Vector3(53.1, -0.6, 0.45)
-size = Vector3(3.8, 1.2, 1.2)
+position = Vector3(54.8, 1, 0.45)
+size = Vector3(1.6, 1.2, 1.2)
 visual_size_z = 0.85
 visual_offset_z = 0.025
 tint = Color(0.286268, 0.319429, 0.409429, 1)
 [node name="Floor06" parent="Floors" instance=ExtResource("2")]
-position = Vector3(57.95, -0.6, 0.45)
-size = Vector3(4.1, 1.2, 1.2)
+position = Vector3(57.3, 1.4, 0.45)
+size = Vector3(1.4, 1.2, 1.2)
 visual_size_z = 0.85
 visual_offset_z = 0.025
 tint = Color(0.28136, 0.31481, 0.40481, 1)
 [node name="Floor07" parent="Floors" instance=ExtResource("2")]
-position = Vector3(62, 0.4, 0.45)
-size = Vector3(1.2, 1.2, 1.2)
+position = Vector3(64.3, -0.6, 0.45)
+size = Vector3(10.2, 1.2, 1.2)
 visual_size_z = 0.85
 visual_offset_z = 0.025
 tint = Color(0.277262, 0.310952, 0.400952, 1)
 [node name="Floor08" parent="Floors" instance=ExtResource("2")]
-position = Vector3(65.8, 1.4, 0.45)
-size = Vector3(4.4, 1.2, 1.2)
+position = Vector3(72.05, -0.6, 0.45)
+size = Vector3(1.1, 1.2, 1.2)
 visual_size_z = 0.85
 visual_offset_z = 0.025
 tint = Color(0.273417, 0.307333, 0.397333, 1)
 [node name="Floor09" parent="Floors" instance=ExtResource("2")]
-position = Vector3(70.8, -0.6, 0.45)
-size = Vector3(3.2, 1.2, 1.2)
-visual_size_z = 0.85
-visual_offset_z = 0.025
-tint = Color(0.268357, 0.302571, 0.392571, 1)
-[node name="Floor10" parent="Floors" instance=ExtResource("2")]
 position = Vector3(80.8, 0.4, 0.45)
 size = Vector3(14.4, 1.2, 1.2)
 visual_size_z = 0.85
 visual_offset_z = 0.025
+tint = Color(0.268357, 0.302571, 0.392571, 1)
+[node name="Floor10" parent="Floors" instance=ExtResource("2")]
+position = Vector3(90, 1.2, 0.45)
+size = Vector3(2, 1.2, 1.2)
+visual_size_z = 0.85
+visual_offset_z = 0.025
 tint = Color(0.257327, 0.29219, 0.38219, 1)
 [node name="Floor11" parent="Floors" instance=ExtResource("2")]
-position = Vector3(89.5, 1.4, 0.45)
-size = Vector3(1.2, 1.2, 1.2)
+position = Vector3(93, 2, 0.45)
+size = Vector3(2, 1.2, 1.2)
 visual_size_z = 0.85
 visual_offset_z = 0.025
 tint = Color(0.249435, 0.284762, 0.374762, 1)
 [node name="Floor12" parent="Floors" instance=ExtResource("2")]
-position = Vector3(93, 0.4, 0.45)
-size = Vector3(4, 1.2, 1.2)
+position = Vector3(96.6, 0.6, 0.45)
+size = Vector3(2.8, 1.2, 1.2)
 visual_size_z = 0.85
 visual_offset_z = 0.025
 tint = Color(0.245893, 0.281429, 0.371429, 1)
 [node name="Floor13" parent="Floors" instance=ExtResource("2")]
-position = Vector3(96.8, 1.2, 0.45)
-size = Vector3(1.2, 1.2, 1.2)
+position = Vector3(103.3, -0.6, 0.45)
+size = Vector3(8.6, 1.2, 1.2)
 visual_size_z = 0.85
 visual_offset_z = 0.025
 tint = Color(0.242048, 0.27781, 0.36781, 1)
 [node name="Floor14" parent="Floors" instance=ExtResource("2")]
-position = Vector3(99, 2, 0.45)
-size = Vector3(1.2, 1.2, 1.2)
-visual_size_z = 0.85
-visual_offset_z = 0.025
-tint = Color(0.239821, 0.275714, 0.365714, 1)
-[node name="Floor15" parent="Floors" instance=ExtResource("2")]
-position = Vector3(101.8, 0.8, 0.45)
-size = Vector3(2.4, 1.2, 1.2)
-visual_size_z = 0.85
-visual_offset_z = 0.025
-tint = Color(0.236988, 0.273048, 0.363048, 1)
-[node name="Floor16" parent="Floors" instance=ExtResource("2")]
-position = Vector3(106.1, -0.2, 0.45)
-size = Vector3(3.8, 1.2, 1.2)
-visual_size_z = 0.85
-visual_offset_z = 0.025
-tint = Color(0.232637, 0.268952, 0.358952, 1)
-[node name="Floor17" parent="Floors" instance=ExtResource("2")]
 position = Vector3(119.7, -0.6, 0.45)
 size = Vector3(20.6, 1.2, 1.2)
 visual_size_z = 0.85
 visual_offset_z = 0.025
+tint = Color(0.239821, 0.275714, 0.365714, 1)
+[node name="Floor15" parent="Floors" instance=ExtResource("2")]
+position = Vector3(132.5, 0, 0.45)
+size = Vector3(3, 1.2, 1.2)
+visual_size_z = 0.85
+visual_offset_z = 0.025
+tint = Color(0.236988, 0.273048, 0.363048, 1)
+[node name="Floor16" parent="Floors" instance=ExtResource("2")]
+position = Vector3(136.5, 0.6, 0.45)
+size = Vector3(3, 1.2, 1.2)
+visual_size_z = 0.85
+visual_offset_z = 0.025
+tint = Color(0.232637, 0.268952, 0.358952, 1)
+[node name="Floor17" parent="Floors" instance=ExtResource("2")]
+position = Vector3(143.55, -0.2, 0.45)
+size = Vector3(8.7, 1.2, 1.2)
+visual_size_z = 0.85
+visual_offset_z = 0.025
 tint = Color(0.220899, 0.257905, 0.347905, 1)
 [node name="Floor18" parent="Floors" instance=ExtResource("2")]
-position = Vector3(132.3, 0.55, 0.45)
-size = Vector3(2.6, 1.2, 1.2)
+position = Vector3(149.9, 0, 0.45)
+size = Vector3(3, 1.2, 1.2)
 visual_size_z = 0.85
 visual_offset_z = 0.025
 tint = Color(0.204911, 0.242857, 0.332857, 1)
 [node name="Floor19" parent="Floors" instance=ExtResource("2")]
-position = Vector3(134.8, 1, 0.45)
-size = Vector3(2.4, 1.2, 1.2)
-visual_size_z = 0.85
-visual_offset_z = 0.025
-tint = Color(0.204911, 0.242857, 0.332857, 1)
-[node name="Floor20" parent="Floors" instance=ExtResource("2")]
-position = Vector3(138.9, -0.2, 0.45)
-size = Vector3(3, 1.2, 1.2)
-visual_size_z = 0.85
-visual_offset_z = 0.025
-tint = Color(0.199446, 0.237714, 0.327714, 1)
-[node name="Floor21" parent="Floors" instance=ExtResource("2")]
-position = Vector3(144.2, -0.6, 0.45)
-size = Vector3(5.6, 1.2, 1.2)
-visual_size_z = 0.85
-visual_offset_z = 0.025
-tint = Color(0.194083, 0.232667, 0.322667, 1)
-[node name="Floor22" parent="Floors" instance=ExtResource("2")]
-position = Vector3(150.4, 0.4, 0.45)
-size = Vector3(3.2, 1.2, 1.2)
-visual_size_z = 0.85
-visual_offset_z = 0.025
-tint = Color(0.18781, 0.226762, 0.316762, 1)
-[node name="Floor23" parent="Floors" instance=ExtResource("2")]
 position = Vector3(161.5, 0, 0.45)
 size = Vector3(17, 1.2, 1.2)
 visual_size_z = 0.85
 visual_offset_z = 0.025
-tint = Color(0.177893, 0.217429, 0.307429, 1)
-[node name="Bridge0" parent="Floors" instance=ExtResource("2")]
-position = Vector3(73, -0.6, 0.45)
-size = Vector3(1.2, 1.2, 1.2)
-visual_size_z = 0.85
-visual_offset_z = 0.025
-tint = Color(0.95, 0.5, 0.22, 1)
-glow = 2.2
-
-
+tint = Color(0.204911, 0.242857, 0.332857, 1)
 [node name="Rail0" parent="Floors" instance=ExtResource("2")]
 position = Vector3(-2.2, 1.5, 0.45)
 visible_block = false
@@ -251,10 +218,10 @@ position = Vector3(44.6, 0.55, 0.45)
 position = Vector3(48.6, 0.55, 0.45)
 
 [node name="Soul07" type="Marker3D" parent="SoulSpots"]
-position = Vector3(53, 0.55, 0.45)
+position = Vector3(53, 1.55, 0.45)
 
 [node name="Soul08" type="Marker3D" parent="SoulSpots"]
-position = Vector3(66, 2.55, 0.45)
+position = Vector3(66, 0.55, 0.45)
 
 [node name="Soul09" type="Marker3D" parent="SoulSpots"]
 position = Vector3(70.5, 0.55, 0.45)
@@ -269,16 +236,16 @@ position = Vector3(85.2, 1.55, 0.45)
 position = Vector3(87.4, 1.55, 0.45)
 
 [node name="Soul13" type="Marker3D" parent="SoulSpots"]
-position = Vector3(92.5, 1.55, 0.45)
+position = Vector3(92.5, 3.15, 0.45)
 
 [node name="Soul14" type="Marker3D" parent="SoulSpots"]
-position = Vector3(98.9, 3.15, 0.45)
+position = Vector3(98.9, 0.55, 0.45)
 
 [node name="Soul15" type="Marker3D" parent="SoulSpots"]
-position = Vector3(101.8, 1.95, 0.45)
+position = Vector3(101.8, 0.55, 0.45)
 
 [node name="Soul16" type="Marker3D" parent="SoulSpots"]
-position = Vector3(106, 0.95, 0.45)
+position = Vector3(106, 0.55, 0.45)
 
 [node name="Soul17" type="Marker3D" parent="SoulSpots"]
 position = Vector3(117.5, 0.55, 0.45)
@@ -287,13 +254,13 @@ position = Vector3(117.5, 0.55, 0.45)
 position = Vector3(128.5, 0.55, 0.45)
 
 [node name="Soul19" type="Marker3D" parent="SoulSpots"]
-position = Vector3(133.5, 1.7, 0.45)
+position = Vector3(133.5, 1.15, 0.45)
 
 [node name="Soul20" type="Marker3D" parent="SoulSpots"]
-position = Vector3(143.5, 0.55, 0.45)
+position = Vector3(143.5, 0.95, 0.45)
 
 [node name="Soul21" type="Marker3D" parent="SoulSpots"]
-position = Vector3(150.2, 1.55, 0.45)
+position = Vector3(150.2, 1.15, 0.45)
 
 [node name="Soul22" type="Marker3D" parent="SoulSpots"]
 position = Vector3(155, 1.15, 0.45)
@@ -310,10 +277,10 @@ position = Vector3(167, 1.15, 0.45)
 position = Vector3(20.35, 0.55, 0.45)
 
 [node name="Heart1" type="Marker3D" parent="HeartSpots"]
-position = Vector3(90.55, 0.55, 0.45)
+position = Vector3(90.55, 2.35, 0.45)
 
 [node name="Heart2" type="Marker3D" parent="HeartSpots"]
-position = Vector3(147.9, 0.55, 0.45)
+position = Vector3(147.9, 0.95, 0.45)
 
 [node name="Checkpoints" type="Node3D" parent="."]
 
@@ -324,7 +291,7 @@ position = Vector3(1.2, 0.15, 0.45)
 position = Vector3(26, 0.15, 0.45)
 
 [node name="Checkpoint2" type="Marker3D" parent="Checkpoints"]
-position = Vector3(56.5, 0.15, 0.45)
+position = Vector3(57.0, 2.15, 0.45)
 
 [node name="Checkpoint3" type="Marker3D" parent="Checkpoints"]
 position = Vector3(74, 0.15, 0.45)
@@ -349,6 +316,6 @@ position = Vector3(160.0, 0.2, 0.45)
 [node name="Shrine0" parent="Shrines" instance=ExtResource("900")]
 position = Vector3(28.0, 0.0, 0.45)
 [node name="Shrine1" parent="Shrines" instance=ExtResource("900")]
-position = Vector3(65.5, 2.0, 0.45)
+position = Vector3(65.5, 0.0, 0.45)
 [node name="Shrine2" parent="Shrines" instance=ExtResource("900")]
 position = Vector3(112.0, 0.0, 0.45)
