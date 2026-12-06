@@ -86,6 +86,9 @@ def main() -> int:
         "WorldEnvironment", "CanvasLayer", "Viewport", "Input", "InputMap",
         "Time", "RandomNumberGenerator", "ConfigFile", "ResourceLoader",
         "SceneTree", "Engine", "ProjectSettings", "DisplayServer",
+        # Animation is authored in code: AnimationPlayer + Animation resources
+        # hold the character strips, so their chains must be in the index.
+        "AnimationPlayer", "AnimationMixer", "Animation", "AnimationLibrary",
     })
 
     index = {}

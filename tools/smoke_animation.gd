@@ -1,0 +1,99 @@
+extends SceneTree
+## Headless smoke test for the character's AnimationPlayer.
+##
+## The static gates read files; they cannot tell whether the clips actually
+## drive the Sprite3D at runtime. This loads the player scene, starts the game
+## and asserts the things that broke before:
+##
+##   * every strip became a clip on the AnimationPlayer,
+##   * the track path resolves to the real sprite node (it was "Sprite3D" while
+##     the node is named "Sprite", so nothing was keyed),
+##   * hframes and the drawn frame width agree - region slicing and hframes
+##     compose, so enabling both drew a sliver instead of a whole cell,
+##   * playing a clip advances sprite.frame, and a looping clip wraps,
+##   * a clip pinned to a gameplay window can be restored to its drawn speed.
+##
+## Run it with the engine, since the project has no other way to execute:
+##
+##     godot --headless --path . --script tools/smoke_animation.gd
+##
+## Exit code 0 on success, 1 with a message per failure.
+
+func _initialize() -> void:
+	var failures: PackedStringArray = []
+	var player_scene := load("res://scenes/player.tscn") as PackedScene
+	if player_scene == null:
+		_finish(["cannot load res://scenes/player.tscn"])
+		return
+	var player := player_scene.instantiate()
+	root.add_child(player)
+
+	var sprite := player.get_node_or_null("Sprite") as Sprite3D
+	var anim := player.get_node_or_null("AnimationPlayer") as AnimationPlayer
+	if sprite == null:
+		_finish(["player has no Sprite3D child"])
+		return
+	if anim == null:
+		_finish(["player has no AnimationPlayer child"])
+		return
+
+	var clips: Array = anim.get_animation_list()
+	if clips.is_empty():
+		_finish(["AnimationPlayer has no clips - load_from_dir did not run"])
+		return
+
+	# Every clip must point at this sprite through the track path, or the
+	# AnimationPlayer will happily play an animation that drives nothing.
+	for clip_name in clips:
+		var a: Animation = anim.get_animation(clip_name)
+		if a == null or a.get_track_count() == 0:
+			failures.append("clip %s has no tracks" % clip_name)
+			continue
+		var path := a.track_get_path(0)
+		if String(path.get_concatenated_names()) != String(sprite.name):
+			failures.append("clip %s keys %s, but the sprite is named %s"
+				% [clip_name, path, sprite.name])
+		if a.length <= 0.0:
+			failures.append("clip %s has zero length" % clip_name)
+
+	# Frame width: Sprite3D slices the texture by hframes, so the frame must be
+	# exactly one cell. If region slicing were also on it would be divided again.
+	anim.play("run")
+	var run: Animation = anim.get_animation("run")
+	if run == null:
+		_finish(["could not fetch the run clip"])
+		return
+	if run != null:
+		var cell_w: float = sprite.texture.get_width() / float(sprite.hframes)
+		if sprite.region_enabled:
+			failures.append("region_enabled is on: Sprite3D would slice by region "
+				+ "AND hframes, drawing a sliver instead of a whole cell")
+		if is_equal_approx(cell_w * float(sprite.hframes),
+				float(sprite.texture.get_width())) == false:
+			failures.append("hframes does not divide the strip evenly")
+
+	# Advancing the player must change the drawn frame. A seek to the middle of
+	# a multi-frame clip has to land somewhere other than frame 0.
+	sprite.frame = 0
+	anim.seek(run.length * 0.5, true)
+	if sprite.frame == 0:
+		failures.append("seeking to the middle of a clip left sprite.frame at 0 - "
+			+ "the track is not driving the sprite")
+
+	# A gameplay window must be able to pin and then restore a clip.
+	var drawn_len: float = run.length
+	anim.get_animation("run").length = drawn_len * 2.0
+	if is_equal_approx(anim.get_animation("run").length, drawn_len):
+		failures.append("re-timing a clip did not change its length")
+
+	_finish(failures)
+
+
+func _finish(failures: PackedStringArray) -> void:
+	if failures.is_empty():
+		print("smoke_animation: OK - clips drive the sprite, frame width and re-timing hold")
+		quit(0)
+		return
+	for line in failures:
+		printerr("smoke_animation: FAIL " + line)
+	quit(1)

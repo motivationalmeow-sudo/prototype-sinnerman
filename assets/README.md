@@ -109,9 +109,15 @@ That writes:
 
 Why a strip rather than one file per frame: a `Sprite3D` shows one texture, and
 `AnimatedSprite3D` needs a `SpriteFrames` resource whose serialised form is not
-worth hand-writing. A strip plus `hframes` + `region_rect` uses only documented
-`Sprite3D` properties, so the `.tscn` stays hand-editable. Playback lives in
-`scripts/character_anim.gd`.
+worth hand-writing. A strip plus `hframes` uses only documented `Sprite3D`
+properties, so the `.tscn` stays hand-editable.
+
+Playback is a real `AnimationPlayer` (`scripts/character_player.gd`). Each strip
+becomes an `Animation` whose single track keys `Sprite:frame`, so timing, looping
+and seeking are the engine's job and the clips are visible in Godot's Animation
+panel. Do **not** also enable `region_enabled`: `Sprite3D` divides the region by
+`hframes`, so setting both draws a sliver of a cell instead of a whole drawing.
+`tools/check_strips.py` guards that.
 
 The importer crops every frame to one common rectangle (the union of the whole
 batch's ink) so the character never jitters or changes size mid-animation, and

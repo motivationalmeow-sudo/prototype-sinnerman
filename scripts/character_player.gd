@@ -1,0 +1,217 @@
+class_name CharacterPlayer
+extends AnimationPlayer
+## Drives a Sprite3D from hand-drawn strips, using a real AnimationPlayer.
+##
+## Every animation in assets/sprites/character is a strip PNG plus a small JSON
+## describing it. At load this turns each one into an `Animation` whose single
+## track keys `Sprite3D:frame` and registers it on this AnimationPlayer, so the
+## engine owns playback: timing, looping, seeking and blending are the
+## AnimationPlayer's job rather than a hand-rolled `frame += 1` loop.
+##
+## Two Godot details worth stating, because both shipped as bugs:
+##
+##  * `Sprite3D` slices by `region_rect` AND by `hframes`/`vframes`, and the two
+##    compose. With `hframes = frame_count` and a one-cell region, each frame was
+##    drawn from a region already divided by the frame count - a sliver about a
+##    quarter of a cell wide. So the strip is treated as one sheet: `hframes` is
+##    the frame count, `region_enabled` is off, and the clip drives `frame`.
+##  * Cell width is `strip_width / frame_count`, never the JSON's cell_width,
+##    which could silently disagree with the art.
+##
+## Usage:
+##     char_player.load_from_dir("res://assets/sprites/character", sprite)
+##     char_player.play("run")
+##     char_player.set_speed_scale(1.3)     # gait follows ground speed
+##     if char_player.finished_on_last(): ...  # one-shots clear their lock
+
+signal one_shot_finished
+
+const DEFAULT_DIR := "res://assets/sprites/character"
+## Every clip is registered under this library, so names are plainly "run".
+const LIBRARY := ""
+
+# Animation-loop and track enums, as documented integers. Spelled out here
+# rather than as `Animation.LOOP_*` so the calls stay valid even if the named
+# enum types are not exposed to GDScript.
+const LOOP_NONE: int = 0
+const LOOP_LINEAR: int = 1
+const TYPE_VALUE: int = 2
+const INTERPOLATION_NEAREST: int = 0
+const UPDATE_DISCRETE: int = 1
+
+## Clips by animation name (`run`, `jump`, ...), for the presentation numbers.
+var clips: Dictionary = {}
+## Authored timing per clip, so a clip pinned to a gameplay window (a 0.18 s
+## dash) can be put back to its drawn speed for normal use. Without this a leap
+## leaves the jump sheet stretched for every later jump.
+var _authored: Dictionary = {}
+
+var _sprite: Sprite3D = null
+## Path the clips key, built from the actual sprite node name. Hardcoding
+## "Sprite3D" silently keyed nothing, because the node is called `Sprite`.
+var _sprite_path: String = "Sprite"
+
+
+func load_from_dir(dir_path: String, target: Sprite3D) -> bool:
+	## Build a clip per `<name>.json` in `dir_path`. Returns false (and leaves the
+	## sprite untouched) if no animation art exists, so the game still runs
+	## before the character art is drawn.
+	_sprite = target
+	# String() matters: a StringName concatenated with ":" fails at runtime.
+	_sprite_path = String(target.name)
+	clips.clear()
+	if has_animation_library(LIBRARY):
+		remove_animation_library(LIBRARY)
+
+	var library := AnimationLibrary.new()
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return false
+	var found: int = 0
+	for file_name in dir.get_files():
+		if not file_name.ends_with(".json"):
+			continue
+		var clip := _read_clip(dir_path.path_join(file_name))
+		if clip == null:
+			continue
+		clips[clip.anim_name] = clip
+		_authored[clip.anim_name] = {"duration": clip.duration(), "fps": clip.fps}
+		# Name collisions (a stale JSON next to a new strip) keep the first.
+		if not library.has_animation(clip.anim_name):
+			library.add_animation(clip.anim_name, _build_animation(clip))
+		found += 1
+	if found == 0 or library.get_animation_list().is_empty():
+		return false
+	add_animation_library(LIBRARY, library)
+	return true
+
+
+func has_clip(anim_name: String) -> bool:
+	return clips.has(anim_name)
+
+
+func clip(anim_name: String) -> CharacterClip:
+	return clips.get(anim_name) as CharacterClip
+
+
+func animation_fps(anim_name: String) -> float:
+	## Authored rate of a clip (the sheet's own cadence).
+	var c := clip(anim_name)
+	return c.fps if c != null else 0.0
+
+
+func play_looping(anim_name: String) -> void:
+	## Locomotion: play (restarting only if the clip actually changed), and keep
+	## loop mode on so a held direction never stalls on the last frame.
+	if not has_clip(anim_name):
+		return
+	if current_animation != anim_name:
+		play(anim_name)
+	var anim := get_animation(anim_name)
+	if anim != null and anim.loop_mode == LOOP_NONE:
+		anim.loop_mode = LOOP_LINEAR
+
+
+func play_once(anim_name: String) -> void:
+	## A one-shot reaction (attack, hit, dash, death). `one_shot_finished` fires
+	## when it reaches the end, so callers can clear their lock from the clip's
+	## real length instead of a duplicated timer.
+	if not has_clip(anim_name):
+		return
+	var anim := get_animation(anim_name)
+	if anim != null:
+		anim.loop_mode = LOOP_NONE
+	play(anim_name)
+
+
+func reset_timing(anim_name: String) -> void:
+	## Put a clip back to the rate it was drawn at. Call before playing a clip
+	## normally, in case an earlier gameplay window re-timed it.
+	var authored: Dictionary = _authored.get(anim_name, {})
+	if authored.is_empty():
+		return
+	var c := clip(anim_name)
+	if c != null:
+		c.fps = float(authored["fps"])
+	_rescale(anim_name, float(authored["duration"]))
+
+
+func retime(anim_name: String, duration: float) -> void:
+	## Pin a one-shot sheet to a gameplay window so the pose covers all of it
+	## instead of finishing early. Frames are keyed evenly across the clip, so
+	## re-scaling the track times is enough - and it means a retimed dash still
+	## lands on exactly the same poses, only slower.
+	var c := clip(anim_name)
+	if c == null:
+		return
+	_rescale(anim_name, maxf(0.05, duration))
+	c.fps = float(c.frame_count) / maxf(0.05, duration)
+
+
+func _rescale(anim_name: String, new_length: float) -> void:
+	## Re-key every frame evenly across `new_length`. Key times are the clip's
+	## timing, so this retimes playback without touching which drawing is which.
+	var anim := get_animation(anim_name)
+	var c := clip(anim_name)
+	if anim == null or c == null or c.frame_count <= 0:
+		return
+	# TYPE_VALUE is Animation.TYPE_VALUE; using the bare int keeps this working
+	# whether or not the Animation enums are exposed as a named type.
+	var track: int = anim.find_track(NodePath(_sprite_path + ":frame"), 2)
+	if track < 0:
+		return
+	for i in c.frame_count:
+		var t: float = new_length * float(i) / float(c.frame_count)
+		anim.track_set_key_time(track, i, t)
+	anim.length = new_length
+
+
+func _read_clip(path: String) -> CharacterClip:
+	if not FileAccess.file_exists(path):
+		return null
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(data) != TYPE_DICTIONARY:
+		return null
+	var strip_name: String = str(data.get("strip", ""))
+	var strip_path := path.get_base_dir().path_join(strip_name)
+	if strip_name.is_empty() or not ResourceLoader.exists(strip_path):
+		return null
+	var tex := load(strip_path) as Texture2D
+	if tex == null:
+		return null
+
+	var c := CharacterClip.new()
+	c.anim_name = str(data.get("anim", path.get_file().get_basename()))
+	c.frame_count = maxi(1, int(data.get("frames", 1)))
+	c.fps = maxf(1.0, float(data.get("fps", 12.0)))
+	c.loops = bool(data.get("loop", false))
+	c.cell_height = int(data.get("cell_height", 0))
+	c.importer_scale = maxf(0.0001, float(data.get("scale", 1.0)))
+	c.ink_height_px = int(data.get("ink_height_px", c.cell_height))
+	c.anchor = str(data.get("anchor", "ink"))
+	c.ground_row_px = float(data.get("ground_row_px", c.cell_height))
+	c.strip = tex
+	return c
+
+
+func _build_animation(c: CharacterClip) -> Animation:
+	## One value track: `<sprite>:frame` stepped across the clip's length.
+	##
+	## Step interpolation, not linear: interpolating the frame index would blend
+	## two drawings into a smear between keys.
+	var anim := Animation.new()
+	anim.loop_mode = LOOP_LINEAR if c.loops else LOOP_NONE
+	var duration: float = c.duration()
+	anim.length = duration
+	var track: int = anim.add_track(TYPE_VALUE)
+	anim.track_set_path(track, NodePath(_sprite_path + ":frame"))
+	# Nearest + discrete: hold each drawing for its whole frame. Interpolating
+	# the frame index would blend two drawings into a smear between keys.
+	anim.track_set_interpolation_type(track, INTERPOLATION_NEAREST)
+	anim.value_track_set_update_mode(track, UPDATE_DISCRETE)
+	for i in c.frame_count:
+		# Frame i holds for 1/fps of the clip, so the last key sits one frame
+		# before the end and a looping clip wraps without a doubled frame.
+		var t: float = duration * float(i) / float(c.frame_count)
+		anim.track_insert_key(track, t, i)
+	return anim
