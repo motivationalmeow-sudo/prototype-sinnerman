@@ -115,6 +115,8 @@ tools/
   check_level.py         proves every gap is jumpable
   check_lighting.py      keeps decor out of the pickups' halo range
   check_visibility.py    proves no floor is drawn in front of the player
+  check_strips.py        strip PNGs vs frame counts and cell sizes
+  smoke_animation.gd     headless check that clips drive the sprite
   validate_project.py    static validator (see below)
 preview/level_screens.png  the four screens, rendered from level.gd
 ```
@@ -161,6 +163,23 @@ auditioning. Full details in `assets/README.md`.
 The full character set is imported and wired — `idle`, `walk`, `run`, `slide`,
 `roll`, `jump`, `attack`, `hit`, `death` (see `assets/README.md` for the table).
 
+Playback is an **`AnimationPlayer`** (`scripts/character_player.gd`): at load,
+each strip's JSON becomes an `Animation` whose single track keys `Sprite:frame`,
+registered in a library on the player's `AnimationPlayer` node. The engine owns
+timing, looping and seeking, and the clips show up in Godot's Animation panel,
+so retiming a dash is now an editor action rather than a code edit.
+
+Two things this replaced, both of which had shipped as bugs:
+
+* A hand-rolled `frame += 1` ticker, with the clip length duplicated in a
+  separate object.
+* `hframes` **and** `region_enabled` set together. `Sprite3D` divides the region
+  by `hframes`, so the two compose: each frame was drawn from a region already
+  divided by the frame count — a sliver ~12–33% of a cell wide.
+
+Gait is now `AnimationPlayer.speed_scale` (smoothed against ground speed) rather
+than rewriting each clip's fps every frame.
+
 ---
 
 ## Regenerating assets
@@ -186,7 +205,14 @@ the project:
 gdlint scripts/*.gd                 # GDScript parse + style
 python3 tools/validate_project.py   # structure: paths, load_steps, nodes
 python3 tools/check_api.py          # engine API: methods, properties, types
+python3 tools/check_level.py        # every gap is inside the jump arc
+python3 tools/check_lighting.py     # decor stays out of the pickups' halos
+python3 tools/check_visibility.py   # no floor drawn in front of the player
+python3 tools/check_strips.py       # strip art vs frame counts and cells
 python3 tools/preview_level.py      # writes preview/level_screens.png
+
+# with an engine available, prove the animation wiring at runtime:
+godot --headless --path . --script tools/smoke_animation.gd
 ```
 
 `validate_project.py` checks every `res://` path exists, `load_steps`

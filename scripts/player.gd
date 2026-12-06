@@ -34,6 +34,9 @@ const CORRIDOR_MAX_X := 57.5
 ## Matches Level.PLAY_Z: the front edge of the slab, so the receding floor
 ## never draws over the character.
 const PLAY_Z := 0.45
+## Where the hand-drawn animation JSONs live. Every animation becomes a clip on
+## the AnimationPlayer at load; these used to be nine separate loads here.
+const DEFAULT_ANIM_DIR := "res://assets/sprites/character"
 ## Depth drift is not gameplay in a side view, but a tiny amount of give stops
 ## the body feeling welded to a rail if a collider nudges it.
 const Z_SNAP_RATE := 14.0
@@ -144,17 +147,22 @@ var _fell: bool = false
 var _fall_report_y: float = 0.0
 var _squash_from_landing: bool = true
 var _move_was_playing: bool = false
+## Smoothed playback rate for the walk/run cycle, fed to AnimationPlayer.speed_scale.
+var _gait_speed: float = 1.0
 
-var _attack_anim: CharacterAnim = null
-var _run_anim: CharacterAnim = null
-var _walk_anim: CharacterAnim = null
-var _idle_anim: CharacterAnim = null
-var _death_anim: CharacterAnim = null
-var _hit_anim: CharacterAnim = null
-var _jump_anim: CharacterAnim = null
-var _roll_anim: CharacterAnim = null
-var _slide_anim: CharacterAnim = null
-var _current_anim: CharacterAnim = null
+## Clip names the AnimationPlayer knows, or "" when that art is missing.
+## Animations are clips rather than objects now: the AnimationPlayer owns
+## playback and this script only decides which clip should be running.
+var _attack_anim: String = ""
+var _run_anim: String = ""
+var _walk_anim: String = ""
+var _idle_anim: String = ""
+var _death_anim: String = ""
+var _hit_anim: String = ""
+var _jump_anim: String = ""
+var _roll_anim: String = ""
+var _slide_anim: String = ""
+var _current_anim: String = ""
 var _moving: bool = false
 var _dying: bool = false
 ## The current reaction animation (hit / attack) is what the player should be
@@ -171,6 +179,7 @@ var _lean: float = 0.0
 var _reference_ink_px: float = 0.0
 
 @onready var sprite: Sprite3D = $Sprite
+@onready var char_player: CharacterPlayer = $AnimationPlayer
 @onready var glow: OmniLight3D = $Glow
 @onready var trail: CPUParticles3D = $DashTrail
 
@@ -184,32 +193,36 @@ func _ready() -> void:
 func _setup_character() -> void:
 	## Prefer real character art when it exists; otherwise keep the placeholder
 	## billboard so the game is always playable.
-	_attack_anim = CharacterAnim.load_into(sprite, attack_anim_path)
-	_run_anim = CharacterAnim.load_into(sprite, run_anim_path)
-	_walk_anim = CharacterAnim.load_into(sprite, walk_anim_path)
-	_idle_anim = CharacterAnim.load_into(sprite, idle_anim_path)
-	_death_anim = CharacterAnim.load_into(sprite, death_anim_path)
-	_hit_anim = CharacterAnim.load_into(sprite, hit_anim_path)
-	_jump_anim = CharacterAnim.load_into(sprite, jump_anim_path)
-	_roll_anim = CharacterAnim.load_into(sprite, roll_anim_path)
-	_slide_anim = CharacterAnim.load_into(sprite, slide_anim_path)
-	# Only one of them may own the sprite's texture; the first that loaded wins.
-	_current_anim = null
-	for anim in [_idle_anim, _walk_anim, _run_anim, _attack_anim, _hit_anim,
-			_jump_anim, _slide_anim, _roll_anim, _death_anim]:
-		if anim != null:
-			_current_anim = anim
-			break
-	if _current_anim == null:
+	# Each .json in the art directory becomes a clip on the AnimationPlayer,
+	# which then owns all playback. Empty paths fall back to the shared dir.
+	var loaded: bool = char_player != null and char_player.load_from_dir(
+		DEFAULT_ANIM_DIR, sprite)
+	_attack_anim = _clip_or_empty(attack_anim_path, "attack")
+	_run_anim = _clip_or_empty(run_anim_path, "run")
+	_walk_anim = _clip_or_empty(walk_anim_path, "walk")
+	_idle_anim = _clip_or_empty(idle_anim_path, "idle")
+	_death_anim = _clip_or_empty(death_anim_path, "death")
+	_hit_anim = _clip_or_empty(hit_anim_path, "hit")
+	_jump_anim = _clip_or_empty(jump_anim_path, "jump")
+	_roll_anim = _clip_or_empty(roll_anim_path, "roll")
+	_slide_anim = _clip_or_empty(slide_anim_path, "slide")
+	if not loaded or _idle_anim.is_empty():
 		return
+	# One-shot clips clear the reaction lock themselves.
+	char_player.animation_finished.connect(_on_animation_finished)
 	_reference_ink_px = _standing_ink_px()
-	_apply_anim(_current_anim)
-	if _idle_anim != null:
-		_current_anim = _idle_anim
-		_current_anim.play("idle", true)
-	elif _run_anim != null:
-		_current_anim = _run_anim
-		_current_anim.play("walk", true)
+	_current_anim = _idle_anim
+	_apply_clip(_idle_anim)
+	char_player.play_looping(_idle_anim)
+
+
+func _clip_or_empty(_path: String, clip_name: String) -> String:
+	## A clip exists when the AnimationPlayer built one for it. The per-anim
+	## `*_anim_path` exports are kept so a scene can still point elsewhere, but
+	## the name is what identifies the clip now.
+	if char_player == null or not char_player.has_clip(clip_name):
+		return ""
+	return clip_name
 
 
 func _standing_ink_px() -> float:
@@ -220,29 +233,36 @@ func _standing_ink_px() -> float:
 	## whatever the motion needs - a death fall is taller than the character, a
 	## jump is taller still - so using them as the reference would shrink him.
 	var tallest: float = 0.0
-	for anim in [_idle_anim, _run_anim, _walk_anim, _attack_anim, _hit_anim]:
-		if anim == null or anim.anchor != "ink":
+	for clip_name in [_idle_anim, _run_anim, _walk_anim, _attack_anim, _hit_anim]:
+		var c: CharacterClip = char_player.clip(clip_name)
+		if c == null or c.anchor != "ink":
 			continue
-		tallest = maxf(tallest, float(anim.ink_height_px) * anim.scale)
-	if tallest <= 0.0 and _death_anim != null:
-		tallest = float(_death_anim.ink_height_px) * _death_anim.scale
+		tallest = maxf(tallest, float(c.ink_height_px) * c.importer_scale)
+	if tallest <= 0.0:
+		var death: CharacterClip = char_player.clip(_death_anim)
+		if death != null:
+			tallest = float(death.ink_height_px) * death.importer_scale
 	return maxf(1.0, tallest)
 
 
-func _apply_anim(anim: CharacterAnim) -> void:
-	## Point the Sprite3D at this animation's strip, keeping the world size.
-	if anim == null:
+func _apply_clip(clip_name: String) -> void:
+	## Point the Sprite3D at this clip's strip, keeping the world size.
+	##
+	## The whole strip is one sheet: `hframes` is the frame count and region
+	## slicing stays OFF. Sprite3D multiplies region_rect by hframes, so enabling
+	## both leaves each frame a sliver of a cell instead of a whole drawing.
+	var c: CharacterClip = char_player.clip(clip_name)
+	if c == null:
 		return
-	sprite.texture = anim.sprite_texture()
-	sprite.hframes = anim.frame_count
+	sprite.texture = c.strip
+	sprite.hframes = c.frame_count
 	sprite.vframes = 1
-	sprite.region_enabled = true
-	sprite.region_rect = Rect2(0, 0, float(anim.cell_width), float(anim.cell_height))
-	sprite.pixel_size = anim.metres_per_pixel(character_height, _reference_ink_px)
+	sprite.region_enabled = false
+	sprite.pixel_size = c.metres_per_pixel(character_height, _reference_ink_px)
 	# Cells differ per animation (and a canvas-anchored jump cell is much
 	# taller), so place the origin from the animation's own ground row instead
 	# of a fixed height. Without this the character sinks into the shelf.
-	sprite.position.y = anim.sprite_offset_y(sprite.pixel_size)
+	sprite.position.y = c.sprite_offset_y(sprite.pixel_size)
 
 
 func try_leap() -> void:
@@ -258,8 +278,10 @@ func try_leap() -> void:
 	_leap_left = leap_duration
 	_invuln_time_left = maxf(_invuln_time_left, leap_duration)
 	sprite.flip_h = _leap_dir.x < 0.0
-	_play_reaction(_jump_anim)
+	# Retime first: play() captures the clip's length as it starts, so a retime
+	# afterwards would only shorten the one already running.
 	_retime(_jump_anim, leap_duration)
+	_play_reaction(_jump_anim)
 	# Vault: anything we are lifting off right next to gets bowled over. One
 	# signal for the whole vault, so feedback fires once however many hounds.
 	var cleared := 0
@@ -283,10 +305,10 @@ func try_brace() -> void:
 		return
 	_brace_left = brace_duration
 	_brace_absorb_left = brace_absorb_hits
-	_play_reaction(_roll_anim)
 	# The roll is a 0.29 s drawing but the guard has to read for the whole
 	# 0.6 s window, otherwise he untucks and stands idle while still safe.
 	_retime(_roll_anim, brace_duration)
+	_play_reaction(_roll_anim)
 
 
 func try_attack() -> void:
@@ -305,12 +327,18 @@ func try_attack() -> void:
 	_play_reaction(_attack_anim)
 
 
-func _retime(anim: CharacterAnim, duration: float) -> void:
+func _retime(clip_name: String, duration: float) -> void:
 	## Pin a one-shot sheet to a gameplay duration so the pose covers the whole
 	## window instead of finishing early.
-	if anim == null or anim.frame_count <= 0:
+	if clip_name.is_empty():
 		return
-	anim.fps = float(anim.frame_count) / maxf(0.05, duration)
+	char_player.retime(clip_name, duration)
+
+
+func _is_retimed_clip(clip_name: String) -> bool:
+	## Which sheets are owned by a gameplay window rather than the drawing.
+	## slide and roll are the dash styles; jump is the leap.
+	return clip_name in [_slide_anim, _roll_anim, _jump_anim]
 
 
 func brace_fraction() -> float:
@@ -337,20 +365,28 @@ func attack_fraction() -> float:
 	return clampf(1.0 - (_attack_cooldown_left / attack_cooldown), 0.0, 1.0)
 
 
-func _play_reaction(anim: CharacterAnim) -> void:
+func _play_reaction(clip_name: String) -> void:
 	## Play a one-shot reaction (hit / attack) that walk and idle must not
-	## interrupt. `finished` clears the lock, so the lock never outlives the
-	## animation even if its length changes.
-	if anim == null or sprite == null:
+	## interrupt. The AnimationPlayer's own end-of-clip signal clears the lock,
+	## so the lock can never outlive the animation even if its length changes.
+	if clip_name.is_empty() or sprite == null or char_player == null:
 		return
-	_apply_anim(anim)
-	_current_anim = anim
+	# speed_scale is a property of the AnimationPlayer, not of a clip, so a gait
+	# multiplier left over from the run cycle would also speed up the attack.
+	char_player.speed_scale = 1.0
+	# Only reactions that a gameplay window re-timed (dash, leap, brace) keep
+	# their pinned length; the rest play at their drawn speed.
+	if not _is_retimed_clip(clip_name):
+		char_player.reset_timing(clip_name)
+	_apply_clip(clip_name)
+	_current_anim = clip_name
 	_reaction_playing = true
-	anim.finished.connect(_on_reaction_finished, CONNECT_ONE_SHOT)
-	anim.play(anim.anim_name, false)
+	char_player.play_once(clip_name)
 
 
-func _on_reaction_finished() -> void:
+func _on_animation_finished(_anim_name: String) -> void:
+	## Only reactions lock the player out of locomotion, so only they clear it.
+	## Locomotion clips loop and never reach here.
 	_reaction_playing = false
 
 
@@ -375,26 +411,27 @@ func play_dash_visual() -> void:
 	if _dying:
 		return
 	# Fall back to whichever sheet actually exists.
-	var anim: CharacterAnim = _slide_anim if dash_style == 0 else _roll_anim
-	if anim == null:
-		anim = _roll_anim if dash_style == 0 else _slide_anim
-	if anim == null:
+	var clip_name: String = _slide_anim if dash_style == 0 else _roll_anim
+	if clip_name.is_empty():
+		clip_name = _roll_anim if dash_style == 0 else _slide_anim
+	if clip_name.is_empty():
 		return
-	anim.fps = float(anim.frame_count) / maxf(0.05, dash_duration)
 	# Mirror when travelling left so the pose always faces the way we move.
 	sprite.flip_h = _dash_direction.x < 0.0
-	_play_reaction(anim)
+	# Retime before playing: play() captures the length at the moment it starts.
+	_retime(clip_name, dash_duration)
+	_play_reaction(clip_name)
 
 
 func play_death() -> void:
 	## Collapse. Locks the player out of walk/idle switching until reset.
-	if _death_anim == null:
+	if _death_anim.is_empty():
 		return
 	_dying = true
 	_reaction_playing = false
 	_current_anim = _death_anim
-	_apply_anim(_death_anim)
-	_death_anim.play("death", false)
+	_apply_clip(_death_anim)
+	char_player.play_once(_death_anim)
 
 
 func reset_player(spawn_position: Vector3) -> void:
@@ -430,12 +467,12 @@ func reset_player(spawn_position: Vector3) -> void:
 	_fall_report_y = spawn_position.y
 	velocity = Vector3.ZERO
 	_set_sprite_alpha(1.0)
-	if _idle_anim != null:
+	if not _idle_anim.is_empty():
 		_current_anim = _idle_anim
-		_apply_anim(_idle_anim)
-		_idle_anim.play("idle", true)
-	elif _current_anim != null:
-		_apply_anim(_current_anim)
+		_apply_clip(_idle_anim)
+		char_player.play_looping(_idle_anim)
+	elif not _current_anim.is_empty():
+		_apply_clip(_current_anim)
 	if trail != null:
 		trail.emitting = false
 	health_changed.emit(current_hp, max_hp)
@@ -659,8 +696,9 @@ func _physics_process(delta: float) -> void:
 	_moving = planar_speed > 0.4
 	_update_locomotion_anim(planar_speed)
 
-	if _current_anim != null:
-		_current_anim.tick(delta)
+	if not _current_anim.is_empty():
+		# The AnimationPlayer advances the frames; only the presentation (lean,
+		# cadence, stride bob) is left for the gait pass.
 		_update_gait(planar_speed, delta)
 	# Two strike windows land mid-swing (frames ~5 and ~9 of 13).
 	if _attack_hits_left > 0 and _current_anim == _attack_anim:
@@ -743,32 +781,35 @@ func _update_locomotion_anim(planar_speed: float) -> void:
 	##
 	## Airborne takes priority: in a side view the legs must not keep jogging
 	## through a jump, and the jump sheet is the only cue for how high he is.
-	if _current_anim == null or _dying or _reaction_playing:
+	if _current_anim.is_empty() or _dying or _reaction_playing:
 		return
-	if not _dying and not is_on_floor() and _jump_anim != null:
+	if not _dying and not is_on_floor() and not _jump_anim.is_empty():
 		if _current_anim != _jump_anim:
-			_play_locomotion(_jump_anim, "jump")
+			_play_locomotion(_jump_anim)
 			# The leap's own timing already owns the sheet; if we got here that
 			# is because he jumped normally, so give it the authored speed.
 		return
-	var wanted: CharacterAnim = _movement_anim(planar_speed)
-	if wanted == null:
-		if _idle_anim != null and _current_anim != _idle_anim:
-			_play_locomotion(_idle_anim, "idle")
+	var wanted: String = _movement_anim(planar_speed)
+	if wanted.is_empty():
+		if not _idle_anim.is_empty() and _current_anim != _idle_anim:
+			_play_locomotion(_idle_anim)
 		return
 	if _current_anim != wanted:
-		_play_locomotion(wanted, "walk" if wanted == _walk_anim else "run")
+		_play_locomotion(wanted)
 
 
-func _play_locomotion(anim: CharacterAnim, anim_name: String) -> void:
-	if anim == null:
+func _play_locomotion(clip_name: String) -> void:
+	if clip_name.is_empty():
 		return
-	_current_anim = anim
-	_apply_anim(anim)
-	anim.play(anim_name, true)
+	# Normal use wants the drawn speed, even if a leap or dash pinned this clip
+	# to a gameplay window earlier in the run.
+	char_player.reset_timing(clip_name)
+	_current_anim = clip_name
+	_apply_clip(clip_name)
+	char_player.play_looping(clip_name)
 
 
-func _movement_anim(speed: float) -> CharacterAnim:
+func _movement_anim(speed: float) -> String:
 	## Walk at a stroll, run at full tilt, idle when stopped.
 	##
 	## Hysteresis: the switch between walk and run happens at a different speed
@@ -776,13 +817,13 @@ func _movement_anim(speed: float) -> CharacterAnim:
 	## cannot flicker between the two sheets every frame.
 	var ratio: float = speed / maxf(0.001, move_speed)
 	if ratio <= 0.06:
-		return null
+		return ""
 	var threshold: float = 0.62
 	if _current_anim == _run_anim:
 		threshold = 0.52
-	if ratio >= threshold and _run_anim != null:
+	if ratio >= threshold and not _run_anim.is_empty():
 		return _run_anim
-	if _walk_anim != null:
+	if not _walk_anim.is_empty():
 		return _walk_anim
 	return _run_anim
 
@@ -817,20 +858,21 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 	## With the run batch imported, footfalls are drawn into the art and a bob
 	## on top of them would double up. So the gait is reduced to the lean (which
 	## no drawing supplies) and any stride bob is dropped.
-	if _run_anim != null:
+	if not _run_anim.is_empty() and (
+			_current_anim == _run_anim or _current_anim == _walk_anim):
 		var lean_only: float = 0.0
 		if planar_speed > 0.4:
 			lean_only = clampf(velocity.x / move_speed, -1.0, 1.0) * -0.16
 		_lean = lerpf(_lean, lean_only, clampf(delta * 9.0, 0.0, 1.0))
 		sprite.rotation.z = _lean
-		# Match the stride to the ground speed so the feet do not skate: at full
-		# speed the cycle runs at its authored rate, slower when easing off.
-		if _current_anim != null and _current_anim.fps > 0.0:
-			# Cadence tracks ground speed so the feet do not skate; each sheet
-			# scales from its own authored rate (walk 12 fps, run 16 fps).
-			var authored: float = 12.0 if _current_anim == _walk_anim else 16.0
-			var wanted: float = clampf(planar_speed / move_speed, 0.35, 1.25) * authored
-			_current_anim.fps = lerpf(_current_anim.fps, wanted, clampf(delta * 6.0, 0.0, 1.0))
+		# Cadence tracks ground speed so the feet do not skate. The clip's own
+		# authored rate is the reference (walk and run differ), and the
+		# AnimationPlayer's speed_scale does the rest - it is smoothed so a
+		# change of pace eases the cycle instead of snapping it.
+		if char_player.animation_fps(_current_anim) > 0.0:
+			var wanted: float = clampf(planar_speed / move_speed, 0.35, 1.25)
+			_gait_speed = lerpf(_gait_speed, wanted, clampf(delta * 6.0, 0.0, 1.0))
+			char_player.speed_scale = _gait_speed
 		return
 	var gait_weight: float = clampf(planar_speed / move_speed, 0.0, 1.0)
 	if gait_weight <= 0.05:
@@ -838,8 +880,9 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 	else:
 		_walk_phase += delta * (9.0 + 5.0 * gait_weight)
 	var stride: float = absf(sin(_walk_phase)) * 0.06 * gait_weight
-	var base_y: float = _current_anim.sprite_offset_y(sprite.pixel_size) \
-		if _current_anim != null else character_height * 0.5
+	var base_clip: CharacterClip = char_player.clip(_current_anim)
+	var base_y: float = base_clip.sprite_offset_y(sprite.pixel_size) \
+		if base_clip != null else character_height * 0.5
 	sprite.position.y = base_y + stride
 
 	# Lean: tilt the billboard a few degrees toward travel. The sprite is

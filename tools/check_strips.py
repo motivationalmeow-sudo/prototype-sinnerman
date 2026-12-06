@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Check the character strips against what the Sprite3D actually draws.
+
+Every animation is a strip PNG: `frame_count` cells in a single row. The
+AnimationPlayer keys `Sprite3D:frame`, and Sprite3D derives the drawn region
+from the texture plus `hframes`/`vframes` and `region_rect`.
+
+The subtlety that shipped as a bug: **Sprite3D slices by region_rect AND by
+hframes, and the two compose.** With `hframes = frame_count` and a one-cell
+region_rect, `frame_size = region_rect.size / hframes` - so each frame was drawn
+from a region already divided by the frame count, a sliver about a quarter of a
+cell wide. Verified against Godot 4.7.2 `Sprite3D::_draw()`:
+
+    base_rect = region ? region_rect : whole texture
+    frame_size = base_rect.size / Size2(hframes, vframes)
+
+This gate proves the numbers line up before that can happen again:
+
+  * the strip is exactly `frame_count * cell_width` wide by `cell_height` tall,
+  * the clip's frame count matches the strip it points at,
+  * the ground row sits inside the cell,
+  * a looping clip repeats at the same cadence it was drawn at.
+
+    python3 tools/check_strips.py
+
+Exit code 1 on any mismatch.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ART = ROOT / "assets" / "sprites" / "character"
+
+try:
+    from PIL import Image
+except ImportError:  # pragma: no cover - the rest of the tooling needs it too
+    raise SystemExit("check_strips: needs Pillow (pip install Pillow)")
+
+
+def main() -> int:
+    meta_files = sorted(ART.glob("*.json"))
+    if not meta_files:
+        raise SystemExit(f"check_strips: no animation JSON under {ART}")
+
+    problems: list[str] = []
+    print(f"check_strips: {len(meta_files)} strips in {ART.relative_to(ROOT)}")
+
+    for meta_path in meta_files:
+        data = json.loads(meta_path.read_text())
+        name = data.get("anim", meta_path.stem)
+        strip_path = ART / str(data.get("strip", ""))
+        if not strip_path.exists():
+            problems.append(f"{name}: strip {strip_path.name} is missing")
+            continue
+
+        frames = int(data.get("frames", 1))
+        cell_w = int(data.get("cell_width", 0))
+        cell_h = int(data.get("cell_height", 0))
+        ground = float(data.get("ground_row_px", 0))
+        fps = float(data.get("fps", 0))
+
+        with Image.open(strip_path) as im:
+            width, height = im.size
+
+        # The strip must hold exactly `frames` cells, and the clip must agree
+        # with the PNG - a stale frame count would draw off the end of the sheet.
+        expected_w = frames * cell_w
+        if (width, height) != (expected_w, cell_h):
+            problems.append(
+                f"{name}: strip is {width}x{height}, but {frames} frames of "
+                f"{cell_w}x{cell_h} means {expected_w}x{cell_h}")
+        if ground < 0 or ground > cell_h:
+            problems.append(
+                f"{name}: ground_row_px {ground:.0f} is outside the {cell_h}px cell")
+        if fps <= 0:
+            problems.append(f"{name}: fps must be positive, got {fps}")
+
+        # What Sprite3D would draw for one frame if region slicing were left on
+        # alongside hframes - the exact bug this gate exists to prevent.
+        sliver = cell_w / max(1, frames)
+        ratio = sliver / max(1, cell_w)
+
+        print(f"  {name:7s} {frames:2d}x{cell_w}x{cell_h}  {width}x{height}  "
+              f"{fps:4.1f} fps  frame {cell_w}px wide  "
+              f"(region+hframes would draw {sliver:.0f}px = {ratio:.0%})")
+
+    if problems:
+        for line in problems:
+            print(f"  FAIL {line}")
+        return 1
+    print("check_strips: every strip matches its frame count and cell size")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

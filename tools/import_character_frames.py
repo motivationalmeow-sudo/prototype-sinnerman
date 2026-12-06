@@ -14,7 +14,8 @@ single billboard:
      identical cell size - at `assets/sprites/character/<anim>_strip.png`
      (add `--frames` to also write one PNG per frame);
   4. writes `assets/sprites/character/<anim>.json` describing the strip
-     (frame count, fps, loop, cell size) for `scripts/character_anim.gd`.
+     (frame count, fps, loop, cell size) for `scripts/character_player.gd`,
+     which turns each one into an AnimationPlayer clip.
 
 Why a strip as well as separate frames: a `Sprite3D` can only show one texture,
 while `AnimatedSprite3D` needs a `SpriteFrames` resource whose internal
@@ -216,7 +217,7 @@ def main() -> int:
     strip_path = OUT_DIR / f"{args.anim}_strip.png"
     strip.save(strip_path)
 
-    # Metadata read at runtime by scripts/character_anim.gd: cell size, frame
+    # Metadata read at runtime by scripts/character_player.gd: cell size, frame
     # count, play speed. JSON because FileAccess + JSON.parse_string works
     # without any import step.
     meta = OUT_DIR / f"{args.anim}.json"
