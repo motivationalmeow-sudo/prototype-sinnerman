@@ -39,7 +39,8 @@ func cell_width() -> int:
 	## One cell of the strip. Derived, so it always matches the PNG.
 	if strip == null or frame_count <= 0:
 		return 0
-	return int(strip.get_width() / frame_count)
+	# Float division on purpose: `/` between two ints truncates in GDScript.
+	return int(float(strip.get_width()) / float(frame_count))
 
 
 func duration() -> float:
