@@ -47,9 +47,11 @@ signal fell_out_of_level
 # a real collider - is what stops him, and it is the only thing that does.
 const CORRIDOR_MIN_X := -2.0
 const CORRIDOR_MAX_X := 176.0
-## Matches Level.PLAY_Z: the front edge of the slab, so the receding floor
-## never draws over the character.
-const PLAY_Z := 0.45
+## Read from the level, never restated. This was a second copy of 0.45 that
+## claimed to "match Level.PLAY_Z" and did - while both were wrong, because 0.45
+## is the slab's CENTRE. Two correct-looking copies of one wrong number is the
+## same trap as the corridor clamp; one owner is the fix.
+const PLAY_Z: float = Level.PLAY_Z
 ## Where the hand-drawn animation JSONs live. Every animation becomes a clip on
 ## the AnimationPlayer at load; these used to be nine separate loads here.
 const DEFAULT_ANIM_DIR := "res://assets/sprites/character"
@@ -295,6 +297,10 @@ var _reference_ink_px: float = 0.0
 ## `_apply_clip()` and never recomputed. Recomputing it later is what made the
 ## character shrink the first time he attacked (see _standing_ink_px).
 var _reference_set: bool = false
+## The sprite's own standing height, captured from _apply_clip() so the bob can
+## be added on top of it instead of recomputed.
+var _sprite_base_y: float = 0.0
+var _sprite_base_set: bool = false
 
 @onready var sword: SwordState = $SwordState
 @onready var sprite: Sprite3D = $Sprite
@@ -435,6 +441,9 @@ func _apply_clip(clip_name: String) -> void:
 	# taller), so place the origin from the animation's own ground row instead
 	# of a fixed height. Without this the character sinks into the shelf.
 	sprite.position.y = c.sprite_offset_y(sprite.pixel_size)
+	# The clip just defined his standing height; remember it for the bob.
+	_sprite_base_y = sprite.position.y
+	_sprite_base_set = true
 	# Keep his feet on the node origin even when the cell is centred on a sword
 	# rather than on him (see CharacterClip.body_offset).
 	_apply_clip_offset_x(c)
@@ -1379,11 +1388,15 @@ func _apply_attack_hit() -> void:
 
 
 func _update_gait(planar_speed: float, delta: float) -> void:
-	## Only used when there is NO run cycle on disk.
+	## Lean always; the stride bob only where the art has no walk cycle.
 	##
 	## With the run batch imported, footfalls are drawn into the art and a bob
-	## on top of them would double up. So the gait is reduced to the lean (which
-	## no drawing supplies) and any stride bob is dropped.
+	## on top of them would double up, so only walk and run skip it. Everything
+	## else (idle, hit, jump, dash) falls through to the bob - and THAT path used
+	## to write the sprite's height from a hardcoded `character_height * 0.5`
+	## when the clip was missing, and from the clip's own ground row otherwise.
+	## Two writers, one of them stale, both running every frame. The height now
+	## comes from _apply_clip() and this function only ever ADDS a bob.
 	if not _run_anim.is_empty() and (
 			_current_anim == _run_anim or _current_anim == _walk_anim):
 		var lean_only: float = 0.0
@@ -1410,10 +1423,13 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 	else:
 		_walk_phase += delta * (9.0 + 5.0 * gait_weight)
 	var stride: float = absf(sin(_walk_phase)) * 0.06 * gait_weight
-	var base_clip: CharacterClip = char_player.clip(_current_anim)
-	var base_y: float = base_clip.sprite_offset_y(sprite.pixel_size) \
-		if base_clip != null else character_height * 0.5
-	sprite.position.y = base_y + stride
+	# The standing height was already set by _apply_clip() from this clip's own
+	# ground row. Remember it once, then only add the bob on top, so a frame
+	# that adds a stride can never leave a stale value behind.
+	if not _sprite_base_set:
+		_sprite_base_y = sprite.position.y
+		_sprite_base_set = true
+	sprite.position.y = _sprite_base_y + stride
 
 	# Lean: tilt the billboard a few degrees toward travel. The sprite is
 	# billboarded, so rotate around its facing axis (the mesh lies in XY).

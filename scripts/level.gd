@@ -20,14 +20,29 @@ extends Node3D
 ## corridor in profile. Level geometry is centred on Z = 0 and a couple of
 ## metres deep so blocks have visible sides.
 
-## Where actors stand: the FRONT edge of the floor slab.
+## Where actors stand: in front of the floor slab's front FACE, not its centre.
 ##
-## This is the whole depth rule of the side view. The camera looks slightly
-## down, so any floor in front of an actor draws over his feet — with him mid
-## slab, 25 px of his shins disappeared into the ledge. Standing him on the
-## front edge means every bit of floor is *behind* him and recedes away, so
-## nothing occludes him and the surface he stands on is still visible.
-const PLAY_Z: float = 0.45
+## The depth rule of the side view, and it has now been got wrong twice in the
+## same direction. The camera looks 8 deg down, so a floor slab draws over the
+## bottom of anything standing behind its front face. The first attempt stood
+## him at the slab's centre and lost 25 px of his shins; the second stood him at
+## `0.45`, which IS the centre in world Z (floors are authored at
+## position.z = 0.45) - the number was read off the block's position and
+## mistaken for its front face, which is 0.45 + 0.025 + 0.85/2 = 0.90. The
+## boots went behind the slab's front WALL and were cut off in a hard horizontal
+## cut, with only skin-coloured floor visible below the knee.
+##
+## A billboarded sprite makes it worse: with `billboard = 1` the quad stands
+## perpendicular to the CAMERA, not to the floor, so at 8 deg his boots hang
+## `half * sin(8)` = 0.156 m further toward the camera than his node. Every term
+## below is derived from the geometry it describes, so none can drift.
+const SLAB_SIZE_Z: float = 0.85
+const VISUAL_OFFSET_Z: float = 0.025
+const FLOOR_Z: float = 0.45
+## Clear of the slab's front face AND of the billboard's 0.156 m foot swing.
+const ACTOR_CLEARANCE_Z: float = 0.30
+const PLAY_Z: float = FLOOR_Z + VISUAL_OFFSET_Z + SLAB_SIZE_Z * 0.5 \
+		+ ACTOR_CLEARANCE_Z
 ## A screen is 14 m wide, matching the 26 deg FOV at 17 m back in the side rig.
 ## Twelve screens, grouped into four three-screen zones, one per background
 ## palette: the first draft was four screens total, which is only 53 m and 12
@@ -45,7 +60,6 @@ const PORTAL_X: float = 54.0
 ## here as the authoring convention: a floor's collision box is SLAB_DEPTH tall
 ## and the visible slab is thinner and recessed.
 const SLAB_DEPTH: float = 1.2
-const SLAB_SIZE_Z: float = 0.85
 
 ## Reach of a pickup's halo and how far above it the light sits. Mirrored from
 ## scenes/pickup.tscn; tools/check_lighting.py fails if the two drift apart.
