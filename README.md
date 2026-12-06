@@ -232,6 +232,7 @@ tools/
   check_audio.py         every cue exists, is used, and every beat has a voice
   check_enemies.py       hounds spawn far, keep their footing, chase
   check_billboards.py    every flip_h sign matches its own sheet
+  check_draw_order.py    nothing in the world draws over the player
   check_facing.py        the billboard turns to face the way he walks
   check_audio.py         every sound exists, is used, and is connected
   check_smite.py         the strike shows, and follows the swing
@@ -343,6 +344,7 @@ python3 tools/check_boss.py         # boss reach, spawn, bar, stun
 python3 tools/check_audio.py        # no silent cues, no orphan WAVs
 python3 tools/check_enemies.py      # spawn distance, ledges, chasing
 python3 tools/check_billboards.py   # flip_h polarity vs the art
+python3 tools/check_draw_order.py   # render_priority: player on top
 python3 tools/check_facing.py       # he turns round when he walks the other way
 python3 tools/check_audio.py        # no sound is missing, unused or unconnected
 python3 tools/check_smite.py        # the strike lands on the drawn frame, and

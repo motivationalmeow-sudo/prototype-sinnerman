@@ -23,7 +23,7 @@ pixel_size = 0.0085
 alpha_cut = 0
 texture_filter = 3
 billboard = 1
-render_priority = 2
+render_priority = 20
 
 [node name="GroundGlow" type="Sprite3D" parent="."]
 transform = Transform3D(4.2, 0, 0, 0, 1, 0, 0, 0, 4.2, 0, 0.02, 0)
