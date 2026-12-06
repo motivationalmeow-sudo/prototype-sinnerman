@@ -39,8 +39,20 @@ extends Node3D
 const SLAB_SIZE_Z: float = 0.85
 const VISUAL_OFFSET_Z: float = 0.025
 const FLOOR_Z: float = 0.45
-## Clear of the slab's front face AND of the billboard's 0.156 m foot swing.
-const ACTOR_CLEARANCE_Z: float = 0.30
+## Clear of the slab's front face, and small enough that his boots still read as
+## standing ON the slab rather than on the dark backdrop in front of it.
+##
+## There is a narrow window here and both of its edges are visible. A billboard
+## swings his boots 0.156 m toward the camera, so:
+##   * stand him only 0.18 m out and the boots go 0.024 m BEHIND the front face,
+##     and the slab's wall cuts them off in a hard horizontal line (the shin cut
+##     reported twice);
+##   * stand him 0.30 m out and the boots clear the wall, but hang 19 px BELOW
+##     the slab's top edge on screen, so he reads as sunk into the floor.
+## 0.18 m puts the boots 0.024 m in front of the face and within a pixel of the
+## top edge on screen - ON the surface and IN FRONT of it, which is what the eye
+## needs. check_visibility.py measures both.
+const ACTOR_CLEARANCE_Z: float = 0.18
 const PLAY_Z: float = FLOOR_Z + VISUAL_OFFSET_Z + SLAB_SIZE_Z * 0.5 \
 		+ ACTOR_CLEARANCE_Z
 ## A screen is 14 m wide, matching the 26 deg FOV at 17 m back in the side rig.

@@ -439,7 +439,8 @@ func _apply_clip(clip_name: String) -> void:
 	sprite.pixel_size = c.metres_per_pixel(character_height, _reference_ink_px)
 	# Cells differ per animation (and a canvas-anchored jump cell is much
 	# taller), so place the origin from the animation's own ground row instead
-	# of a fixed height. Without this the character sinks into the shelf.
+	# of a fixed height. The offset also un-tilts the billboard: see
+	# CharacterClip.sprite_offset_y() for why the camera's pitch belongs in it.
 	sprite.position.y = c.sprite_offset_y(sprite.pixel_size)
 	# The clip just defined his standing height; remember it for the bob.
 	_sprite_base_y = sprite.position.y
