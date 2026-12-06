@@ -38,6 +38,59 @@ def number(text: str, name: str, kind: str = "float") -> float:
     return float(m.group(1))
 
 
+def check_walk_band() -> list[str]:
+    """The walk clip must be reachable by ordinary movement.
+
+    The player is at 100% of move_speed the instant a key goes down unless the
+    speed is eased, so `_movement_anim`'s ratio is always 1.0 and the run sheet
+    wins every frame. That shipped: the walk animation was imported, drawn and
+    loaded, and could never play. Nothing errored and nothing looked broken -
+    there was simply no such thing as moving slowly.
+
+    So two things are asserted: the speed is EASED toward the target rather
+    than assigned, and the run band starts above the walk band with something
+    left in the middle.
+    """
+    text = PLAYER.read_text()
+    problems: list[str] = []
+
+    eased = re.search(r"velocity\.x = move_toward\(velocity\.x,", text)
+    if eased is None:
+        problems.append(
+            "player.gd: velocity.x is assigned outright, not eased - so the "
+            "player is at full move_speed on the first frame of every press and "
+            "the walk animation can never play")
+
+    band = re.search(r"var threshold: float = ([\d.]+)\n"
+                     r"\tif _current_anim == _run_anim:\n"
+                     r"\t\tthreshold = ([\d.]+)", text)
+    if band is None:
+        problems.append("player.gd: cannot find the walk/run threshold")
+    else:
+        up, down = float(band.group(1)), float(band.group(2))
+        if up <= 0.6:
+            problems.append(
+                f"player.gd: the run band starts at {up:.2f} of top speed, "
+                f"which leaves almost nothing to walk at")
+        if down >= up:
+            problems.append(
+                f"player.gd: run hysteresis is inverted ({down:.2f} >= "
+                f"{up:.2f}) - it would flicker between the two sheets")
+
+    # Analog input: a digital read flattens a stick to 0 or 1.
+    keys = ROOT / "scripts" / "key_bindings.gd"
+    if keys.exists():
+        kcode = keys.read_text()
+        if "get_action_strength" not in kcode:
+            problems.append(
+                "key_bindings.gd: horizontal() uses a digital read, so an "
+                "analog stick cannot ask for less than full speed - which is "
+                "the other half of not being able to walk")
+    else:
+        problems.append("scripts/key_bindings.gd is missing")
+    return problems
+
+
 def main() -> int:
     text = PLAYER.read_text()
     gravity = number(text, "gravity")
@@ -134,6 +187,14 @@ def main() -> int:
               "lock, so he would stay locked after the guard ends")
         return 1
     print("check_jump: the brace window owns and releases its reaction lock")
+
+    band = check_walk_band()
+    for problem in band:
+        print(f"check_jump: FAIL - {problem}")
+    if band:
+        return 1
+    print("check_jump: walking is reachable - speed is eased, and the run band "
+          "starts above the walk band")
     return 0
 
 

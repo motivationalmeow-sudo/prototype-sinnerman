@@ -117,6 +117,13 @@ const VERB_KEYS: Dictionary = {
 ## Jump buffering: a press just before landing still jumps on landing.
 @export var jump_buffer_time: float = 0.12
 @export var move_speed: float = 4.4
+## How quickly he reaches full speed, in m/s per second. 16 means about a
+## quarter-second to top pace, which is long enough to see the walk and short
+## enough not to feel unresponsive.
+@export var ground_acceleration: float = 16.0
+## How quickly he stops. Higher than the acceleration: letting go should feel
+## decisive, starting should feel like effort.
+@export var ground_deceleration: float = 26.0
 @export var dash_speed: float = 13.5
 @export var dash_duration: float = 0.18
 @export var dash_cooldown: float = 1.1
@@ -916,7 +923,20 @@ func _physics_process(delta: float) -> void:
 		var speed: float = move_speed * weight * (brace_move_scale if _brace_left > 0.0 else 1.0)
 		# Ground control is crisp, air control is weaker: you commit to a jump.
 		var control: float = 1.0 if is_on_floor() else 0.72
-		velocity.x = input_dir.x * speed * control + _knockback.x
+		# Accelerate rather than snap to full speed.
+		#
+		# This is what makes walking exist. The speed used to be assigned
+		# outright, so the player was at 100% of move_speed on the first frame
+		# of every press - the walk/run ratio was ALWAYS 1.0, the run clip won
+		# every time, and the walk sheet was dead art on disk. Nothing in the
+		# game could ever be slower than full tilt.
+		var wanted_speed: float = input_dir.x * speed * control
+		var accel: float = ground_acceleration if is_on_floor() \
+			else ground_acceleration * 0.55
+		if absf(input_dir.x) < 0.05:
+			accel = ground_deceleration
+		velocity.x = move_toward(velocity.x, wanted_speed, accel * delta) \
+			+ _knockback.x
 		# Walk one way, look that way. Gated on real input rather than velocity so
 		# a knockback does not spin him around, and gated on `active` because a
 		# dead player keeps his pose.
@@ -1189,9 +1209,13 @@ func _movement_anim(speed: float) -> String:
 	var ratio: float = speed / maxf(0.001, move_speed)
 	if ratio <= 0.06:
 		return ""
-	var threshold: float = 0.62
+	# The run band used to start at 62%, and nothing ever moved slower than
+	# 100% - so the walk sheet never played once. The band is wide now
+	# (0.06 .. 0.78) because acceleration is what fills it: a stick held part
+	# way, or the first quarter second of a key press, sits in the walk.
+	var threshold: float = 0.78
 	if _current_anim == _run_anim:
-		threshold = 0.52
+		threshold = 0.66
 	if ratio >= threshold and not _run_anim.is_empty():
 		return _run_anim
 	if not _walk_anim.is_empty():
