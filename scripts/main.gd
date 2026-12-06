@@ -15,8 +15,11 @@ enum State { MENU, PLAYING, WIN, DEAD }
 
 
 ## The corridor. X is the level: four screens of 14 m, so about 56 m of run.
-const PLAYER_SPAWN := Vector3(1.2, 0.1, 0.45)
-const PORTAL_POSITION := Vector3(167.0, 0.0, 0.45)
+## Built from the level's own play plane, so the spawn cannot sit somewhere the
+## depth rule does not allow. These said `0.45` - the slab's CENTRE - which put
+## the player inside the block until the first physics frame snapped him out.
+const PLAYER_SPAWN := Vector3(1.2, 0.1, Level.PLAY_Z)
+const PORTAL_POSITION := Vector3(167.0, 0.0, Level.PLAY_Z)
 ## Souls and hounds are placed along the corridor, never inside a floor.
 const RUN_START_X := 0.5
 const RUN_END_X := 163.0

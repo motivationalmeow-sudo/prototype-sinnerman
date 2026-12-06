@@ -236,7 +236,18 @@ def main() -> int:
     # the game asserted the second half, so the first fix traded one for the
     # other and both looked like "the feet are wrong".
     top_edge_y = cam.screen_y(0.0, visual_front)
+    far_edge_y = cam.screen_y(0.0, floor_z)
     sunk_px = max(0.0, feet_y - top_edge_y)
+    # The third failure, which is the one that cost the most rounds: his boots
+    # can clear the wall and sit level with the near edge while being 14 cm
+    # BEHIND it in Z, so the wall is drawn over them. The depth test above does
+    # catch that - but only because it compares the BOOTS' z, not the node's,
+    # which is the distinction this check used to miss.
+    boots_behind_wall = (feet_z < visual_front - 1e-6)
+    print(f"  boots z {feet_z:+.3f} vs wall {visual_front:+.3f} "
+          f"({'BEHIND the wall' if boots_behind_wall else 'in front of it'})")
+    print(f"  top face on screen {far_edge_y:.1f}..{top_edge_y:.1f} px; "
+          f"boots at {feet_y:.1f}")
     print(f"  boots vs slab TOP edge: {feet_y - top_edge_y:+.1f} px "
           f"({'BELOW - sunk into the floor' if sunk_px > SUNK_TOLERANCE_PX else 'on the surface'})")
 
@@ -246,6 +257,11 @@ def main() -> int:
             f"his boots project {sunk_px:.1f} px BELOW the slab's top edge, so "
             f"he is drawn standing inside the floor instead of on it - bring the "
             f"play plane forward (ACTOR_CLEARANCE_Z) or he reads as sunk")
+    if boots_behind_wall:
+        problems.append(
+            f"his boots are {visual_front - feet_z:.3f} m BEHIND the slab's "
+            f"front wall, so the wall is drawn over them and they are cut off "
+            f"in a hard horizontal line - the play plane is too far back")
     if overshoot > 1e-6:
         problems.append(
             f"visible slab reaches {overshoot:.2f} m in front of the play plane - "
