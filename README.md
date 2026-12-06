@@ -116,6 +116,7 @@ tools/
   check_lighting.py      keeps decor out of the pickups' halo range
   check_visibility.py    proves no floor is drawn in front of the player
   check_strips.py        strip PNGs vs frame counts and cell sizes
+  check_jump.py          simulates the jump using player.gd's own branch order
   smoke_animation.gd     headless check that clips drive the sprite
   validate_project.py    static validator (see below)
 preview/level_screens.png  the four screens, rendered from level.gd
@@ -209,6 +210,7 @@ python3 tools/check_level.py        # every gap is inside the jump arc
 python3 tools/check_lighting.py     # decor stays out of the pickups' halos
 python3 tools/check_visibility.py   # no floor drawn in front of the player
 python3 tools/check_strips.py       # strip art vs frame counts and cells
+python3 tools/check_jump.py         # the jump actually leaves the ground
 python3 tools/preview_level.py      # writes preview/level_screens.png
 
 # with an engine available, prove the animation wiring at runtime:
@@ -289,6 +291,14 @@ invisible walkable plane centred on the play plane, while the visible slab
 `PLAY_Z`, so it recedes away from the camera and his own feet hide its edge.
 The gate reads the offset expression out of `level.gd` and fails if the visible
 slab ever reaches in front of the play plane again.
+
+**`check_jump.py`** — the static gates cannot see a logic bug, and one shipped:
+the jump set `velocity.y = jump_velocity` and then the "stand on the floor"
+branch overwrote it with the -0.1 floor bias, because `is_on_floor()` is a cached
+result from the *previous* `move_and_slide`. The jump animation played and he
+never left the ground. This gate reads the floor-bias guard straight out of
+`player.gd` and runs the real constants through that branching order, so it
+fails if the guard loses its `and not jumped_now`.
 
 **`check_lighting.py`** — souls and hearts carry a 2.8 m `OmniLight3D`. Decor
 parked behind the lane turns cyan inside that range and reads as an unexplained

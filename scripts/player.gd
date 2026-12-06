@@ -737,13 +737,20 @@ func _apply_vertical_physics(delta: float) -> void:
 		_coyote_left = maxf(0.0, _coyote_left - delta)
 		_was_on_floor = false
 
+	var jumped_now: bool = false
 	if _jump_buffer_left > 0.0:
 		if _coyote_left > 0.0 and not _dying:
 			_do_jump()
+			jumped_now = true
 		else:
 			_jump_buffer_left = maxf(0.0, _jump_buffer_left - delta)
 
-	if is_on_floor():
+	# Order matters. `is_on_floor()` is a cached result from the LAST
+	# move_and_slide, so it still reads true on the frame he jumps - and the
+	# floor bias below would overwrite the jump velocity before it ever moved
+	# him. That is exactly the bug that made jumping show the jump animation
+	# while staying planted: velocity.y went 8.1 -> -0.1 in one frame.
+	if is_on_floor() and not jumped_now:
 		# A small downward bias keeps is_on_floor() true on flat ground instead
 		# of flickering between frames.
 		velocity.y = -0.1

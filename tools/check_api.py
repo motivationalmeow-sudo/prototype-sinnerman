@@ -365,6 +365,25 @@ def check_enum_literals(path: Path, raw: str, classes: dict[str, dict],
                         f"(a guessed enum value fails only at runtime)")
 
 
+def check_shadowing(path: Path, raw: str, msgs: list[str]) -> None:
+    """A local must not reuse the name of a function or an existing member.
+
+    Godot warns (SHADOWED_VARIABLE) and GDScript resolution then silently
+    prefers the local, so `var clip := _read_clip(...)` inside a class that also
+    has `func clip()` reads like a bug even when it happens to work.
+    """
+    rel = path.relative_to(ROOT)
+    funcs = set(re.findall(r"^func\s+([A-Za-z_]\w*)", raw, re.M))
+    for line_no, line in enumerate(raw.split("\n"), 1):
+        m = re.match(r"\s*(?:@onready\s+)?(?:var|const)\s+([A-Za-z_]\w*)", line)
+        if not m:
+            continue
+        name = m.group(1)
+        if name in funcs:
+            msgs.append(f"{rel}:{line_no}: local '{name}' shadows the function "
+                        f"{name}() in the same class")
+
+
 def check_script(path: Path, classes: dict[str, dict], by_class: dict[str, str],
                  msgs: list[str]) -> None:
     raw = path.read_text()
@@ -537,6 +556,7 @@ def main() -> int:
         check_script(path, classes, by_class, msgs)
         check_member_access(path, path.read_text(), classes, msgs)
         check_enum_constants(path, path.read_text(), classes, msgs)
+        check_shadowing(path, path.read_text(), msgs)
         check_enum_literals(path, path.read_text(), classes, by_class, msgs)
     check_scenes(classes, msgs)
 

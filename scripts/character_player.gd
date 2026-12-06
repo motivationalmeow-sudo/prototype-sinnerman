@@ -22,9 +22,10 @@ extends AnimationPlayer
 ##     char_player.load_from_dir("res://assets/sprites/character", sprite)
 ##     char_player.play("run")
 ##     char_player.set_speed_scale(1.3)     # gait follows ground speed
-##     if char_player.finished_on_last(): ...  # one-shots clear their lock
+##
+## One-shot clips report completion through AnimationPlayer's own
+## `animation_finished` signal, so there is no second signal to keep in step.
 
-signal one_shot_finished
 
 const DEFAULT_DIR := "res://assets/sprites/character"
 ## Every clip is registered under this library, so names are plainly "run".
@@ -34,11 +35,14 @@ const LIBRARY := ""
 # once, and `TYPE_VALUE` was guessed as 2 - which is TYPE_ROTATION_3D, so every
 # clip keyed a rotation track and the engine rejected it with
 # "Condition t->type != TYPE_VALUE is true". Named constants cannot drift.
-const LOOP_NONE: int = Animation.LOOP_NONE
-const LOOP_LINEAR: int = Animation.LOOP_LINEAR
-const TYPE_VALUE: int = Animation.TYPE_VALUE
-const INTERPOLATION_NEAREST: int = Animation.INTERPOLATION_NEAREST
-const UPDATE_DISCRETE: int = Animation.UPDATE_DISCRETE
+## Typed as the engine's own enums, not `int`: an int copy is what produced
+## "Cannot assign 1 as Enum Animation.LoopMode: no enum member has matching
+## value", because a plain int loses the enum type on the way through.
+const LOOP_NONE: Animation.LoopMode = Animation.LOOP_NONE
+const LOOP_LINEAR: Animation.LoopMode = Animation.LOOP_LINEAR
+const TYPE_VALUE: Animation.TrackType = Animation.TYPE_VALUE
+const INTERPOLATION_NEAREST: Animation.InterpolationType = Animation.INTERPOLATION_NEAREST
+const UPDATE_DISCRETE: Animation.UpdateMode = Animation.UPDATE_DISCRETE
 
 ## Clips by animation name (`run`, `jump`, ...), for the presentation numbers.
 var clips: Dictionary = {}
@@ -72,14 +76,14 @@ func load_from_dir(dir_path: String, target: Sprite3D) -> bool:
 	for file_name in dir.get_files():
 		if not file_name.ends_with(".json"):
 			continue
-		var clip := _read_clip(dir_path.path_join(file_name))
-		if clip == null:
+		var loaded := _read_clip(dir_path.path_join(file_name))
+		if loaded == null:
 			continue
-		clips[clip.anim_name] = clip
-		_authored[clip.anim_name] = {"duration": clip.duration(), "fps": clip.fps}
+		clips[loaded.anim_name] = loaded
+		_authored[loaded.anim_name] = {"duration": loaded.duration(), "fps": loaded.fps}
 		# Name collisions (a stale JSON next to a new strip) keep the first.
-		if not library.has_animation(clip.anim_name):
-			library.add_animation(clip.anim_name, _build_animation(clip))
+		if not library.has_animation(loaded.anim_name):
+			library.add_animation(loaded.anim_name, _build_animation(loaded))
 		found += 1
 	if found == 0 or library.get_animation_list().is_empty():
 		return false
