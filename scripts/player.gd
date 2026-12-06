@@ -330,6 +330,15 @@ func _apply_clip(clip_name: String) -> void:
 	if not _reference_set:
 		_reference_ink_px = _standing_ink_px()
 		_reference_set = _reference_ink_px > 0.0
+	# ONE reference for every clip. A batch drawn at a different zoom then
+	# simply renders at its own size - walk is drawn at 95% of idle's height and
+	# run at 83%, so they appear at 95% and 83%, which is what the drawist drew.
+	#
+	# Do NOT add a per-clip correction on top of this. Handing this call the
+	# clip's OWN height instead of the shared reference makes every clip render
+	# at exactly character_height - the zoom differences vanish and he pops
+	# between sizes at the walk/run threshold. There is no second correction;
+	# one reference is the whole rule.
 	sprite.pixel_size = c.metres_per_pixel(character_height, _reference_ink_px)
 	# Cells differ per animation (and a canvas-anchored jump cell is much
 	# taller), so place the origin from the animation's own ground row instead

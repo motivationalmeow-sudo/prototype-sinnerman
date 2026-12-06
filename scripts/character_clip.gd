@@ -54,6 +54,8 @@ extends Resource
 @export var body_offset: float = 0.0
 
 
+
+
 func cell_width() -> int:
 	## One cell of the strip. Derived, so it always matches the PNG.
 	if strip == null or frame_count <= 0:

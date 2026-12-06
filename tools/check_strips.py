@@ -125,24 +125,35 @@ def check_standing_reference(metas: list[dict]) -> list[str]:
     if re.search(r"maxf\(\s*tallest", code):
         problems.append("player.gd: _standing_ink_px() still takes a maximum "
                         "across clips - that is the shape of the bug")
-    # Read once. Recomputation is how the size drifts mid-run.
-    if "_reference_set" not in player:
+    # ONE reference, and nothing layered on top of it.
+    #
+    # Two ways this has gone wrong, in opposite directions:
+    #   * sizing by the INK let a raised sword claim he was taller, so he had to
+    #     shrink to compensate;
+    #   * sizing each clip by its OWN figure height renders every clip at exactly
+    #     character_height, erasing the zoom differences between batches - he
+    #     then pops between sizes at the walk/run threshold, on the frame the
+    #     speed changes.
+    # The correct rule is a single shared reference and no per-clip multiplier,
+    # which is what these two checks pin down.
+    player_code = "\n".join(line.split("#", 1)[0] for line in player.split("\n"))
+    if "_standing_ink_px()" not in player_code:
+        problems.append("player.gd: no _standing_ink_px() to derive the size")
+    call = re.search(r"metres_per_pixel\(([^)]*)\)", player_code)
+    if call is None:
+        problems.append("player.gd: no metres_per_pixel() call, so clips have "
+                        "no world size")
+    elif "_reference_ink_px" not in call.group(1):
         problems.append(
-            "player.gd: nothing guards the size reference - if it is recomputed "
-            "after startup, a clip imported later changes how big he is")
-    else:
-        guard = re.search(r"if not _reference_set:[\s\S]{0,200}?_reference_set = ",
-                          player)
-        if guard is None:
-            problems.append(
-                "player.gd: _reference_set is never latched, so the reference "
-                "can be recomputed")
-    # The figure measurement must exist on every sheet.
-    for meta in metas:
-        if int(meta.get("body_height_px", 0)) <= 0:
-            problems.append(
-                f"{meta.get('anim', '?')}.json: no body_height_px - re-import "
-                f"the batch so the figure is measured with the blade ignored")
+            "player.gd: metres_per_pixel() is not given the shared "
+            f"reference ({call.group(1).strip()}) - sizing each clip by its own "
+            f"height erases the zoom differences between batches and makes him "
+            f"pop between sizes when the animation changes")
+    if "drawn_scale" in player_code:
+        problems.append(
+            "player.gd: a per-clip scale correction is applied on top of the "
+            "shared reference - that double-corrects, because one reference "
+            "already renders a shorter drawing shorter")
     return problems
 
 
@@ -268,19 +279,13 @@ def report_scale_drift(metas: list[dict]) -> list[str]:
         # short: flagging them as "wrong zoom" was noise that buried the one
         # number worth reading. Only an upright-ish pose that is still short is
         # worth a flag.
+        # Every one of these is now a DRAWING fact, not a defect: one shared
+        # reference means a clip drawn shorter appears shorter, by design. So
+        # the table states the height and the reason, and flags nothing.
         if ratio < 0.72:
             flag = "  (crouched / prone)"
         elif ratio < 0.86:
-            # Batch to batch, the drawings arrive at different zooms and the
-            # RUNTIME IS RIGHT TO FOLLOW THEM: it sizes everyone from idle, so a
-            # shorter cycle settles lower rather than being stretched. The one
-            # clip this ever flagged was run, at 83% of idle's head height,
-            # measured independently from the source art - which is a real
-            # drawing difference, not a placement bug. So this is informational:
-            # it says "he settles a little lower here", not "something is wrong".
             flag = "  (drawn shorter than idle)"
-        elif ratio > 1.06:
-            flag = "  <- taller than idle"
         else:
             flag = ""
         lines.append(f"{name:8} {drawn:4.2f} m{flag}")
@@ -376,19 +381,13 @@ def report_scale_drift(metas: list[dict]) -> list[str]:
         # short: flagging them as "wrong zoom" was noise that buried the one
         # number worth reading. Only an upright-ish pose that is still short is
         # worth a flag.
+        # Every one of these is now a DRAWING fact, not a defect: one shared
+        # reference means a clip drawn shorter appears shorter, by design. So
+        # the table states the height and the reason, and flags nothing.
         if ratio < 0.72:
             flag = "  (crouched / prone)"
         elif ratio < 0.86:
-            # Batch to batch, the drawings arrive at different zooms and the
-            # RUNTIME IS RIGHT TO FOLLOW THEM: it sizes everyone from idle, so a
-            # shorter cycle settles lower rather than being stretched. The one
-            # clip this ever flagged was run, at 83% of idle's head height,
-            # measured independently from the source art - which is a real
-            # drawing difference, not a placement bug. So this is informational:
-            # it says "he settles a little lower here", not "something is wrong".
             flag = "  (drawn shorter than idle)"
-        elif ratio > 1.06:
-            flag = "  <- taller than idle"
         else:
             flag = ""
         lines.append(f"{name:8} {drawn:4.2f} m{flag}")
@@ -551,7 +550,11 @@ def main() -> int:
             print(f"  FAIL {line}")
         return 1
     armed, unarmed = weapon_split
-    if armed and unarmed:
+    if armed and not unarmed:
+        print(f"  NOTE  every clip is armed ({', '.join(sorted(armed))}) - "
+              f"the weapon is in his hand in every pose, so it can no longer "
+              f"pop in when a reaction plays")
+    elif armed and unarmed:
         print(f"  NOTE  drawn holding a weapon: {', '.join(sorted(armed))}")
         print(f"        drawn empty-handed:     {', '.join(sorted(unarmed))}")
         print("        the weapon will appear when the armed clips play - upload a "

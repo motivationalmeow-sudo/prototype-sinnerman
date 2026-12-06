@@ -90,27 +90,28 @@ and the sword leaves his hand and stands up in it. The death panel waits
 lands in view instead of behind a menu. `check_strips.py` compares those two
 numbers and fails if the panel would cover the fall.
 
-**One art gap, reported on every gate run.** Every clip but one is now drawn
-with the sword; walk is the last empty-handed sheet. So
-the sword appears out of nowhere the first time he attacks. That is a redraw,
-not a code fix, so `check_strips.py` prints the split rather than failing:
+**The art gap is closed.** The whole moveset is drawn with the sword in hand, so
+the weapon can no longer pop in when a reaction plays. `check_strips.py` still
+reports the state rather than assuming it, because a new batch could arrive
+empty-handed and the pop would come back:
 
 ```
-NOTE  drawn holding a weapon: attack, death, hit, idle, jump, roll, run, slide
-      drawn empty-handed:     walk
+NOTE  every clip is armed (attack, death, hit, idle, jump, roll, run, slide,
+      walk) - the weapon is in his hand in every pose
 ```
 
-A matching set with the sword held in every pose removes the pop. Which clips
-hold one is recorded at import (`--weapon yes/no`) rather than inferred: the
-armed idle and the walking stride are too close in any ink statistic that also
-has to call a crouched roll a crouch.
+Which clips hold one is recorded at import (`--weapon yes/no`) rather than
+inferred: the armed idle and the walking stride are too close in any ink
+statistic that also has to call a crouched roll a crouch.
 
-**The character is sized by his figure, not by the ink.** `body_height_px` is
-measured on a narrow column band around his feet, on an eroded mask — the band
-excludes a blade held out to the side, the erosion deletes one held across his
-shoulder. Sizing by ink would have made him 12% shorter the moment the armed
-idle arrived, permanently, in every animation. The height is read once at
-startup and latched, so no later import can resize him.
+**The character is sized by his figure, not by the ink, from ONE reference.**
+`body_height_px` is measured on a narrow column band around his feet, on an
+eroded mask — the band excludes a blade held out to the side, the erosion
+deletes one held across his shoulder. Sizing by ink would have made him 12%
+shorter the moment the armed idle arrived. The height is read once at startup
+and latched, and **every** clip is sized from that same number — one reference,
+no per-clip correction. A batch drawn at a different zoom then appears at that
+zoom, which is what it was drawn at: idle 1.90 m, walk 1.80 m, run 1.58 m.
 
 **The flinch is the first clip that needed a measured anchor.** A cell is
 centred on its crop, and the crop is the union of every frame's ink — fine

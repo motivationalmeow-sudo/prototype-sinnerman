@@ -131,7 +131,7 @@ sits each frame on the bottom padding so the feet stay planted.
 | animation | frames | fps | trigger |
 |---|---|---|---|
 | idle | 4 | 6 (loop) | standing still; **armed** - the sword is held ready, 0.667 s loop |
-| walk | 8 | 12 (loop) | moving slowly; 0.667 s cycle |
+| walk | 8 | 12 (loop) | moving slowly; **armed**. 0.667 s cycle |
 | attack | 6 | 13 | **F**; strike lands on frame 3 of 6 (0.462 s swing) |
 | hit | 3 | 12 | damage taken; turns to face the blow, 0.25 s |
 | death | 8 | 11 | HP reaches 0; `death_panel_delay` holds the panel past it |
@@ -192,7 +192,23 @@ a wide walk stance are within a few percent of each other by any ink statistic
 that also has to call a crouched roll a crouch, and a naive "reach beyond the
 feet" guess called the armed idle empty-handed and the walking stride armed.
 
-**Size comes from the figure, never the ink.** `body_height_px` is measured on a
+**Size comes from the figure, never the ink, and from ONE reference.** The
+reference is idle's figure; every other clip is sized from that same number
+rather than from its own drawing. That is what makes the batches' different
+zooms visible instead of silently erased:
+
+```
+idle 1.90 m   walk 1.80 m   run 1.58 m
+```
+
+Two ways this went wrong, in opposite directions: sizing by the INK let a raised
+sword claim he was taller (he then shrank to compensate), and sizing each clip by
+its OWN figure rendered every clip at exactly `character_height`, so the zoom
+differences disappeared and he popped between sizes at the walk/run threshold.
+One shared reference is the whole rule - a shorter drawing simply appears
+shorter. There is deliberately no per-clip scale correction on top of it.
+
+`body_height_px` is measured on a
 narrow column band around the feet, on an eroded mask. Both halves are needed:
 the idle holds the blade out to the side (the band excludes it — its ink top is
 a 4-px blade tip 108 px from his feet), and the jump holds the sword across his
