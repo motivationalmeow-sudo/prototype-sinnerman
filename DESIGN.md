@@ -167,6 +167,13 @@ just asserted here.
 - **The roll and the dash are one verb.** `dash_style` is Roll: 15.5 m/s for
   0.2 s = 3.10 m, 3.5x the running pace, with i-frames through the whole
   window. You slip *past* hounds, not through damage.
+- **The play plane is derived from the slab, never typed in.** Actors stand
+  `FLOOR_Z + VISUAL_OFFSET_Z + SLAB_SIZE_Z/2 + ACTOR_CLEARANCE_Z` = **1.20 m**,
+  i.e. 0.30 m in front of the floor's front face. Two reasons, both learned by
+  losing the character's feet: an 8° downward camera draws any slab in front of
+  him over his boots, and a `billboard = 1` sprite stands perpendicular to the
+  camera, so his boots hang a further `half·sin(8°)` = 0.156 m toward it.
+  `level.gd` owns the number; `player.gd` reads it.
 - **A sheet loops only if the art says so.** `loop` in each strip's JSON is the
   only authority: idle / walk / run wrap, everything else (jump, roll, slide,
   swing, flinch, death) plays once and stops on its last drawing. The jump is

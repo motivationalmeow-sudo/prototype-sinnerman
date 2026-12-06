@@ -19,6 +19,7 @@ Exit code 1 if any visible geometry can be drawn over the player.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import sys
@@ -47,6 +48,7 @@ class Camera:
     def __init__(self, eye_height: float, distance: float,
                  pitch_deg: float, fov_deg: float) -> None:
         p = math.radians(pitch_deg)
+        self.pitch_deg = pitch_deg
         self.eye = (0.0, eye_height, distance)
         # Camera basis from the scene's serialised transform (rows, then read
         # as columns): camera up leans BACK towards the camera, up.z = -sin p,
@@ -63,13 +65,55 @@ class Camera:
         return SCREEN_H / 2.0 - self.focal * up / forward
 
 
+
+def const_value(text: str, name: str, what: str = "") -> float:
+    """Evaluate a `const NAME: float = <expression>` from a GDScript file.
+
+    Play_z is now DERIVED from the slab's own geometry, not typed in, so
+    pattern-matching a literal would either fail or, worse, force the number to
+    stay dumb. Anything the expression can reference is resolved by evaluating
+    the const declarations in file order.
+    """
+    # Join backslash continuations first: PLAY_Z is written across two lines.
+    joined = re.sub(r"\\\n\s*", " ", text)
+    env: dict[str, float] = {}
+    for m in re.finditer(r"const (\w+): float = ([^\n]+)", joined):
+        expr = m.group(2).split("##")[0].strip()
+        try:
+            env[m.group(1)] = float(eval(expr, {"__builtins__": {}}, dict(env)))
+        except Exception:
+            continue
+    if name not in env:
+        raise SystemExit(f"check: cannot evaluate const {name}"
+                         + (f" ({what})" if what else ""))
+    return env[name]
+
+def art_px() -> float:
+    """Half the idle sheet's cell height, in cell pixels."""
+    meta = json.loads((ROOT / "assets" / "sprites" / "character" / "idle.json")
+                      .read_text())
+    return float(meta["cell_height"]) * 0.5
+
+
+def sprite_half_height(cell_half_px: float, body_height: float) -> float:
+    """World metres from the sprite's origin to its top/bottom edge.
+
+    Derived the same way player.gd derives it: one shared reference measured
+    from the idle sheet's BODY height, and the clip's own importer scale.
+    """
+    meta = json.loads((ROOT / "assets" / "sprites" / "character" / "idle.json")
+                      .read_text())
+    mpp = body_height / (float(meta["body_height_px"]) * float(meta["scale"]))
+    return cell_half_px * mpp
+
+
 def main() -> int:
     level = LEVEL.read_text()
     rig = RIG.read_text()
     player = PLAYER.read_text()
     scene = PLAYER_SCENE.read_text()
 
-    play_z = number(level, r"const PLAY_Z: float = ([-\d.]+)", "PLAY_Z")
+    play_z = const_value(level, "PLAY_Z")
     slab_size_z = number(level, r"const SLAB_SIZE_Z: float = ([-\d.]+)", "SLAB_SIZE_Z")
     slab_depth = number(level, r"const SLAB_DEPTH: float = ([-\d.]+)", "SLAB_DEPTH")
 
@@ -100,13 +144,32 @@ def main() -> int:
     visual_front = offset + slab_size_z / 2.0
     overshoot = visual_front - play_z
 
-    feet_y = cam.screen_y(0.0, play_z)
-    head_y = cam.screen_y(body_height, play_z)
+    # THE SPRITE IS A TILTED BILLBOARD, so his boots are NOT at the node origin.
+    #
+    # This is the term that made this check useless for two rounds. It compared
+    # the slab's front face against the node's Z and the node's Y, and both were
+    # satisfied - while the actual boots hung `half * sin(pitch)` metres TOWARD
+    # the camera and `half * (1 - cos(pitch))` metres BELOW the origin, because a
+    # Sprite3D with `billboard = 1` stands perpendicular to the camera, not to
+    # the floor. At 8 deg and a 2.24 m sprite that is 0.156 m forward and 0.022 m
+    # down, which put the boots behind the slab's front face: a flat cut just
+    # below the knee, exactly what was reported.
+    #
+    # So the feet are projected from where the BILLBOARD puts them, not from the
+    # node. The sprite's own height comes from the idle sheet, whose ground row
+    # is what `sprite_offset_y()` aligns.
+    sprite_half = sprite_half_height(art_px(), body_height)
+    tilt = math.radians(cam.pitch_deg)
+    feet_z = play_z - sprite_half * math.sin(tilt)
+    feet_world_y = -sprite_half * (1.0 - math.cos(tilt))
+
+    feet_y = cam.screen_y(feet_world_y, feet_z)
+    head_y = cam.screen_y(feet_world_y + body_height, feet_z)
     height_px = feet_y - head_y
 
-    # Anything of the visible slab nearer the camera than the feet is drawn over
-    # the character. Its front face spans the full slab height, so measure the
-    # worst case: the top edge of the front face.
+    # Anything of the visible slab nearer the camera than the BOOTS is drawn
+    # over the character. Its front face spans the full slab height, so measure
+    # the worst case: the top edge of the front face.
     covered_px = max(0.0, cam.screen_y(0.0, visual_front) - feet_y)
 
     print(f"check_visibility: camera {rig and 'eye '}"

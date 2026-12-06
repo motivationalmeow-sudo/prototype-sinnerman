@@ -71,9 +71,32 @@ def number(text: str, pattern: str, what: str) -> float:
     return float(m.group(1))
 
 
+
+def const_value(text: str, name: str, what: str = "") -> float:
+    """Evaluate a `const NAME: float = <expression>` from a GDScript file.
+
+    Play_z is now DERIVED from the slab's own geometry, not typed in, so
+    pattern-matching a literal would either fail or, worse, force the number to
+    stay dumb. Anything the expression can reference is resolved by evaluating
+    the const declarations in file order.
+    """
+    # Join backslash continuations first: PLAY_Z is written across two lines.
+    joined = re.sub(r"\\\n\s*", " ", text)
+    env: dict[str, float] = {}
+    for m in re.finditer(r"const (\w+): float = ([^\n]+)", joined):
+        expr = m.group(2).split("##")[0].strip()
+        try:
+            env[m.group(1)] = float(eval(expr, {"__builtins__": {}}, dict(env)))
+        except Exception:
+            continue
+    if name not in env:
+        raise SystemExit(f"check: cannot evaluate const {name}"
+                         + (f" ({what})" if what else ""))
+    return env[name]
+
 def main() -> int:
     level_text = LEVEL_GD.read_text()
-    play_z = number(level_text, r"const PLAY_Z: float = ([-\d.]+)", "PLAY_Z")
+    play_z = const_value(level_text, "PLAY_Z")
     halo_range = number(level_text, r"const HALO_RANGE: float = ([\d.]+)", "HALO_RANGE")
     halo_lift = number(level_text, r"const HALO_LIFT: float = ([\d.]+)", "HALO_LIFT")
 
