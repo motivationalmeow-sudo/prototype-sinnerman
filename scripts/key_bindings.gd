@@ -61,6 +61,17 @@ static func horizontal() -> Vector2:
 	return dir
 
 
+static func remember_held(verbs: Dictionary, seen: Dictionary) -> void:
+	## Keep the caller's "already seen this key down" table up to date. The table
+	## is the caller's because it is per-frame state that must NOT be shared
+	## between two players or two scenes.
+	for action: String in verbs:
+		if held_now(action, (verbs[action] as Key)):
+			seen[action] = true
+		else:
+			seen.erase(action)
+
+
 static func held_now(action: String, fallback_key: Key) -> bool:
 	## What the caller should remember for the next just_pressed() call.
 	if InputMap.has_action(action):

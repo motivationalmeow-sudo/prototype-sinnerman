@@ -154,6 +154,31 @@ def main() -> int:
                 f"spill past it, which is what pushed the Start button off "
                 f"screen")
 
+    # --- 2b. every widget that is BUILT must be PARENTED ----------------
+    # This is the bug that cost a run: the start panel was created, styled,
+    # given a title, a body and a button - and never added to the tree. It was
+    # invisible, and its button could not be clicked, with every gate green.
+    # Nothing is drawn without a parent, and nothing in the language says so.
+    widget = re.compile(
+        r"var (\w+) := (PanelContainer|VBoxContainer|HBoxContainer|"
+        r"CenterContainer|Button|Label|ProgressBar|TextureRect)\.new\(\)")
+    for match in widget.finditer(code):
+        name = match.group(1)
+        kind = match.group(2)
+        # Optional receiver: `add_child(x)` on self has no dot before it, and
+        # requiring one made every implicit call look unparented.
+        parented = re.search(r"(?:[\w.]+\.)?add_child\(" + re.escape(name)
+                             + r"\)", code)
+        if parented is None:
+            problems.append(
+                f"hud.gd: '{name}' is created but never added to a parent, so "
+                f"it is never drawn and cannot be interacted with")
+        elif kind == "PanelContainer" and not re.search(
+                r"centre\.add_child\(" + re.escape(name) + r"\)", code):
+            problems.append(
+                f"hud.gd: panel '{name}' is not parented to the centring "
+                f"wrapper, so it would draw in the wrong place")
+
     # --- 3. the start panel's own copy, measured -------------------------
     start = re.search(r"_make_panel\(\s*\"SINNERMAN: RUN\",\s*(.*?),\s*\"", code,
                       re.S)
@@ -186,6 +211,37 @@ def main() -> int:
                 f"behind it. Cut some copy.")
     else:
         problems.append("hud.gd: could not find the start panel to measure")
+
+    # --- 4. an inactive player must still fall --------------------------
+    # The menu froze the player mid-air with the jump drawing looping, because
+    # the inactive branch returned before gravity. Every gate was green. This
+    # checks the branch exists AND that it applies gravity and a pose.
+    player = ROOT / "scripts" / "player.gd"
+    if not player.exists():
+        problems.append("scripts/player.gd is missing")
+    else:
+        pcode = strip_comments(player.read_text())
+        branch = re.search(r"if not active:\n([\s\S]{0,600}?)\n\t_apply_vertical",
+                           pcode)
+        if branch is None:
+            problems.append(
+                "player.gd: no 'if not active' branch found before the vertical "
+                "step - the game may move an uncontrolled player")
+        else:
+            body = branch.group(1)
+            if "_fall(" not in body and "velocity.y" not in body:
+                problems.append(
+                    "player.gd: the inactive branch applies NO gravity, so a "
+                    "player who is off the floor hangs in mid-air forever with "
+                    "the jump drawing looping - which is what the menu did")
+            if "move_and_slide()" not in body:
+                problems.append(
+                    "player.gd: the inactive branch never calls move_and_slide(), "
+                    "so gravity would accumulate without moving him")
+            if "_update_inactive_pose" not in body:
+                problems.append(
+                    "player.gd: the inactive branch does not choose a pose, so "
+                    "whatever clip was last played keeps looping in the menu")
 
     print()
     if problems:

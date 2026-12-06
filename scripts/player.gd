@@ -59,8 +59,8 @@ const ATTACK_FALLBACK_SECONDS: float = 0.15
 # matching field below (or select it in the Inspector).
 ## Every verb key in ONE table: the InputMap is built from it and the
 ## physical-key fallback reads it, so a key cannot mean two things. A const
-## Dictionary folds at parse time, so reads are typed `int` and are cast where
-## they meet a `Key` parameter (see _verb_key()).
+## Dictionary folds at parse time, so reads are typed `int` and need a cast
+## where they meet a `Key` parameter.
 const VERB_KEYS: Dictionary = {
 	"leap": KEY_E,
 	"brace": KEY_Q,
@@ -480,22 +480,20 @@ func toggle_sword() -> void:
 
 
 func _on_sword_changed(_armed: bool) -> void:
-	## Rebuild every clip from the other drawing set. A reload replaces the whole
-	## library, so anything mid-play is gone: the lock, the strike window and the
-	## swing are cleared, then _setup_character re-binds and re-plays.
+	## A reload replaces the whole library, so anything mid-play is gone: the
+	## lock, the strike window and the swing. _setup_character re-binds and
+	## re-plays, which is also what un-freezes the sprite.
 	_reaction_playing = false
 	_pending_window = 0.0
 	_pending_window_clip = ""
 	_setup_character()
 
 
-
 func try_attack() -> void:
 	## Swing. The Sinnerman cannot fight his way out — but he can smite a hound
 	## back to buy a second, which is the only offensive tool in the game.
-	if not active or _dying or _attack_cooldown_left > 0.0 or _reaction_playing:
-		return
-	if _is_dashing or _leap_left > 0.0:
+	if not active or _dying or _attack_cooldown_left > 0.0 \
+			or _reaction_playing or _is_dashing or _leap_left > 0.0:
 		return
 	_attack_cooldown_left = attack_cooldown
 	# ONE hit window, at the frame the blade actually sweeps through. Two made
@@ -731,12 +729,7 @@ func _process(_delta: float) -> void:
 		try_attack()
 	if _just_pressed("sheath", _verb_key("sheath")):
 		toggle_sword()
-	# Remember the fallback keys so a held key only fires once.
-	for action: String in VERB_KEYS:
-		if KeyBindings.held_now(action, _verb_key(action)):
-			_verb_held[action] = true
-		else:
-			_verb_held.erase(action)
+	KeyBindings.remember_held(VERB_KEYS, _verb_held)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -853,36 +846,17 @@ func heal(amount: int = 1) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _dash_cooldown_left > 0.0:
-		_dash_cooldown_left -= delta
-	if _leap_cooldown_left > 0.0:
-		_leap_cooldown_left -= delta
-	if _brace_cooldown_left > 0.0:
-		_brace_cooldown_left -= delta
-	if _attack_cooldown_left > 0.0:
-		_attack_cooldown_left -= delta
-	if _brace_left > 0.0:
-		_brace_left -= delta
-		if _brace_left <= 0.0:
-			_brace_cooldown_left = brace_cooldown
-			# The guard owns the reaction lock for its whole window (the roll
-			# drawing is shorter than it), so release it when the window ends.
-			_reaction_playing = false
-	if _invuln_time_left > 0.0:
-		_invuln_time_left -= delta
-		_blink_time += delta
-		# Blink while invulnerable so the player reads the hit.
-		if fmod(_blink_time, 0.16) < 0.08:
-			_set_sprite_alpha(0.4)
-		else:
-			_set_sprite_alpha(1.0)
-	else:
-		_set_sprite_alpha(1.0)
+	_tick_timers(delta)
 
 	if not active:
+		# Inactive means no input - NOT no gravity. Returning before the vertical
+		# step left him suspended with velocity.y frozen, so a player who stepped
+		# off a ledge in the menu hung mid-air, jump drawing looping for ever.
 		velocity.x = 0.0
 		velocity.z = 0.0
+		_fall(delta)
 		move_and_slide()
+		_update_inactive_pose()
 		return
 
 	_apply_vertical_physics(delta)
@@ -1016,10 +990,65 @@ func _apply_vertical_physics(delta: float) -> void:
 		# of flickering between frames.
 		velocity.y = -0.1
 	else:
-		var g: float = gravity
-		if velocity.y < 0.0:
-			g *= fall_gravity_multiplier
-		velocity.y = maxf(velocity.y - g * delta, -max_fall_speed)
+		_fall(delta)
+
+
+func _tick_timers(delta: float) -> void:
+	## Every cooldown and window, before anything reads one. Runs whether or not
+	## he is controlled, so a timer never freezes while a menu is up.
+	if _dash_cooldown_left > 0.0:
+		_dash_cooldown_left -= delta
+	if _leap_cooldown_left > 0.0:
+		_leap_cooldown_left -= delta
+	if _brace_cooldown_left > 0.0:
+		_brace_cooldown_left -= delta
+	if _attack_cooldown_left > 0.0:
+		_attack_cooldown_left -= delta
+	if _brace_left > 0.0:
+		_brace_left -= delta
+		if _brace_left <= 0.0:
+			_brace_cooldown_left = brace_cooldown
+			# The guard owns the reaction lock for its whole window (the roll
+			# drawing is shorter than it), so release it when the window ends.
+			_reaction_playing = false
+	_tick_blink(delta)
+
+
+func _verb_key(action: String) -> Key:
+	## A const Dictionary read is typed `int`, and an uncast read raises
+	## INT_AS_ENUM_WITHOUT_CAST the moment it meets a `Key` parameter.
+	return VERB_KEYS[action] as Key
+
+
+func _tick_blink(delta: float) -> void:
+	## Blink while invulnerable so the player reads the hit.
+	if _invuln_time_left <= 0.0:
+		_set_sprite_alpha(1.0)
+		return
+	_invuln_time_left -= delta
+	_blink_time += delta
+	_set_sprite_alpha(0.4 if fmod(_blink_time, 0.16) < 0.08 else 1.0)
+
+
+func _fall(delta: float) -> void:
+	## The descent, shared by both paths. Heavier on the way down: a floaty fall
+	## reads as low gravity, a snappy one as weight.
+	var g: float = gravity
+	if velocity.y < 0.0:
+		g *= fall_gravity_multiplier
+	velocity.y = maxf(velocity.y - g * delta, -max_fall_speed)
+
+
+func _update_inactive_pose() -> void:
+	## The menu left the last clip looping, so a player who stepped off the spawn
+	## ledge showed the jump strip on a loop before the run had started.
+	var wanted: String = _idle_anim if is_on_floor() else _jump_anim
+	if _dying or char_player == null or wanted.is_empty() \
+			or _current_anim == wanted:
+		return
+	_current_anim = wanted
+	_apply_clip(wanted)
+	char_player.play_looping(wanted)
 
 
 func _do_jump() -> void:
@@ -1107,9 +1136,8 @@ func _strike() -> void:
 
 
 func _apply_attack_hit() -> void:
-	## One strike: everything close and roughly ahead gets knocked back.
-	# The billboard faces the camera, so "ahead" is along X in screen terms,
-	# frozen at the moment of the swing.
+	## One strike: everything close and roughly ahead gets knocked back. The
+	## billboard faces the camera, so "ahead" is along X, frozen at the swing.
 	var facing: Vector3 = _attack_facing
 	var struck := 0
 	# The one thing the sword buys: sheathed, a swing is an empty hand. It still
@@ -1128,9 +1156,8 @@ func _apply_attack_hit() -> void:
 			continue
 		if distance > 0.01 and to_hound.normalized().dot(facing) < -0.35:
 			continue  # behind the swing
-		# A killed hound is not knocked anywhere - it is gone, and main.gd pays
-		# a soul for it. Leaving a corpse that still collides would let the
-		# player hide behind the bodies of what he just killed.
+		# A killed hound is gone, not knocked: main.gd pays a soul for it, and a
+		# corpse that still collided would let him hide behind what he killed.
 		if armed and hound.hurt(attack_damage, global_position.x,
 				attack_knockback, attack_stun_time):
 			struck += 1
@@ -1188,12 +1215,6 @@ func _just_pressed(action: String, fallback_key: Key = KEY_NONE) -> bool:
 	## Actions registered at runtime by main.gd. Run this scene alone (F6) and
 	## the InputMap is empty, so the physical key stands in. See KeyBindings.
 	return KeyBindings.just_pressed(action, fallback_key, _verb_held)
-
-
-func _verb_key(action: String) -> Key:
-	## The verb's fallback key as a `Key`; an uncast read raises
-	## INT_AS_ENUM_WITHOUT_CAST where it meets the parameter.
-	return VERB_KEYS[action] as Key
 
 
 func _set_sprite_alpha(a: float) -> void:
