@@ -207,7 +207,8 @@ the project:
 ```sh
 gdlint scripts/*.gd                 # GDScript parse + style
 python3 tools/validate_project.py   # structure: paths, load_steps, nodes
-python3 tools/check_api.py          # engine API: methods, properties, types
+python3 tools/check_api.py          # engine API: methods, properties, types,
+                                    # and int-vs-enum casts (a load-time warning)
 python3 tools/check_level.py        # every gap is inside the jump arc
 python3 tools/check_lighting.py     # decor stays out of the pickups' halos
 python3 tools/check_visibility.py   # no floor drawn in front of the player

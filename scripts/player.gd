@@ -51,12 +51,10 @@ const SPRITE_BASE_Y := 0.79
 # player.png billboard is used, so the game always runs. When you have frames,
 # run tools/import_character_frames.py and paste the printed json path into the
 # matching field below (or select it in the Inspector).
-## Every verb key, in ONE table. The InputMap is built from this, `_process` reads
-## the actions, and the physical-key fallback uses the same entries - so a key
-## cannot mean one thing to the action map and another to the fallback. That is
-## exactly what happened when `dash` was Shift in the map and Space here.
-##
-## Jump is buffered rather than fired, so it is not a "verb" in this sense.
+## Every verb key in ONE table: the InputMap is built from it and the
+## physical-key fallback reads it, so a key cannot mean two things. A const
+## Dictionary folds at parse time, so reads are typed `int` and are cast where
+## they meet a `Key` parameter (see _verb_fallback_key()).
 const VERB_KEYS: Dictionary = {
 	"leap": KEY_E,
 	"brace": KEY_Q,
@@ -514,20 +512,20 @@ func _process(_delta: float) -> void:
 		_jump_buffer_left = jump_buffer_time
 	# The four verbs, each read through its own action. The fallback key comes
 	# from VERB_KEYS, so it can never disagree with the InputMap binding.
-	if _just_pressed("leap", VERB_KEYS["leap"]):
+	if _just_pressed("leap", _verb_fallback_key("leap")):
 		try_leap()
-	if _just_pressed("brace", VERB_KEYS["brace"]):
+	if _just_pressed("brace", _verb_fallback_key("brace")):
 		try_brace()
-	if _just_pressed("dash", VERB_KEYS["dash"]):
+	if _just_pressed("dash", _verb_fallback_key("dash")):
 		try_dash()
-	if _just_pressed("attack", VERB_KEYS["attack"]):
+	if _just_pressed("attack", _verb_fallback_key("attack")):
 		try_attack()
 	# Remember the fallback keys so a held key only fires once.
 	for action: String in VERB_KEYS:
 		if InputMap.has_action(action):
 			_verb_held.erase(action)
 		else:
-			_verb_held[action] = Input.is_physical_key_pressed(VERB_KEYS[action])
+			_verb_held[action] = Input.is_physical_key_pressed(_verb_fallback_key(action))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -941,6 +939,12 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 	sprite.rotation.z = _lean
 
 
+func _verb_fallback_key(action: String) -> Key:
+	## The verb's fallback key as a `Key`; an uncast read raises
+	## INT_AS_ENUM_WITHOUT_CAST where it meets the parameter.
+	return VERB_KEYS[action] as Key
+
+
 func _just_pressed(action: String, fallback_key: Key = KEY_NONE) -> bool:
 	## Actions are registered at runtime by main.gd. If this scene is run on its
 	## own (F6) the Input Map is empty, so fall back to the physical key — the
@@ -949,6 +953,8 @@ func _just_pressed(action: String, fallback_key: Key = KEY_NONE) -> bool:
 		return Input.is_action_just_pressed(action)
 	if fallback_key == KEY_NONE:
 		return false
+	# `fallback_key` is already declared `Key`, so it needs no cast here. The cast
+	# belongs at the point the Dictionary is read, in _verb_fallback_key().
 	var held: bool = _verb_held.get(action, false)
 	return Input.is_physical_key_pressed(fallback_key) and not held
 
@@ -986,7 +992,7 @@ func _pressed(action: String, ...keys: Array) -> bool:
 	## checked both and added 1.0 twice for the same physical key.
 	if InputMap.has_action(action) and Input.is_action_pressed(action):
 		return true
-	for key: Key in keys:
-		if Input.is_physical_key_pressed(key):
+	for key in keys:
+		if Input.is_physical_key_pressed(key as Key):
 			return true
 	return false
