@@ -224,7 +224,7 @@ func _build_top_bar() -> void:
 	# DASH here while the art rolled - and while RMB did something else - is how
 	# a player ends up being told the roll does not exist.
 	_dash_bar = _make_meter("ROLL  RMB / Shift", 736, 20, Color(0.4, 0.9, 1.0))
-	_leap_bar = _make_meter("LEAP  E", 942, 20, Color(0.55, 1.0, 0.7))
+	_leap_bar = _make_meter("LEAP  G", 942, 20, Color(0.55, 1.0, 0.7))
 	_brace_bar = _make_meter("GUARD  hold Q", 736, 46, Color(1.0, 0.85, 0.45))
 	_attack_bar = _make_meter("SWING  LMB / F", 942, 46, Color(1.0, 0.55, 0.5))
 
@@ -271,7 +271,7 @@ func _build_help() -> void:
 		# Two spaces between verbs, not three: adding the pace key at the old
 		# spacing pushed the legend to 649 px inside a 700 px slot, and the one
 		# place this line may not go is off the right edge.
-		"A/D move  Ctrl run  RMB roll  Space jump  E leap  hold Q guard  "
+		"A/D move  Ctrl run  RMB roll  Space jump  G leap  hold Q guard  "
 		+ "F swing  X sword  R restart",
 		14, Vector2(16, 620), Color(0.62, 0.68, 0.78))
 	keys.size = Vector2(700, 20)
@@ -373,11 +373,10 @@ func _build_panels() -> void:
 		"SINNERMAN: RUN",
 		"Where you gonna run to?\n\n"
 		+ "Four rooms, four waves; clear them and the gate opens.\n\n"
-		+ "LMB swings. RMB rolls (Shift too). Wheel or X draws\n"
-		+ "and sheathes: bare-handed you are faster, but nothing\n"
-		+ "you hit dies.\n\n"
-		+ "Hold Q to guard one bite; E leaps a hound.\n"
-		+ "Souls pay for the altars between rooms.",
+		+ "LMB swings, RMB rolls, wheel or X draws the sword:\n"
+		+ "bare-handed you are faster, but nothing you hit dies.\n\n"
+		+ "Hold Q to guard one bite; G leaps a hound.\n"
+		+ "E buys at the altar you stand at - walking past buys nothing.",
 		"▶   Start Run", true)
 	_start_panel = start["panel"] as PanelContainer
 

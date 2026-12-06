@@ -25,6 +25,11 @@ const RUN_START_X := 0.5
 const RUN_END_X := 163.0
 const SAVE_PATH := "user://sinnerman_save.cfg"
 const SPAWN_MARGIN := 1.2
+
+## How close he has to stand for an altar to arm. Generous enough to be walked
+## into by accident is fine - it only lights a prompt - but tight enough that
+## both altars cannot be armed at once.
+const SHRINE_REACH: float = 2.2
 ## Hounds never spawn closer than this to the player. Below about 10 m they
 ## arrive inside the reaction window and the run becomes a dice roll.
 ## Falling costs one heart and puts him back on the last solid ground.
@@ -170,6 +175,14 @@ func _process(delta: float) -> void:
 		director.current_wave_name(), director.wave_hounds_alive,
 		director.arena_index + 1)
 
+	# Arm whichever altar he is standing at. This only ever lights a prompt -
+	# nothing is bought by walking. The press is handled below.
+	var near: Shrine = _shrine_near(player.global_position)
+	for child in shrines_node.get_children():
+		var shrine := child as Shrine
+		if shrine != null:
+			shrine.arm(player.global_position, SHRINE_REACH if shrine == near else 0.0)
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
@@ -183,6 +196,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				start_run()
 			elif key.physical_keycode == KEY_ENTER and (state == State.WIN or state == State.DEAD):
 				start_run()
+			# The interact press. It is read here, not in player.gd, because
+			# buying is a world decision (which altar, can he afford it) and not
+			# a movement verb - and because E is no longer leap, so this is the
+			# only thing E does.
+			elif key.physical_keycode == KEY_E and state == State.PLAYING:
+				var shrine: Shrine = _shrine_near(player.global_position)
+				if shrine != null:
+					shrine.commit()
 
 
 # --- Run lifecycle --------------------------------------------------------
@@ -478,13 +499,13 @@ func _spawn_pickup(kind: Pickup.Kind, pos: Vector3) -> void:
 
 
 func _on_shrine_purchase(kind: int, cost: int) -> void:
-	## Walking into an altar is the whole interaction. There is no button, so
-	## the offer has to be legible from across the corridor and the decision has
-	## to be made by where the player puts his feet - which is why the two
-	## altars stand apart with their own colour and their own price.
+	## Standing at an altar ARMS it; E commits. Walking past must never spend a
+	## soul - that version bought things the player had not chosen, which is the
+	## worst kind of defect because it takes a decision away and turns the
+	## currency into a hazard.
 	if state != State.PLAYING:
 		return
-	var shrine: Shrine = _shrine_within_reach()
+	var shrine: Shrine = _shrine_near(player.global_position)
 	if shrine == null or not shrine.available:
 		return
 
@@ -518,14 +539,21 @@ func _on_shrine_purchase(kind: int, cost: int) -> void:
 	hud.set_souls(souls_collected, souls_required)
 
 
-func _shrine_within_reach() -> Shrine:
+func _shrine_near(at: Vector3) -> Shrine:
+	## Nearest shrine, or null. The reach test now lives in Shrine.arm(); this
+	## only decides WHICH shrine to ask, so a corridor with two shrines in it
+	## cannot arm both.
+	var best: Shrine = null
+	var best_distance: float = SHRINE_REACH
 	for child in shrines_node.get_children():
 		var shrine := child as Shrine
 		if shrine == null:
 			continue
-		if shrine.global_position.distance_to(player.global_position) < 3.4:
-			return shrine
-	return null
+		var d: float = shrine.global_position.distance_to(at)
+		if d < best_distance:
+			best_distance = d
+			best = shrine
+	return best
 
 
 func _refuse_purchase(text: String) -> void:
@@ -610,7 +638,8 @@ func _setup_input_map() -> void:
 	# space press ended up jumping and dashing at once.
 	#   Space        jump   -> jump    (gravity; the verb you press most)
 	#   Shift / RMB  dash   -> ROLL    (i-frames, 3.10 m; this is the roll)
-	#   E            leap   -> jump    (long, vaults + staggers a hound)
+	#   G            leap   -> jump    (long, vaults + staggers a hound)
+	#   E            interact -> -     (armed altar only; not a player verb)
 	#   Q (held)     brace  -> hit     (guard: eats one bite, then breaks)
 	#   F     / LMB  attack -> attack  (knock a hound back)
 

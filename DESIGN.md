@@ -150,7 +150,8 @@ just asserted here.
 
 ## Controls & feel
 
-- A/D or arrows move; Space jumps; E leaps; **right click rolls**, and Shift is
+- A/D or arrows move; Space jumps; G leaps; E takes what an armed altar
+  offers; **right click rolls**, and Shift is
   the same roll on the keyboard; **left click swings**, F does the same; **the
   mouse wheel draws or sheathes the sword**, X does the same; **hold Q to
   guard**. R restarts.
