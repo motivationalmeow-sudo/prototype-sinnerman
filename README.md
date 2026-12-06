@@ -91,16 +91,29 @@ lands in view instead of behind a menu. `check_strips.py` compares those two
 numbers and fails if the panel would cover the fall.
 
 **One art gap, reported on every gate run.** The swing and the death are drawn
-with the sword; idle, walk, jump, hit and the rest are drawn empty-handed. So
+with the sword; idle, walk, jump and the rest are drawn empty-handed. So
 the sword appears out of nowhere the first time he attacks. That is a redraw,
 not a code fix, so `check_strips.py` prints the split rather than failing:
 
 ```
-NOTE  drawn holding a weapon: attack, death, run
-      drawn empty-handed:     hit, idle, jump, roll, slide, walk
+NOTE  drawn holding a weapon: attack, death, hit, run
+      drawn empty-handed:     idle, jump, roll, slide, walk
 ```
 
 A matching set with the sword held in every pose removes the pop.
+
+**The flinch is the first clip that needed a measured anchor.** A cell is
+centred on its crop, and the crop is the union of every frame's ink — fine
+while the character is the widest thing in the picture, wrong the moment he
+holds a blade out to one side. The flinch art carries the sword across to the
+screen-left, and framing him on that crop would have put his body 0.43 m right
+of the node origin, so he would snap sideways the instant a hound bit him. The
+importer measures where his feet actually sit in the finished cell and writes
+it to the JSON as `body_offset`; the runtime shifts the billboard by that much,
+so his feet stay on the origin no matter what he is holding.
+`check_strips.py` re-measures every strip against its `body_offset` and fails
+on a missing or stale value — an older sheet with no key would otherwise
+re-introduce the snap silently.
 
 Walk and run swap by themselves from actual speed (run engages at 62% of
 top speed, drops below 52%); hit and death play on their own. The four

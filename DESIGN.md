@@ -202,7 +202,7 @@ just asserted here.
    (eight, ending with the sword stuck in the ground) are in. The rest follow
    the same path, and `check_strips.py` refuses a batch that would resize the
    character or over-match an old drawing.
-   **The gap to close:** idle, walk, jump, hit, roll and slide are still drawn
+   **The gap to close:** idle, walk, jump, roll and slide are still drawn
    empty-handed, so the sword materialises when he swings. A redraw of those
    six with the sword held removes it. The gate prints the split every run.
 2. **What is behind the gate.** Deliberately undefined. The slice ends when

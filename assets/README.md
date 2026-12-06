@@ -132,9 +132,9 @@ sits each frame on the bottom padding so the feet stay planted.
 |---|---|---|---|
 | idle | 4 | 6 (loop) | standing still |
 | walk | 8 | 12 (loop) | moving slowly; 0.667 s cycle |
-| attack | 13 | 16 | **F** (combat still undesigned) |
-| hit | 3 | 12 | damage taken, flips with knockback |
-| death | 5 | 10 | HP reaches 0 |
+| attack | 6 | 13 | **F**; strike lands on frame 3 of 6 (0.462 s swing) |
+| hit | 3 | 12 | damage taken; turns to face the blow, 0.25 s |
+| death | 8 | 11 | HP reaches 0; `death_panel_delay` holds the panel past it |
 | jump | 8 | 14 | imported with `--anchor staged`; not yet bound to gameplay |
 
 The dash pose is a choice, not a hard-coded call: `Player.dash_style` is an
@@ -145,6 +145,19 @@ so the animation and the i-frames end together.
 | slide | 5 | 28 → retimed | **dash (default)**; authored 0.179 s vs the 0.18 s dash, so retiming is negligible |
 | roll | 7 | 24 → retimed | dash (alternative, `dash_style = Roll`); compressed from 0.29 s |
 | run | 8 | 16 (loop) | moving fast; 0.5 s cycle, frames 4 and 8 are drawn airborne; playback rate follows ground speed (0.35–1.25×) so the feet do not skate |
+
+Every sheet is drawn facing **right** and is mirrored by the billboard when he
+walks the other way. The flinch once carried a comment saying it was drawn
+facing left (copied from the hounds); it is not, and trusting that would have
+mirrored the blade away from the blow.
+
+Each JSON also carries `body_offset`: how far the character's feet sit from the
+centre of the cell, as a fraction of cell width. A cell is centred on its crop,
+and the crop grows to hold whatever is in the ink — so a sword held out to one
+side drags the cell off the body. The runtime subtracts `body_offset`, which
+keeps his feet on the node origin in every clip; `check_strips.py` re-measures
+it against the PNG so a stale or missing value fails instead of quietly
+shifting him sideways.
 
 The set is complete: **idle, run, attack, hit, death, jump, roll**. With a run
 cycle on disk the procedural gait in `player.gd::_update_gait()` reduces to the

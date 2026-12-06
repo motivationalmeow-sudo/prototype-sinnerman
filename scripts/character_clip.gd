@@ -33,6 +33,16 @@ extends Resource
 @export var anchor: String = "ink"
 ## Row inside the cell where the character's feet rest, px from the cell top.
 @export var ground_row_px: float = 0.0
+## Where the character's feet sit horizontally in the cell, as a fraction of the
+## cell width from its centre.
+##
+## The importer centres the cell on the CROP, and the crop is the union of the
+## frame's ink - so a blade held out to one side drags the cell off the
+## character. That is not a small error: the hit sheet's sword left his body
+## 0.43 m to the right of the node origin, and he snapped sideways every time he
+## was hurt. The number is measured from the art by the importer and corrected
+## here, so no sheet can ever put him off his own feet.
+@export var body_offset: float = 0.0
 
 
 func cell_width() -> int:
@@ -45,6 +55,13 @@ func cell_width() -> int:
 
 func duration() -> float:
 	return float(frame_count) / maxf(1.0, fps)
+
+
+func sprite_offset_x(pixel_size: float) -> float:
+	## Horizontal shift that puts the FEET back on the node origin. Sprite3D is
+	## centred on its cell, so an offset of one cell is worth `cell_width *
+	## pixel_size` metres; the sign is the opposite of where the body sits.
+	return -body_offset * float(cell_width()) * pixel_size
 
 
 func sprite_offset_y(pixel_size: float) -> float:

@@ -182,6 +182,11 @@ var _gait_speed: float = 1.0
 ## Gameplay window a one-shot must cover, set by _retime() and consumed by the
 ## next _play_reaction(). Zero means "play at the drawn rate".
 var _pending_window: float = 0.0
+## Which clip the pending window belongs to. A window is a request for ONE
+## animation; if it is still armed when a different clip starts, it must be
+## ignored. (It can stay armed: _play_reaction() returns early when a clip is
+## missing, so a verb whose art is absent leaves its request behind.)
+var _pending_window_clip: String = ""
 
 ## Clip names the AnimationPlayer knows, or "" when that art is missing.
 ## Animations are clips rather than objects now: the AnimationPlayer owns
@@ -321,6 +326,21 @@ func _apply_clip(clip_name: String) -> void:
 	# taller), so place the origin from the animation's own ground row instead
 	# of a fixed height. Without this the character sinks into the shelf.
 	sprite.position.y = c.sprite_offset_y(sprite.pixel_size)
+	# Keep his feet on the node origin even when the cell is centred on a sword
+	# rather than on him (see CharacterClip.body_offset).
+	_apply_clip_offset_x(c)
+
+
+func _apply_clip_offset_x(c: CharacterClip) -> void:
+	## Horizontal placement of the billboard, so his FEET sit on `position.x`.
+	##
+	## `flip_h` reflects the cell about the SPRITE's origin, not about his feet,
+	## so a corrected clip is corrected the wrong way the moment he turns: the
+	## flinch, which carries a sword, would drift by 2 x 0.43 m every time a
+	## hound bit him from the other side. Mirroring the shift with the draw is
+	## what makes the offset survive turning around.
+	var side: float = -1.0 if sprite.flip_h else 1.0
+	sprite.position.x = side * c.sprite_offset_x(sprite.pixel_size)
 
 
 func _set_facing(direction: float) -> void:
@@ -335,6 +355,13 @@ func _set_facing(direction: float) -> void:
 	_facing = wanted
 	if sprite != null:
 		sprite.flip_h = wanted < 0.0
+		# Turning changes which side the body's offset is measured from, so the
+		# billboard has to be re-placed or he steps sideways on every turnaround.
+		var c: CharacterClip = null
+		if char_player != null:
+			c = char_player.clip(_current_anim)
+		if c != null:
+			_apply_clip_offset_x(c)
 
 
 func _play_smite_arc() -> void:
@@ -441,6 +468,7 @@ func try_attack() -> void:
 	# 0.6 s. The swing changed speed depending on what he did a moment earlier.
 	# A swing is a swing: clear the request.
 	_pending_window = 0.0
+	_pending_window_clip = ""
 	# Swing toward the cursor, and freeze that direction for the whole swing:
 	# the hit windows must not wander if the mouse drifts mid-animation.
 	_attack_facing = Vector3(_aim_direction(), 0.0, 0.0)
@@ -457,6 +485,7 @@ func _retime(clip_name: String, duration: float) -> void:
 	## running animation, and the reaction that starts it is what establishes
 	## which clip is current.
 	_pending_window = duration if not clip_name.is_empty() else 0.0
+	_pending_window_clip = clip_name
 
 
 func brace_fraction() -> float:
@@ -495,11 +524,14 @@ func _play_reaction(clip_name: String) -> void:
 	char_player.play_once(clip_name)
 	# Start playback first, then set the rate: speed_scale belongs to the
 	# AnimationPlayer and is read when the animation runs.
-	if _pending_window > 0.0:
+	# Only stretch the clip the window was declared FOR. Playing a different
+	# reaction must never inherit someone else's timing.
+	if _pending_window > 0.0 and _pending_window_clip == clip_name:
 		char_player.pin_to_window(clip_name, _pending_window)
 	else:
 		char_player.reset_timing(clip_name)
 	_pending_window = 0.0
+	_pending_window_clip = ""
 
 
 func _on_animation_finished(_anim_name: String) -> void:
@@ -516,9 +548,19 @@ func _on_animation_finished(_anim_name: String) -> void:
 
 
 func play_hit(from_position: Vector3) -> void:
-	## Flinch away from whatever just hit us. The art is drawn facing left (like
-	## the hounds), so mirror it while the knockback pushes us to the right.
-	if _hit_anim == null:
+	## Flinch, turned toward whatever just hit us.
+	##
+	## Every strip is drawn facing RIGHT - including this one, where the sword
+	## arm is raised across to the screen-left, the same convention as the swing's
+	## wind-up. So facing the attacker is the unmirrored draw when he is hit from
+	## the right, and it keeps the blade between him and the blow.
+	##
+	## Two things were wrong here before the hand-drawn flinch arrived:
+	##   * `_hit_anim == null` - it is a String, and a String is never null, so
+	##     the guard never fired and the function always ran;
+	##   * the comment claimed the art faced left (a copy of the hound's rule),
+	##     which would have mirrored the wrong way round if the guard ever worked.
+	if _hit_anim.is_empty():
 		return
 	var push: Vector3 = global_position - from_position
 	push.y = 0.0

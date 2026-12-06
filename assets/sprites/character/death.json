@@ -16,5 +16,6 @@
   "ground_row_px": 258,
   "anchor": "ink",
   "align": "union",
-  "scale": 1.074286
+  "scale": 1.074286,
+  "body_offset": -0.0492
 }

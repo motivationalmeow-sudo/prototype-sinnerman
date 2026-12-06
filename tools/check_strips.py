@@ -127,6 +127,63 @@ def check_standing_reference(metas: list[dict]) -> list[str]:
     return problems
 
 
+def check_body_offset() -> list[str]:
+    """The character's feet must land on his node origin in EVERY clip.
+
+    The cell is centred on the crop, and the crop is the union of the ink - so
+    a sword held out to one side drags the cell away from the character. The hit
+    sheet put his body 0.43 m right of the origin, which reads as a sideways
+    snap the instant he is hurt. The importer measures the displacement, writes
+    it into the JSON as `body_offset`, and the runtime subtracts it.
+
+    Two ways that goes wrong, both silent:
+      * the key is missing (an older sheet), so the runtime defaults to zero and
+        the clip is off-centre again;
+      * the key is stale, because the art was re-imported and the JSON was not
+        (or was hand-edited).
+    So the number is re-measured from the strip here and compared.
+    """
+    from PIL import Image
+    import numpy as np
+
+    problems: list[str] = []
+    art = ROOT / "assets" / "sprites" / "character"
+    for path in sorted(art.glob("*.json")):
+        meta = json.loads(path.read_text())
+        strip = art / meta.get("strip", "")
+        if not strip.exists():
+            continue
+        if "body_offset" not in meta:
+            problems.append(
+                f"{path.name}: no body_offset - the runtime will assume the "
+                f"character is centred in the cell, which is wrong for every "
+                f"sheet with a weapon in it")
+            continue
+        img = np.array(Image.open(strip).convert("RGBA"))[:, :, 3] > 40
+        cw = int(meta["cell_width"])
+        centres: list[float] = []
+        for i in range(int(meta["frames"])):
+            cell = img[:, i * cw:(i + 1) * cw]
+            if not cell.any():
+                continue
+            rows = np.where(cell.any(axis=1))[0]
+            feet = np.where(cell[rows.max() - 6:rows.max() + 1].any(axis=0))[0]
+            if feet.size:
+                centres.append((float(feet.min()) + float(feet.max())) / 2.0)
+        if not centres:
+            continue
+        centres.sort()
+        measured = (centres[len(centres) // 2] - cw / 2.0) / cw
+        recorded = float(meta["body_offset"])
+        # 1.5% of a cell is about 3 cm on screen - below that is pixel noise.
+        if abs(measured - recorded) > 0.015:
+            problems.append(
+                f"{path.name}: body_offset says {recorded:+.3f} but the strip "
+                f"measures {measured:+.3f} - the JSON and the art disagree, so "
+                f"the character is drawn off his own feet")
+    return problems
+
+
 def report_weapon_consistency() -> tuple[list[str], list[str]]:
     """Which animations actually show a weapon in his hand? (reported, not failed)
 
@@ -302,6 +359,7 @@ def main() -> int:
             "one-shot clip to a gameplay window")
 
     problems.extend(check_one_shot_windows())
+    problems.extend(check_body_offset())
     weapon_split = report_weapon_consistency()
 
     loaded = []

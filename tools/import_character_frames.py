@@ -92,6 +92,65 @@ def load_batch(source: Path, pattern: str, exact: int = 0) -> list[Image.Image]:
     return frames
 
 
+def cell_body_offset(cells: list[Image.Image], cell_w: int) -> float:
+    """Body displacement in the finished cell, as a fraction of cell width."""
+    centres: list[float] = []
+    for cell in cells:
+        alpha = cell.split()[3]
+        bbox = alpha.getbbox()
+        if bbox is None:
+            continue
+        rows = [y for y in range(max(0, bbox[3] - 6), bbox[3])]
+        xs: list[int] = []
+        for y in rows:
+            for x in range(bbox[0], bbox[2]):
+                if alpha.getpixel((x, y)) > 40:
+                    xs.append(x)
+        if xs:
+            centres.append((min(xs) + max(xs)) / 2.0)
+    if not centres:
+        return 0.0
+    centres.sort()
+    return (centres[len(centres) // 2] - cell_w / 2.0) / float(cell_w)
+
+
+def feet_centre(frames: list[Image.Image]) -> tuple[float, float]:
+    """Source x of the character's feet, plus how far the frames disagree.
+
+    The cell is centred on its CROP, and the crop is the union of every frame's
+    ink. That is only the same as "centred on the character" while the
+    character is the widest thing in the picture. Give him a sword and it stops
+    being true: the hit sheet's crop is dominated by a blade held out to the
+    left, so the middle of the cell is not the middle of him, and he jumps
+    sideways by 0.43 m the moment the hit clip plays.
+
+    Rather than re-frame the art (which would change the cell size of every
+    sheet and the scale that goes with it), the offset is MEASURED and written
+    into the JSON, and the runtime subtracts it. The feet are what stay put.
+    """
+    centres: list[float] = []
+    for frame in frames:
+        box = ink_bbox(frame)
+        if box is None:
+            continue
+        alpha = frame.convert("RGBA").split()[3]
+        width = frame.width
+        rows = [y for y in range(box[3] - 6, box[3] + 1) if y < frame.height]
+        xs: list[int] = []
+        for y in rows:
+            for x in range(box[0], box[2]):
+                if alpha.getpixel((x, y)) > 40:
+                    xs.append(x)
+        if not xs:
+            continue
+        centres.append((min(xs) + max(xs)) / 2.0)
+    if not centres:
+        return (frames[0].width / 2.0, 0.0)
+    centres.sort()
+    mid = centres[len(centres) // 2]
+    return (mid, max(centres) - min(centres))
+
+
 def common_crop(frames: list[Image.Image]) -> tuple[int, int, int, int]:
     """Union of every frame's ink box - the stable rectangle for the whole anim."""
     boxes = [ink_bbox(f) for f in frames]
@@ -241,6 +300,12 @@ def main() -> int:
         "cell_width": cell_w,
         "cell_height": cell_h,
         "source_crop": [left, top, right, bottom],
+        # Where the character's feet sit in the cell, as a fraction of the cell
+        # width from its centre. The runtime shifts the billboard by this so he
+        # stays on his node origin even when a held weapon makes the crop
+        # lopsided. 0 means "already centred".
+        "body_offset": round(cell_body_offset(cells, cell_w), 5),
+        "feet_spread_px": round(feet_centre(frames)[1], 2),
         "ink_height_px": int(ink_h),
         # Row inside the cell (px from the top) where the character's feet rest.
         # The sprite is centred on its origin, so the player script uses this to

@@ -80,11 +80,49 @@ def check(player_src: str) -> list[str]:
     return problems
 
 
+def check_body_offset_tracks_flip(player_src: str) -> list[str]:
+    """The body offset must be re-applied when `flip_h` changes.
+
+    `flip_h` mirrors the cell about the SPRITE's origin, not about the
+    character's feet. A clip with a non-zero `body_offset` is therefore placed
+    correctly for one facing and off by twice the offset for the other - the
+    flinch would slide him 0.86 m every time he was hit from the far side.
+
+    Two things are required, and either alone is a bug:
+      * the horizontal placement mirrors the offset with the draw;
+      * the function that owns `flip_h` re-places the sprite after flipping.
+    """
+    code = strip_comments(player_src)
+    problems: list[str] = []
+    if "sprite_offset_x" not in code:
+        problems.append("player.gd: the body offset is never applied - clips "
+                        "with a weapon in the crop will draw off their feet")
+        return problems
+    # Mirror with the draw: the placement must look at flip_h.
+    place = re.search(
+        r"func _apply_clip_offset_x.*?(?=\nfunc |\Z)", code, re.S)
+    if place is None:
+        problems.append("player.gd: no single function places the billboard "
+                        "horizontally")
+    elif "flip_h" not in place.group(0):
+        problems.append("player.gd: _apply_clip_offset_x() ignores flip_h, so "
+                        "the offset is applied the wrong way round when he "
+                        "faces the other way")
+    helper = re.search(r"func _set_facing.*?(?=\nfunc |\Z)", code, re.S)
+    if helper is None:
+        problems.append("player.gd: no _set_facing() helper")
+    elif "_apply_clip_offset_x" not in helper.group(0):
+        problems.append("player.gd: _set_facing() flips the sprite but does "
+                        "not re-place it, so he steps sideways on every turn")
+    return problems
+
+
 def main() -> int:
     if not PLAYER.exists():
         print(f"check_facing: missing {PLAYER.relative_to(ROOT)}")
         return 1
-    problems = check(PLAYER.read_text())
+    source = PLAYER.read_text()
+    problems = check(source) + check_body_offset_tracks_flip(source)
     print()
     if problems:
         for line in problems:
