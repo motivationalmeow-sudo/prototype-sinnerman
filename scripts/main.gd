@@ -85,6 +85,7 @@ func _ready() -> void:
 	director.wave_started.connect(_on_wave_started)
 	director.wave_cleared.connect(_on_wave_cleared)
 	director.all_waves_cleared.connect(_on_all_waves_cleared)
+	director.hound_killed.connect(_on_hound_killed)
 	_setup_input_map()
 	_load_best()
 

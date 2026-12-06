@@ -16,7 +16,6 @@ extends Node
 
 signal wave_started(index: int, total: int, hounds: int)
 signal wave_cleared(index: int, total: int)
-signal arena_entered(index: int)
 signal all_waves_cleared
 ## Emitted for every hound killed in a wave. main.gd pays the soul.
 signal hound_killed(hound: Enemy)
@@ -151,7 +150,6 @@ func _check_arena_trigger() -> void:
 func _begin_arena(index: int) -> void:
 	arena_index = index
 	waiting_for_arena = false
-	arena_entered.emit(index)
 	_begin_wave(index)
 
 

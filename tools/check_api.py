@@ -445,6 +445,23 @@ def check_shadowing(path: Path, raw: str, msgs: list[str]) -> None:
                         f"{name}() in the same class")
 
 
+def _signal_is_connected(name: str) -> bool:
+    """Is `name` connected anywhere - .connect(), a tscn [connection], or a lambda?"""
+    patterns = (
+        rf"\.{re.escape(name)}\.connect\(",
+        rf"connect\(\s*\"{re.escape(name)}\"",
+        rf'\[connection[^\]]*signal="[^"]*{re.escape(name)}"',
+        rf'signal="{re.escape(name)}"',
+    )
+    for path in list((ROOT / "scripts").glob("*.gd")) + \
+            list((ROOT / "scenes").glob("*.tscn")):
+        text = path.read_text()
+        for pat in patterns:
+            if re.search(pat, text):
+                return True
+    return False
+
+
 def check_dead_code(path: Path, raw: str, msgs: list[str]) -> None:
     """Private variables that are never used, and signals never emitted.
 
@@ -469,10 +486,19 @@ def check_dead_code(path: Path, raw: str, msgs: list[str]) -> None:
 
     for m in re.finditer(r"^signal\s+([A-Za-z_]\w*)", body, re.M):
         name = m.group(1)
+        line_no = body[:m.start()].count("\n") + 1
         if not re.search(rf"(?<![\w]){re.escape(name)}\.emit\(", body):
-            line_no = body[:m.start()].count("\n") + 1
             msgs.append(f"{rel}:{line_no}: signal '{name}' is declared but never "
                         f"emitted - anything connected to it is dead")
+        elif not _signal_is_connected(name):
+            # The mirror case, and the one that actually bit this build:
+            # wave_director emitted `hound_killed` and nothing listened, so the
+            # kill that is supposed to pay a soul paid nothing. A signal with no
+            # listener anywhere in the project is a feature that does not exist,
+            # and it looks completely correct in the file that declares it.
+            msgs.append(f"{rel}:{line_no}: signal '{name}' is emitted but "
+                        f"nothing in the project connects to it - whatever it "
+                        f"is supposed to trigger never happens")
 
 
 def check_script(path: Path, classes: dict[str, dict], by_class: dict[str, str],
