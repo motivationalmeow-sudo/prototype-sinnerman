@@ -18,6 +18,11 @@ var _dash_bar: ProgressBar
 var _leap_bar: ProgressBar
 var _brace_bar: ProgressBar
 var _attack_bar: ProgressBar
+## The Lord's health. A boss fight with no bar is a fight you cannot read: the
+## player has no way to know whether the last ten seconds did anything, which
+## turns a phase break into a random difficulty spike instead of progress.
+var _boss_bar: ProgressBar
+var _boss_caption: Label
 var _message_label: Label
 var _message_timer: float = 0.0
 
@@ -35,6 +40,7 @@ var _dead_stats: Label
 func _ready() -> void:
 	layer = 10
 	_build_top_bar()
+	_build_boss_bar()
 	_build_title()
 	_build_message()
 	_build_panels()
@@ -50,6 +56,23 @@ func _process(delta: float) -> void:
 
 
 # --- Public API (called by main.gd) -------------------------------------
+
+## Show / hide the Lord's bar. Called with the fight's start and its end.
+func set_boss(visible_now: bool, caption: String = "") -> void:
+	if _boss_bar != null:
+		_boss_bar.visible = visible_now
+	if _boss_caption != null:
+		_boss_caption.visible = visible_now
+		if visible_now:
+			_boss_caption.text = caption
+	set_boss_fraction(1.0)
+
+
+func set_boss_fraction(fraction: float) -> void:
+	if _boss_bar == null or not _boss_bar.visible:
+		return
+	_boss_bar.value = clampf(fraction, 0.0, 1.0) * 100.0
+
 
 func set_health(current: int, maximum: int) -> void:
 	var hearts := ""
@@ -227,6 +250,33 @@ func _build_top_bar() -> void:
 	_leap_bar = _make_meter("LEAP  G", 942, 20, Color(0.55, 1.0, 0.7))
 	_brace_bar = _make_meter("GUARD  hold Q", 736, 46, Color(1.0, 0.85, 0.45))
 	_attack_bar = _make_meter("SWING  LMB / F", 942, 46, Color(1.0, 0.55, 0.5))
+
+
+func _build_boss_bar() -> void:
+	## Top centre, above everything, wider than any player meter so it never
+	## reads as one of his own resources.
+	_boss_caption = _make_label("", 18, Vector2(376, 8), Color(0.85, 0.75, 1.0))
+	_boss_caption.size = Vector2(400, 24)
+	_boss_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_boss_caption)
+	_boss_bar = ProgressBar.new()
+	_boss_bar.position = Vector2(376, 34)
+	_boss_bar.size = Vector2(400, 12)
+	_boss_bar.min_value = 0.0
+	_boss_bar.max_value = 100.0
+	_boss_bar.value = 100.0
+	_boss_bar.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.62, 0.36, 0.95, 1.0)
+	fill.set_corner_radius_all(3)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.06, 0.05, 0.1, 0.85)
+	back.set_corner_radius_all(3)
+	_boss_bar.add_theme_stylebox_override("fill", fill)
+	_boss_bar.add_theme_stylebox_override("background", back)
+	add_child(_boss_bar)
+	_boss_bar.visible = false
+	_boss_caption.visible = false
 
 
 func _make_meter(caption: String, x: float, y: float, tint: Color) -> ProgressBar:

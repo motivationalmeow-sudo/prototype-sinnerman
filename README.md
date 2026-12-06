@@ -226,6 +226,7 @@ tools/
   check_strips.py        strip PNGs vs frame counts and cell sizes
   check_bindings.py      one key per action, one owner for the keyboard
   check_interact.py      walking arms an altar; only a press buys
+  check_ending.py        the gate summons the Lord; only his death opens it
   check_facing.py        the billboard turns to face the way he walks
   check_audio.py         every sound exists, is used, and is connected
   check_smite.py         the strike shows, and follows the swing
@@ -331,6 +332,7 @@ python3 tools/check_visibility.py   # no floor drawn in front of the player
 python3 tools/check_strips.py       # strip art vs frame counts and cells
 python3 tools/check_bindings.py     # no key triggers two verbs; one keyboard owner
 python3 tools/check_interact.py     # shrines arm on proximity, buy on E only
+python3 tools/check_ending.py       # the gate is a fight, not a door
 python3 tools/check_facing.py       # he turns round when he walks the other way
 python3 tools/check_audio.py        # no sound is missing, unused or unconnected
 python3 tools/check_smite.py        # the strike lands on the drawn frame, and

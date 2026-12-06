@@ -43,6 +43,7 @@ const FALL_DAMAGE := 1
 const EnemyScene = preload("res://scenes/enemy.tscn")
 const PickupScene = preload("res://scenes/pickup.tscn")
 const RockScene = preload("res://scenes/rock.tscn")
+const LordScene = preload("res://scenes/lord.tscn")
 
 ## How many soul pickups a run scatters along the route. Souls no longer open
 ## the gate - the waves do - so this is a route length, not a goal.
@@ -74,6 +75,9 @@ var souls_collected: int = 0
 var sharpen_level: int = 0
 var run_time: float = 0.0
 var _rng := RandomNumberGenerator.new()
+## The boss, while he is alive. Null before the gate is reached and after he
+## falls, so "is he in the fight" is one test and not a search of the tree.
+var _lord: Lord = null
 
 var _best_souls: int = 0
 var _best_time: float = 0.0  # 0 = no win yet
@@ -134,6 +138,7 @@ func _ready() -> void:
 	player.died.connect(_on_player_died)
 	player.fell_out_of_level.connect(_on_fell_out_of_level)
 	portal.player_entered.connect(_on_portal_entered)
+	portal.player_arrived.connect(_on_gate_reached)
 	hud.start_requested.connect(start_run)
 	hud.restart_requested.connect(start_run)
 
@@ -170,6 +175,9 @@ func _process(delta: float) -> void:
 	hud.set_dash_fraction(player.dash_cooldown_fraction())
 	hud.set_ability_fractions(
 		player.leap_fraction(), player.brace_fraction(), player.attack_fraction())
+
+	if _lord != null and is_instance_valid(_lord):
+		hud.set_boss_fraction(_lord.health_fraction())
 
 	hud.set_wave(director.wave_index, director.total_waves(),
 		director.current_wave_name(), director.wave_hounds_alive,
@@ -217,6 +225,8 @@ func start_run() -> void:
 
 	souls_collected = 0
 	run_time = 0.0
+	_lord = null
+	hud.set_boss(false)
 	_runs_played += 1
 	_save_best()
 	director.reset()
@@ -242,6 +252,9 @@ func start_run() -> void:
 	hud.hide_panels()
 	hud.set_souls(souls_collected, souls_required)
 	hud.set_time(0.0)
+	if _lord != null and is_instance_valid(_lord):
+		hud.set_boss_fraction(_lord.health_fraction())
+
 	hud.set_wave(director.wave_index, director.total_waves(),
 		director.current_wave_name(), 0, director.arena_index + 1)
 	hud.show_message("Run, Sinnerman. Hold the line.", 3.0)
@@ -345,7 +358,8 @@ func _on_player_died() -> void:
 
 
 func _on_portal_entered() -> void:
-	if state != State.PLAYING:
+	## Only an OPEN gate ends the run. A lit one summons; a shut one is scenery.
+	if state != State.PLAYING or not portal.is_open:
 		return
 	state = State.WIN
 	audio.stop_music()
@@ -360,7 +374,8 @@ func _on_portal_entered() -> void:
 	_freeze_enemies()
 	hud.set_best(_best_text())
 	var stats := (
-		"Every room held. The gate opened, and you walked through.\n\n"
+		"Every room held, and the Lord is down.\n"
+		+ "\"I run to the rock, and the rock was a-crying.\"\n\n"
 		+ "Time:  %s\nSouls carried:  %d\nBlade sharpened:  %s\n"
 		+ "Runs played:  %d\n\n%s\n\n"
 		+ "Press R or click below for a new floor."
@@ -409,13 +424,69 @@ func _on_wave_cleared(index: int, total: int) -> void:
 
 
 func _on_all_waves_cleared() -> void:
+	## The last hound dies and the gate LIGHTS, but it does not open: it is
+	## holding something. Walking into it is not a win, it is a summons.
+	##
+	## This is the whole ending. Four rooms teach one sentence - read the tell,
+	## punish the recovery - and until now the run ended by walking through a
+	## door, which never asked the player to say that sentence back. The Lord
+	## asks.
 	if state != State.PLAYING:
 		return
-	portal.open_portal()
+	portal.set_lit()
 	audio.play("portal")
 	if camera_rig != null:
 		camera_rig.add_shake(0.6)
-	hud.show_message("The gate is open. Go to the Lord.", 3.5)
+	hud.show_message("The gate is lit. Something behind it is awake.", 3.5)
+
+
+func _on_gate_reached() -> void:
+	## Standing in the lit gate calls him out. It does not end the run.
+	if state != State.PLAYING or _lord != null:
+		return
+	if not portal.is_lit:
+		return
+	_summon_lord()
+
+
+func _summon_lord() -> void:
+	var lord := LordScene.instantiate() as Lord
+	if lord == null:
+		return
+	_lord = lord
+	# He arrives at the far end of the gate arena, on the floor the level
+	# authored - not at a hardcoded height.
+	var spawn_x: float = PORTAL_POSITION.x + Lord.SPAWN_OFFSET_X
+	lord.global_position = Vector3(
+		spawn_x, level.ground_height_at(spawn_x) + 0.05, Level.PLAY_Z)
+	lord.target = player
+	lord.defeated.connect(_on_lord_defeated)
+	lord.summoned.connect(_on_lord_summoned)
+	lord.died.connect(_on_hound_killed)
+	enemies_node.add_child(lord)
+	hud.set_boss(true, "THE LORD")
+	portal.set_closed()
+	audio.play("hit")
+	if camera_rig != null:
+		camera_rig.add_shake(2.4)
+	hud.show_message("THE LORD. He does not run, and neither do you.", 4.2)
+
+
+func _on_lord_summoned() -> void:
+	if camera_rig != null:
+		camera_rig.add_shake(1.6)
+	hud.show_message("He calls his hounds.", 2.2)
+
+
+func _on_lord_defeated() -> void:
+	## NOW the gate opens. The reward for the fight is the way out, not a panel.
+	_lord = null
+	hud.set_boss(false)
+	portal.open_portal()
+	audio.play("portal")
+	if camera_rig != null:
+		camera_rig.add_shake(1.0)
+	hud.show_message("The Lord is down. The gate stands open.", 3.5)
 
 
 # --- Spawning along the corridor ------------------------------------------
