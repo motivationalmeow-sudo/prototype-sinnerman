@@ -127,6 +127,15 @@ def pitch_degrees() -> float:
     return float(m.group(1))
 
 
+def function_bodies(text: str) -> list[tuple[str, str]]:
+    """Every `func name(...)` in a GDScript file, with its body."""
+    out: list[tuple[str, str]] = []
+    for m in re.finditer(r"^func (\w+)\([^)]*\)[^:]*:\n((?:\t.*\n|\n)*)", text,
+                         re.M):
+        out.append((m.group(1), m.group(2)))
+    return out
+
+
 def main() -> int:
     level = LEVEL.read_text()
     rig = RIG.read_text()
@@ -251,7 +260,47 @@ def main() -> int:
     print(f"  boots vs slab TOP edge: {feet_y - top_edge_y:+.1f} px "
           f"({'BELOW - sunk into the floor' if sunk_px > SUNK_TOLERANCE_PX else 'on the surface'})")
 
-    problems = []
+    # --- ONE owner for the sprite's height -------------------------------
+    # This is the bug that made four rounds of correct arithmetic invisible: a
+    # leftover placeholder branch wrote `sprite.position.y` from a hardcoded
+    # 0.79 m on every frame that was not a swing, overwriting the clip's own
+    # placement 60 times a second. The offset was right the whole time and the
+    # character still stood 19 px low, so every screenshot looked like the offset
+    # was wrong.
+    #
+    # Any absolute (`=`) write to sprite.position.y outside _apply_clip() is
+    # therefore a failure. Relative writes (`+= bob`) are fine, and so is
+    # reading it into _sprite_base_y.
+    problems: list[str] = []
+    owners: list[str] = []
+    offenders: list[str] = []
+    for fn_name, body in function_bodies(player):
+        for line in body.split("\n"):
+            code = line.split("#", 1)[0]
+            if "sprite.position.y" not in code:
+                continue
+            if re.search(r"sprite\.position\.y\s*=(?!=)", code):
+                # `_apply_clip()` is the owner. The stride bob is allowed
+                # because it REBUILDS from the value _apply_clip() stored
+                # (_sprite_base_y); a write from any other source is the bug.
+                restore = ("_sprite_base_y" in code
+                           and re.search(r"sprite\.position\.y\s*=\s*_sprite_base_y",
+                                         code))
+                if fn_name == "_apply_clip":
+                    owners.append(fn_name)
+                elif not restore:
+                    offenders.append(f"{fn_name}(): {code.strip()}")
+    if not owners:
+        problems.append("player.gd: nothing sets sprite.position.y in "
+                        "_apply_clip(), so the clip never places the sprite")
+    for off in offenders:
+        problems.append(
+            f"player.gd: {off} writes the sprite's height outright, outside "
+            f"_apply_clip(). A second writer runs after the clip has placed him "
+            f"and puts him back where it thinks he goes - this is how the "
+            f"character stood 19 px low for four rounds while the offset was "
+            f"correct. Use _apply_clip() (absolute) or += (a bob).")
+
     if sunk_px > SUNK_TOLERANCE_PX:
         problems.append(
             f"his boots project {sunk_px:.1f} px BELOW the slab's top edge, so "

@@ -64,9 +64,6 @@ const Z_SNAP_RATE := 14.0
 ## Below this Y he has fallen out of the level.
 const FALL_LINE_Y := -4.0
 
-# Centre height of the billboard (Sprite3D is centred, so half its world
-# height: 184 px * 0.0086 m/px / 2).
-const SPRITE_BASE_Y := 0.79
 ## Fallback delay before a swing lands when no sheet is loaded: frame 3 of a
 ## six-frame swing at the authored rate.
 const ATTACK_FALLBACK_SECONDS: float = 0.15
@@ -1107,12 +1104,17 @@ func _physics_process(delta: float) -> void:
 		_attack_fallback_left -= delta
 		if _attack_fallback_left <= 0.0:
 			_strike()
-	elif sprite != null:
-		# Placeholder art only: squash/stretch + a slight hop while dashing.
+	# PLACEHOLDER art only, and it must stay that way. The comment always said so
+	# and nothing checked: it wrote `sprite.position.y` from a hardcoded 0.79 m -
+	# the height of a sprite standing UPRIGHT - on every frame that was not a
+	# swing, re-planting his boots 0.22 m (19 px) below where _apply_clip() had
+	# just put them, 60 times a second. Four rounds of correcting the offset
+	# changed nothing on screen because this line overwrote the fix.
+	if sprite != null and _current_anim.is_empty():
 		var s: float = lerpf(1.0, _squash, 0.8)
 		sprite.scale = Vector3(s, 2.0 - s, 1.0)
 		var bob: float = sin(Time.get_ticks_msec() * 0.012) * 0.02
-		sprite.position.y = SPRITE_BASE_Y + bob + (0.05 if _is_dashing else 0.0)
+		sprite.position.y += bob + (0.05 if _is_dashing else 0.0)
 
 	# Glow reacts to i-frames whether or not the character is animated.
 	if glow != null:
