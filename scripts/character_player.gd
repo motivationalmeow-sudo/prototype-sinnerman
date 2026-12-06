@@ -149,58 +149,37 @@ func play_once(anim_name: String) -> void:
 
 
 func reset_timing(anim_name: String) -> void:
-	## Put a clip back to the rate it was drawn at. Call before playing a clip
-	## normally, in case an earlier gameplay window re-timed it.
-	var authored: Dictionary = _authored.get(anim_name, {})
-	if authored.is_empty():
+	## Put a clip back to the rate it was drawn at, in case a gameplay window
+	## stretched it earlier. The keys are never touched; only playback speed.
+	if anim_name.is_empty():
 		return
-	var c := clip(anim_name)
-	if c != null:
-		c.fps = float(authored["fps"])
-	_rescale(anim_name, float(authored["duration"]))
+	animation_speed_for(anim_name, 0.0)
 
 
-func retime(anim_name: String, duration: float) -> void:
-	## Pin a one-shot sheet to a gameplay window so the pose covers all of it
-	## instead of finishing early. Frames are keyed evenly across the clip, so
-	## re-scaling the track times is enough - and it means a retimed dash still
-	## lands on exactly the same poses, only slower.
-	var c := clip(anim_name)
-	if c == null:
-		return
-	_rescale(anim_name, maxf(0.05, duration))
-	c.fps = float(c.frame_count) / maxf(0.05, duration)
-
-
-func _rescale(anim_name: String, new_length: float) -> void:
-	## Spread the track's existing keys evenly across `new_length`. Key times are
-	## the clip's timing, so this retimes playback without touching which drawing
-	## is which.
+func pin_to_window(anim_name: String, duration: float) -> void:
+	## Stretch a one-shot sheet so its pose covers a gameplay window exactly.
 	##
-	## The key count comes from the TRACK, never from `frame_count`. Assuming the
-	## two agree crashed the game:
+	## This is done with `speed_scale`, NOT by rewriting key times. Re-timing the
+	## keys walked off the end of the track and crashed the game:
 	##
 	##     Index (uint32_t)p_key_idx = 6 is out of bounds (vt->values.size() = 6)
 	##
-	## and the cause is in the engine. `Animation::_insert()` replaces a key whose
-	## time is `is_equal_approx` to an existing one. For a 13-frame attack strip
-	## the keys sit 0.048 s apart and is_equal_approx compares at ~1e-5, so on a
-	## strip this dense two frames can land on the same time and one key is
-	## silently swallowed. Re-timing indices 0..12 then walks off the end of a
-	## 6-key track. Reading the real key count is correct whatever the cause.
+	## `Animation::track_set_key_time` removes the key and re-inserts it at the
+	## new time, and `_insert` REPLACES any key it is is_equal_approx to - so the
+	## track shrinks underneath the loop even though `track_get_key_count()`
+	## reported the larger count. Slowing playback instead is exact, cannot lose
+	## a key, and needs no engine-internal bookkeeping.
+	animation_speed_for(anim_name, maxf(0.05, duration))
+
+
+func animation_speed_for(anim_name: String, window: float) -> void:
+	## Set `speed_scale` so the clip plays in `window` seconds, or at its
+	## authored rate when `window` is 0.
 	var anim := get_animation(anim_name)
-	if anim == null:
+	if anim == null or anim.length <= 0.0:
 		return
-	var track: int = anim.find_track(NodePath(_sprite_path + ":frame"), TYPE_VALUE)
-	if track < 0:
-		return
-	var count: int = anim.track_get_key_count(track)
-	if count <= 0:
-		return
-	for i in count:
-		var t: float = new_length * float(i) / float(count)
-		anim.track_set_key_time(track, i, t)
-	anim.length = new_length
+	var target: float = anim.length if window <= 0.0 else window
+	speed_scale = anim.length / maxf(0.001, target)
 
 
 func _read_clip(path: String) -> CharacterClip:

@@ -217,6 +217,18 @@ python3 tools/preview_level.py      # writes preview/level_screens.png
 godot --headless --path . --script tools/smoke_animation.gd
 ```
 
+**Retiming never rewrites key times.** `Animation::track_set_key_time` removes a
+key and re-inserts it at the new time, and `Animation::_insert` *replaces* any
+key it is `is_equal_approx` to — so the track shrinks under the loop and the game
+crashes with `Index p_key_idx = 6 is out of bounds (values.size() = 6)`, even
+when the loop is sized from `track_get_key_count()`. A one-shot clip is
+stretched to a gameplay window with `AnimationPlayer.speed_scale` instead, which
+cannot lose a key. `check_strips.py` fails if `track_set_key_time` reappears.
+
+A pose held on a window (brace pins a 0.29 s roll to a 0.6 s guard) also owns the
+reaction lock for the whole window: clearing it when the *drawing* ends lets the
+gait switch clips mid-guard and lose the pose. `check_jump.py` checks both halves.
+
 `check_api.py` also flags an **unused private variable** and a **declared but
 never emitted signal**. The second is not tidiness: `signal dashed` was declared
 and connected to the dash sound, but never emitted, so dashing was silent.

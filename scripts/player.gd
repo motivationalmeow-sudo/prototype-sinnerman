@@ -146,6 +146,9 @@ var _fell: bool = false
 var _fall_report_y: float = 0.0
 ## Smoothed playback rate for the walk/run cycle, fed to AnimationPlayer.speed_scale.
 var _gait_speed: float = 1.0
+## Gameplay window a one-shot must cover, set by _retime() and consumed by the
+## next _play_reaction(). Zero means "play at the drawn rate".
+var _pending_window: float = 0.0
 
 ## Clip names the AnimationPlayer knows, or "" when that art is missing.
 ## Animations are clips rather than objects now: the AnimationPlayer owns
@@ -275,8 +278,8 @@ func try_leap() -> void:
 	_leap_left = leap_duration
 	_invuln_time_left = maxf(_invuln_time_left, leap_duration)
 	sprite.flip_h = _leap_dir.x < 0.0
-	# Retime first: play() captures the clip's length as it starts, so a retime
-	# afterwards would only shorten the one already running.
+	# State the window, then start the clip: _play_reaction applies the stretch
+	# once playback is running, which is when speed_scale takes effect.
 	_retime(_jump_anim, leap_duration)
 	_play_reaction(_jump_anim)
 	# Vault: anything we are lifting off right next to gets bowled over. One
@@ -325,17 +328,11 @@ func try_attack() -> void:
 
 
 func _retime(clip_name: String, duration: float) -> void:
-	## Pin a one-shot sheet to a gameplay duration so the pose covers the whole
-	## window instead of finishing early.
-	if clip_name.is_empty():
-		return
-	char_player.retime(clip_name, duration)
-
-
-func _is_retimed_clip(clip_name: String) -> bool:
-	## Which sheets are owned by a gameplay window rather than the drawing.
-	## slide and roll are the dash styles; jump is the leap.
-	return clip_name in [_slide_anim, _roll_anim, _jump_anim]
+	## Remember the gameplay window this one-shot must cover. The stretch is
+	## applied AFTER play() - see _play_reaction: `speed_scale` only affects a
+	## running animation, and the reaction that starts it is what establishes
+	## which clip is current.
+	_pending_window = duration if not clip_name.is_empty() else 0.0
 
 
 func brace_fraction() -> float:
@@ -368,22 +365,29 @@ func _play_reaction(clip_name: String) -> void:
 	## so the lock can never outlive the animation even if its length changes.
 	if clip_name.is_empty() or sprite == null or char_player == null:
 		return
-	# speed_scale is a property of the AnimationPlayer, not of a clip, so a gait
-	# multiplier left over from the run cycle would also speed up the attack.
-	char_player.speed_scale = 1.0
-	# Only reactions that a gameplay window re-timed (dash, leap, brace) keep
-	# their pinned length; the rest play at their drawn speed.
-	if not _is_retimed_clip(clip_name):
-		char_player.reset_timing(clip_name)
 	_apply_clip(clip_name)
 	_current_anim = clip_name
 	_reaction_playing = true
 	char_player.play_once(clip_name)
+	# Start playback first, then set the rate: speed_scale belongs to the
+	# AnimationPlayer and is read when the animation runs.
+	if _pending_window > 0.0:
+		char_player.pin_to_window(clip_name, _pending_window)
+	else:
+		char_player.reset_timing(clip_name)
+	_pending_window = 0.0
 
 
 func _on_animation_finished(_anim_name: String) -> void:
 	## Only reactions lock the player out of locomotion, so only they clear it.
 	## Locomotion clips loop and never reach here.
+	##
+	## A pose held on a gameplay window must NOT release the lock when the
+	## drawing ends: brace pins the 0.29 s roll to a 0.6 s guard, so freeing the
+	## lock at 0.29 s let the gait switch to idle mid-guard, blanking the clip
+	## and losing the pose for the rest of the window. The window owns the lock.
+	if _brace_left > 0.0:
+		return
 	_reaction_playing = false
 
 
@@ -401,10 +405,10 @@ func play_hit(from_position: Vector3) -> void:
 func play_dash_visual() -> void:
 	## The dash pose, chosen by `dash_style` (Slide / Roll).
 	##
-	## Either sheet is retimed to the dash window: the animation ends exactly
-	## when the dash and its i-frames do, so it can never outlive its gameplay or
-	## leak into the next state. Slide needs almost no retiming (authored 0.179 s
-	## vs 0.18 s); roll compresses from 0.29 s.
+	## Either sheet is stretched to the dash window, so the pose ends exactly when
+	## the dash and its i-frames do and can never outlive its gameplay. Slide
+	## needs almost no stretch (authored 0.179 s vs 0.18 s); roll compresses from
+	## 0.29 s.
 	if _dying:
 		return
 	# Fall back to whichever sheet actually exists.
@@ -415,7 +419,7 @@ func play_dash_visual() -> void:
 		return
 	# Mirror when travelling left so the pose always faces the way we move.
 	sprite.flip_h = _dash_direction.x < 0.0
-	# Retime before playing: play() captures the length at the moment it starts.
+	# State the window, then start the clip (see _play_reaction).
 	_retime(clip_name, dash_duration)
 	_play_reaction(clip_name)
 
@@ -625,6 +629,9 @@ func _physics_process(delta: float) -> void:
 		_brace_left -= delta
 		if _brace_left <= 0.0:
 			_brace_cooldown_left = brace_cooldown
+			# The guard owns the reaction lock for its whole window (the roll
+			# drawing is shorter than it), so release it when the window ends.
+			_reaction_playing = false
 	if _invuln_time_left > 0.0:
 		_invuln_time_left -= delta
 		_blink_time += delta
@@ -809,12 +816,12 @@ func _update_locomotion_anim(planar_speed: float) -> void:
 func _play_locomotion(clip_name: String) -> void:
 	if clip_name.is_empty():
 		return
-	# Normal use wants the drawn speed, even if a leap or dash pinned this clip
-	# to a gameplay window earlier in the run.
-	char_player.reset_timing(clip_name)
 	_current_anim = clip_name
 	_apply_clip(clip_name)
 	char_player.play_looping(clip_name)
+	# Normal use wants the drawn speed, even if a leap or dash stretched this
+	# clip to a gameplay window earlier in the run.
+	char_player.reset_timing(clip_name)
 
 
 func _movement_anim(speed: float) -> String:
