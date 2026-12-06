@@ -65,6 +65,30 @@ const FALL_Y: float = -4.2
 
 ## Ledges worth a respawn marker: (x, y) — where to put the player back if he
 ## falls nearby, so a mistimed jump costs a heart, not the whole run.
+## Where souls may appear, as [x, height_above_ground]. Authored rather than
+## random: every spot is deliberately somewhere that costs something to reach —
+## the high ledges, the far side of a gap, the top of the ruins — so collecting
+## all five means using the level instead of running along its floor.
+##
+## A run picks one per screen plus a random fill, so the route is learnable but
+## never identical twice. tools/check_level.py proves every spot is reachable.
+const SOUL_SPOTS: Array = [
+	# screen 1: on the floor, then a wisp hanging over the first gap
+	[5.2, 0.55], [11.75, 1.15],
+	# screen 2: floor, the top step, and the floor after the drop
+	[16.0, 0.55], [22.5, 0.55], [27.0, 0.55],
+	# screen 3: the two high ruins, and the ledge before them
+	[31.8, 0.55], [34.4, 0.55], [37.2, 0.55], [39.2, 0.55],
+	# screen 4: the climb, then the landing by the portal
+	[44.0, 0.55], [47.5, 0.55], [49.9, 0.55], [53.0, 0.55],
+]
+
+## Hearts are rare and off the main line. A heart over a gap only exists if you
+## commit to the jump, which is the right price for a heal.
+const HEART_SPOTS: Array = [
+	[9.4, 0.55], [41.3, 1.05], [37.2, 0.55],
+]
+
 ## Respawn markers, one per screen, all on solid ground. Only the X matters:
 ## the surface height is looked up, so moving a span cannot leave a checkpoint
 ## hovering in mid-air.

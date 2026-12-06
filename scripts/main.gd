@@ -37,14 +37,14 @@ const RockScene = preload("res://scenes/rock.tscn")
 @export var souls_required: int = 5
 @export var rock_count: int = 6
 @export var heart_count: int = 1
-@export var enemy_spawn_interval: float = 11.0
-@export var max_enemies: int = 6
-@export var initial_enemies: int = 2
+@export var enemy_spawn_interval: float = 8.5
+@export var max_enemies: int = 5
+@export var initial_enemies: int = 1
 ## Seconds between dying and the "you died" panel, so the collapse is seen.
 @export var death_panel_delay: float = 0.9
-@export var enemy_speed_start: float = 2.8
-@export var enemy_speed_per_second: float = 0.009
-@export var enemy_speed_max: float = 4.0
+@export var enemy_speed_start: float = 2.9
+@export var enemy_speed_per_second: float = 0.075
+@export var enemy_speed_max: float = 4.6
 
 var state: State = State.MENU
 var souls_collected: int = 0
@@ -292,24 +292,44 @@ func _spawn_rocks() -> void:
 
 
 func _spawn_souls() -> void:
-	## Souls are spread across all four screens, so the run is a route through
-	## the level rather than a sweep of one area.
-	var placed: Array[float] = []
-	for child in rocks_node.get_children():
-		var rock_node := child as Node3D
-		if rock_node != null:
-			placed.append(rock_node.position.x)
-	var total: int = souls_required + heart_count
-	for i in total:
-		var kind: Pickup.Kind = Pickup.Kind.SOUL
-		if i >= souls_required:
-			kind = Pickup.Kind.HEART
-		var x: float = _random_corridor_x(placed, 2.6, true)
-		if x < 0.0:
-			continue
-		placed.append(x)
-		var y: float = level.ground_height_at(x) + 0.55
-		_spawn_pickup(kind, Vector3(x, y, 0.0))
+	## Souls are a route, not a scatter: one guaranteed spot per screen, then
+	## the rest drawn at random from the same authored list. That keeps the run
+	## learnable (screen 2 always costs you the climb) while stopping it becoming
+	## the same muscle memory every time.
+	var spots: Array = level.SOUL_SPOTS.duplicate()
+	spots.shuffle()
+
+	# One per screen first, so no run can finish without crossing the level.
+	var chosen: Array = []
+	for screen in level.SCREEN_COUNT:
+		for spot in spots:
+			var x: float = float((spot as Array)[0])
+			if level.screen_at(x) == screen and not chosen.has(spot):
+				chosen.append(spot)
+				break
+
+	# Then fill up to souls_required from whatever is left.
+	for spot in spots:
+		if chosen.size() >= souls_required:
+			break
+		if not chosen.has(spot):
+			chosen.append(spot)
+
+	for spot in chosen:
+		_place_pickup(Pickup.Kind.SOUL, spot)
+
+	for i in heart_count:
+		if i < level.HEART_SPOTS.size():
+			_place_pickup(Pickup.Kind.HEART, level.HEART_SPOTS[i])
+
+
+func _place_pickup(kind: Pickup.Kind, spot: Array) -> void:
+	## A spot is [x, height above whatever is under it], so a soul on a ledge
+	## sits on the ledge and a soul over a gap hangs in the air where the jump
+	## passes — no second set of coordinates to keep in sync with the level.
+	var x: float = float(spot[0])
+	var y: float = level.ground_height_at(x) + float(spot[1])
+	_spawn_pickup(kind, Vector3(x, y, 0.0))
 
 
 func _spawn_pickup(kind: Pickup.Kind, pos: Vector3) -> void:

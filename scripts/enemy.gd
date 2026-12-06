@@ -18,8 +18,11 @@ const SPRITE_BASE_Y := 0.75
 ## Hounds obey gravity like the player does, so a chase across a pit is a
 ## chase, not a slide along an invisible floor.
 @export var gravity: float = 26.0
-## They can hop small gaps but not the big ones, which is what makes the gaps
-## in the level matter as escape routes.
+## A hound will not leap a gap wider than this. The jump is the player's only
+## real advantage — handing it to the hounds as well makes every gap they can
+## clear worthless, because they cross it as easily as you do and keep coming.
+## At 0.7 m they manage a stumble over rubble and nothing more.
+@export var max_hop_gap: float = 0.7
 @export var hop_speed: float = 5.4
 @export var separation_radius: float = 1.05
 @export var separation_strength: float = 2.2
@@ -83,6 +86,25 @@ func is_stunned() -> bool:
 	return _stun_left > 0.0
 
 
+func _gap_ahead(dir_x: float) -> float:
+	## How far the floor runs out in the direction of travel, up to 4 m.
+	## Returns 0.0 when there is ground under the next step, and a large number
+	## when there is no floor at all, so callers can treat it as "do not go".
+	if absf(dir_x) < 0.05:
+		return 0.0
+	var probe := Vector3(global_position.x, global_position.y - 0.6, global_position.z)
+	var travel: float = signf(dir_x)
+	for step in range(1, 9):
+		var x: float = probe.x + travel * step * 0.5
+		var query := PhysicsRayQueryParameters3D.create(
+			Vector3(x, probe.y + 1.2, probe.z), Vector3(x, probe.y - 1.2, probe.z))
+		query.collision_mask = 2
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			return step * 0.5
+	return 4.0
+
+
 func _physics_process(delta: float) -> void:
 	if _stun_left > 0.0:
 		_stun_left -= delta
@@ -134,7 +156,13 @@ func _physics_process(delta: float) -> void:
 	_wobble_phase += delta * 5.0
 	var speed_scale: float = 1.0 + sin(_wobble_phase) * 0.08
 
-	velocity.x = move_toward(velocity.x, clampf(desired_x, -1.0, 1.0) * _speed * speed_scale,
+	# Stop at the lip of a gap too wide to clear. Without this they walk in and
+	# the gaps become a hound disposal system instead of an escape route.
+	var gap: float = _gap_ahead(desired_x)
+	var want_x: float = clampf(desired_x, -1.0, 1.0)
+	if gap > max_hop_gap:
+		want_x = -want_x * 0.35        # back off from the edge and pace
+	velocity.x = move_toward(velocity.x, want_x * _speed * speed_scale,
 		acceleration * delta)
 	# Keep the pack on the play plane.
 	velocity.z = move_toward(velocity.z, 0.0, 6.0 * delta)
@@ -144,7 +172,9 @@ func _physics_process(delta: float) -> void:
 	# simply stand behind, so they jump the short ones.
 	if is_on_floor():
 		velocity.y = -0.1
-		if absf(dist_x) > 1.2 and absf(dist_x) < 3.2 and _hop_cooldown <= 0.0:
+		if _gap_ahead(dir_x) <= max_hop_gap and _hop_cooldown <= 0.0 \
+				and absf(dist_x) > 0.3:
+			# A short gap can be stumbled over; a real one cannot.
 			velocity.y = hop_speed
 			_hop_cooldown = 0.9
 	else:

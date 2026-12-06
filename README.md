@@ -315,3 +315,37 @@ so dash, leap and smite point where you are heading.
 
 Both are deliberately flat placeholders. Replacing them with final art changes
 nothing in the engine: they are plain textures on two quads.
+
+### Souls are a route, not a scatter
+
+Souls live in an authored table in `level.gd`, and every spot is deliberately
+somewhere that costs something: the high ledge above the ruins, the far side
+of a pit, a wisp hanging over a gap that only exists if you commit to the jump.
+
+A run picks **one spot per screen first**, then fills up to five from the rest,
+so you always cross all four screens but never run the identical route twice.
+`check_level.py` proves each spot is reachable — a soul you cannot reach makes
+the level unfinishable, which is worse than an unjumpable gap because it only
+shows up at the end of a run. It also rejects a spot whose height is out of
+range over its own ledge: heights are **relative to the surface**, and writing
+an absolute number by mistake floats the soul out of reach (the first draft
+of this route had souls 2.65 m over the ruins).
+
+### Hounds cannot jump
+
+This is the load-bearing rule of the side view. A hound stops at the lip of any
+gap wider than 0.7 m and paces instead of walking in. Handing the hounds the
+player's jump makes every gap worthless, because the thing chasing you crosses
+it as easily as you do.
+
+Simulated over 300 runs of the authored level, holding everything else fixed:
+
+| Hound speed | Player uses the verbs | Player never does |
+|---|---|---|
+| 2.8 m/s | never touched | never touched |
+| 3.6 m/s | 64 / 300 die | 71 / 300 die |
+| 4.4 m/s | **17 / 300 die** | 71 / 300 die |
+
+Using dash and leap roughly halves the deaths. The hounds ramp from 2.9 m/s to
+4.6 m/s over the first 23 seconds and spawn every 8.5 s from off-screen, so the
+pressure arrives right as the run is ending rather than long after it.

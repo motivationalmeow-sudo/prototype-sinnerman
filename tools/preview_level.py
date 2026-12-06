@@ -53,7 +53,18 @@ def level_numbers() -> dict:
         "pitch": float(re.search(r"var pitch_degrees: float = ([\d.]+)", rig).group(1)),
         "fov": float(re.search(r"var fov: float = ([\d.]+)", rig).group(1)),
     }
-    return {"solids": solids, "slab_depth": depth, "cam": cam}
+    souls = []
+    for block in re.findall(r"const SOUL_SPOTS: Array = \[(.*?)\n\]\n", text, re.S):
+        body = "\n".join(l.split("#")[0] for l in block.splitlines())
+        souls = [(float(a), float(b)) for a, b in
+                 re.findall(r"\[\s*(-?\d+\.?\d*)\s*,\s*(-?\d+\.?\d*)\s*\]", body)]
+    hearts = []
+    for block in re.findall(r"const HEART_SPOTS: Array = \[(.*?)\n\]\n", text, re.S):
+        body = "\n".join(l.split("#")[0] for l in block.splitlines())
+        hearts = [(float(a), float(b)) for a, b in
+                  re.findall(r"\[\s*(-?\d+\.?\d*)\s*,\s*(-?\d+\.?\d*)\s*\]", body)]
+    return {"solids": solids, "slab_depth": depth, "cam": cam,
+            "souls": souls, "hearts": hearts}
 
 
 # ----------------------------------------------------------------- camera
@@ -224,11 +235,23 @@ def render_screen(index: int, data: dict) -> Image.Image:
             billboard(base, cam, SPRITES / art, (x, 0.0, -0.9), h,
                       tint=(0.72, 0.74, 0.82, 1.0))
 
-    # Souls spread along the run.
-    for x in (6.2, 18.6, 21.0, 33.4, 36.9, 47.4):
-        if index * SCREEN_WIDTH <= x <= (index + 1) * SCREEN_WIDTH:
-            billboard(base, cam, SPRITES / "soul.png", (x, 0.62, 0.2), 0.55,
+    # Souls and hearts at the authored spots, so the preview shows the route.
+    for (x, height) in data["souls"]:
+        if index * SCREEN_WIDTH - 1 <= x <= (index + 1) * SCREEN_WIDTH + 1:
+            ground = 0.0
+            for (a, b, top) in data["solids"]:
+                if a <= x <= b:
+                    ground = max(ground, top)
+            billboard(base, cam, SPRITES / "soul.png", (x, ground + height, 0.3), 0.55,
                       glow=(90, 235, 255, 1.0))
+    for (x, height) in data["hearts"]:
+        if index * SCREEN_WIDTH - 1 <= x <= (index + 1) * SCREEN_WIDTH + 1:
+            ground = 0.0
+            for (a, b, top) in data["solids"]:
+                if a <= x <= b:
+                    ground = max(ground, top)
+            billboard(base, cam, SPRITES / "heart.png", (x, ground + height, 0.3), 0.5,
+                      glow=(255, 80, 110, 1.0))
 
     # Hounds, mid-chase.
     for (x, flip) in ((9.8, True), (20.2, True), (34.8, True), (48.0, True)):
