@@ -1,0 +1,23 @@
+{
+  "anim": "attack",
+  "strip": "attack_strip.png",
+  "frames": 13,
+  "fps": 16.0,
+  "loop": false,
+  "cell_width": 272,
+  "cell_height": 212,
+  "source_crop": [
+    164,
+    185,
+    394,
+    360
+  ],
+  "ink_height_px": 175,
+  "ground_row_px": 200,
+  "anchor": "ink",
+  "align": "union",
+  "scale": 1.074286,
+  "body_height_px": 172,
+  "body_offset": -0.11949,
+  "weapon": false
+}

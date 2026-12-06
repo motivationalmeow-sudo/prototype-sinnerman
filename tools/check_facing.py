@@ -60,7 +60,9 @@ def check(player_src: str) -> list[str]:
     # --- 2. movement calls it --------------------------------------------
     # Find the input-driven branch of the physics step and require a facing
     # call on the horizontal input, not on velocity (a knockback would spin him).
-    walk = re.search(r"var input_dir: Vector2 = _get_input_direction\(\)"
+    # The input reader moved to KeyBindings; the gate looks for the CALL, so it
+    # keeps working wherever the reader lives.
+    walk = re.search(r"var input_dir: Vector2 = [\w.]+\([^)]*\)"
                      r"[\s\S]{0,600}?_set_facing\(([^)]*)\)", code)
     if walk is None:
         problems.append("player.gd: walking never sets the facing - he must "

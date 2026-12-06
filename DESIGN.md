@@ -83,13 +83,18 @@ look we want.
 3. **Fight:** enter a room and a wave arrives — all of it, from the far side,
    at once. Kill it with the sword, or run and come back for the ones that
    chased you.
-4. **Choose:** between rooms, a shrine sells one thing — a heart now (3 souls)
+4. **Sheathe:** `X` puts the sword away for 1.10× speed at the cost of every
+   kill. The corridor is the obvious place for it - the bonus is worth having
+   when there is ground to cover, and worthless in a room where the wave has to
+   die. It is not a way to skip combat: sheathed, a swing still connects but
+   nothing dies, so the gate stays shut until he draws.
+5. **Choose:** between rooms, a shrine sells one thing — a heart now (3 souls)
    or a blade that kills a hound in one swing instead of two (6 souls). Never
    both. One sharpen step, not a ladder: at 2 damage every hound is already a
    single swing, so a second step would cost six souls and change nothing.
-5. **Repeat** three times, each room longer than the last.
-6. **Open:** the last hound of the last wave dies, the gate opens, you walk out.
-7. **Re-deal:** press R — new rocks, new souls, same rooms.
+6. **Repeat** three times, each room longer than the last.
+7. **Open:** the last hound of the last wave dies, the gate opens, you walk out.
+8. **Re-deal:** press R — new rocks, new souls, same rooms.
    Best souls / fastest escape persist between runs.
 
 ## The vertical slice: four rooms and a golden-ratio spine

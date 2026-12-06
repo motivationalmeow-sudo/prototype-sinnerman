@@ -96,6 +96,16 @@ func _ready() -> void:
 	_load_best()
 
 	player.health_changed.connect(hud.set_health)
+	# The sword is the only toggle in the game, so its state is announced rather
+	# than left to a HUD indicator nobody would find: show_message() already owns
+	# a timed line under the top bar.
+	player.sword.changed.connect(
+		func(_armed: bool) -> void: hud.show_message(player.sword.state_text(), 2.2))
+	# Pressing the key when it is already in that state is silent otherwise, and
+	# silence reads as a dead control.
+	player.sword.refused.connect(
+		func(armed: bool) -> void: hud.show_message(
+			"Sword already out." if armed else "Sword already away.", 1.2))
 	player.dashed.connect(func() -> void: audio.play("dash"))
 	player.vaulted.connect(_on_vaulted)
 	player.smote.connect(_on_smote)

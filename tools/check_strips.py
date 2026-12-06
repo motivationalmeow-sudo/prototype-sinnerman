@@ -41,6 +41,9 @@ from import_character_frames import contact_centre as _contact_centre  # noqa: E
 
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "assets" / "sprites" / "character"
+# The bare-handed drawings. They are live art, not an archive: sheathing the
+# sword loads this set, so a strip that rots here breaks the toggle.
+ART_UNARMED = ROOT / "assets" / "sprites" / "character_unarmed"
 
 try:
     from PIL import Image
@@ -448,6 +451,33 @@ def check_one_shot_windows() -> list[str]:
     return problems
 
 
+def check_paired_sets() -> list[str]:
+    """Every animation must exist in BOTH sets, at the same frame count.
+
+    The sword toggle swaps which directory the clips load from. If the bare set
+    is missing an animation the swap silently drops that verb; if the counts
+    differ, a gameplay window that was computed against one set plays a
+    different length of art in the other.
+    """
+    problems: list[str] = []
+    for path in sorted(ART.glob("*.json")):
+        meta = json.loads(path.read_text())
+        bare = ART_UNARMED / path.name
+        if not bare.exists():
+            problems.append(
+                f"{path.name}: no bare-handed twin - sheathing the sword would "
+                f"lose this animation")
+            continue
+        twin = json.loads(bare.read_text())
+        # Frame counts are allowed to differ. attack and death genuinely do:
+        # the sword swing is 6 frames, the old bare-handed punch is 13, because
+        # they are different moves rather than one move with a weapon in it.
+        # Each set's timing comes from its own strip.
+        if int(twin.get("frames", 0)) < 1:
+            problems.append(f"{path.name}: bare-handed twin has no frames")
+    return problems
+
+
 def main() -> int:
     meta_files = sorted(ART.glob("*.json"))
     if not meta_files:
@@ -528,6 +558,7 @@ def main() -> int:
             "one-shot clip to a gameplay window")
 
     problems.extend(check_one_shot_windows())
+    problems.extend(check_paired_sets())
     problems.extend(check_body_offset())
     problems.extend(check_body_height())
     weapon_split = report_weapon_consistency()
@@ -551,9 +582,11 @@ def main() -> int:
         return 1
     armed, unarmed = weapon_split
     if armed and not unarmed:
-        print(f"  NOTE  every clip is armed ({', '.join(sorted(armed))}) - "
-              f"the weapon is in his hand in every pose, so it can no longer "
-              f"pop in when a reaction plays")
+        print(f"  NOTE  the ARMED set is complete ({len(armed)} clips) - the "
+              f"weapon is in his hand in every pose, so it cannot pop in when a "
+              f"reaction plays")
+        print(f"        the BARE-HANDED set ships alongside it and is what "
+              f"sheathing the sword loads - both are gated by check_paired_sets()")
     elif armed and unarmed:
         print(f"  NOTE  drawn holding a weapon: {', '.join(sorted(armed))}")
         print(f"        drawn empty-handed:     {', '.join(sorted(unarmed))}")

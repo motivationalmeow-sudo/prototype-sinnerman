@@ -196,19 +196,23 @@ def main() -> int:
     # This is a side-scroller: Y is gravity's. Reading a 2-D direction and
     # normalising it made diagonal input SLOWER (normalize(1,-1).x = 0.707), so
     # he lost 29% of his speed whenever he jumped while running.
-    direction = re.search(r"func _get_input_direction[\s\S]*?\n\n\n", player_code)
+    # The reader moved to KeyBindings: it is input plumbing, not player state,
+    # and player.gd is at its size limit. The gate follows the CODE, not the
+    # file it used to live in.
+    direction = re.search(r"static func horizontal[\s\S]*?\n\n\n",
+                          (ROOT / "scripts" / "key_bindings.gd").read_text())
     if direction is None:
-        problems.append("player.gd: cannot find _get_input_direction()")
+        problems.append("key_bindings.gd: cannot find horizontal()")
     else:
         body = direction.group(0)
         if "normalized()" in body:
             problems.append(
-                "player.gd: _get_input_direction() normalises its result; on a "
+                "key_bindings.gd: horizontal() normalises its result; on a "
                 "single axis that scales speed by 0.707 and makes jumping while "
                 "running slower than running")
         if re.search(r"dir\.y", body):
             problems.append(
-                "player.gd: _get_input_direction() sets dir.y, but this is a "
+                "key_bindings.gd: horizontal() sets dir.y, but this is a "
                 "side-scroller and Y belongs to gravity - the value is ignored "
                 "at the call site, and reading it is what made normalising look "
                 "necessary")

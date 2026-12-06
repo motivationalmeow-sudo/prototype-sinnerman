@@ -37,6 +37,9 @@ const PLAY_Z := 0.45
 ## Where the hand-drawn animation JSONs live. Every animation becomes a clip on
 ## the AnimationPlayer at load; these used to be nine separate loads here.
 const DEFAULT_ANIM_DIR := "res://assets/sprites/character"
+## The same character, drawn empty-handed. Swapping the source, not the pose:
+## the two sets are separate imports of separate drawings, so nothing here has
+## to guess which clip has a sword in it.
 ## Depth drift is not gameplay in a side view, but a tiny amount of give stops
 ## the body feeling welded to a rail if a collider nudges it.
 const Z_SNAP_RATE := 14.0
@@ -57,12 +60,14 @@ const ATTACK_FALLBACK_SECONDS: float = 0.15
 ## Every verb key in ONE table: the InputMap is built from it and the
 ## physical-key fallback reads it, so a key cannot mean two things. A const
 ## Dictionary folds at parse time, so reads are typed `int` and are cast where
-## they meet a `Key` parameter (see _verb_fallback_key()).
+## they meet a `Key` parameter (see _verb_key()).
 const VERB_KEYS: Dictionary = {
 	"leap": KEY_E,
 	"brace": KEY_Q,
 	"dash": KEY_SHIFT,
 	"attack": KEY_F,
+	# Draw / sheathe. One key, and its own action, so nothing else can share it.
+	"sheath": KEY_X,
 }
 
 @export_file("*.json") var attack_anim_path: String = ""
@@ -139,6 +144,7 @@ const VERB_KEYS: Dictionary = {
 ## this is the one number to change, and check_smite.py reads the strip's own
 ## metadata to make sure it still points at a real frame.
 @export var attack_hit_frame: int = 3
+
 
 var current_hp: int = 3
 var active: bool = false
@@ -223,6 +229,7 @@ var _reference_ink_px: float = 0.0
 ## character shrink the first time he attacked (see _standing_ink_px).
 var _reference_set: bool = false
 
+@onready var sword: SwordState = $SwordState
 @onready var sprite: Sprite3D = $Sprite
 @onready var char_player: CharacterPlayer = $AnimationPlayer
 @onready var glow: OmniLight3D = $Glow
@@ -237,29 +244,29 @@ func _ready() -> void:
 
 
 func _setup_character() -> void:
-	## Prefer real character art when it exists; otherwise keep the placeholder
-	## billboard so the game is always playable.
-	# Each .json in the art directory becomes a clip on the AnimationPlayer,
-	# which then owns all playback. Empty paths fall back to the shared dir.
+	## Prefer real art when it exists; otherwise keep the placeholder billboard so
+	## the game is always playable. Each .json in the directory becomes a clip on
+	## the AnimationPlayer, which then owns all playback. The DIRECTORY is the
+	## sword state (see SwordState).
+	var dir: String = sword.anim_dir() if sword != null else DEFAULT_ANIM_DIR
 	var loaded: bool = char_player != null and char_player.load_from_dir(
-		DEFAULT_ANIM_DIR, sprite)
-	_attack_anim = _clip_or_empty(attack_anim_path, "attack")
-	_run_anim = _clip_or_empty(run_anim_path, "run")
-	_walk_anim = _clip_or_empty(walk_anim_path, "walk")
-	_idle_anim = _clip_or_empty(idle_anim_path, "idle")
-	_death_anim = _clip_or_empty(death_anim_path, "death")
-	_hit_anim = _clip_or_empty(hit_anim_path, "hit")
-	_jump_anim = _clip_or_empty(jump_anim_path, "jump")
-	_roll_anim = _clip_or_empty(roll_anim_path, "roll")
-	_slide_anim = _clip_or_empty(slide_anim_path, "slide")
+		dir, sprite)
+	_resolve_clips()
 	if not loaded or _idle_anim.is_empty():
 		return
 	# One-shot clips clear the reaction lock themselves.
 	char_player.animation_finished.connect(_on_animation_finished)
+	if sword != null and not sword.changed.is_connected(_on_sword_changed):
+		sword.changed.connect(_on_sword_changed)
 	_refresh_strike_window()
-	_current_anim = _idle_anim
-	_apply_clip(_idle_anim)
-	char_player.play_looping(_idle_anim)
+	# Reached from a sword swap too, which is what un-freezes the sprite after
+	# the old library was thrown away.
+	var start_clip: String = _idle_anim
+	if not is_on_floor() and not _dying and not _jump_anim.is_empty():
+		start_clip = _jump_anim
+	_current_anim = start_clip
+	_apply_clip(start_clip)
+	char_player.play_looping(start_clip)
 
 
 func _refresh_strike_window() -> void:
@@ -269,7 +276,8 @@ func _refresh_strike_window() -> void:
 	var c: CharacterClip = char_player.clip(_attack_anim)
 	if c == null or c.frame_count <= 1:
 		return
-	var frame: int = clampi(attack_hit_frame - 1, 0, c.frame_count - 1)
+	var frame: int = clampi(SwordState.hit_frame(sword, attack_hit_frame) - 1,
+		0, c.frame_count - 1)
 	_strike_window = float(frame) / float(c.frame_count - 1)
 
 
@@ -280,6 +288,21 @@ func _clip_or_empty(_path: String, clip_name: String) -> String:
 	if char_player == null or not char_player.has_clip(clip_name):
 		return ""
 	return clip_name
+
+
+func _resolve_clips() -> void:
+	## Bind every animation name to whatever the AnimationPlayer just built.
+	## Called at startup and after a sword swap, because a swap rebuilds the
+	## whole library from the other drawing set.
+	_attack_anim = _clip_or_empty(attack_anim_path, "attack")
+	_run_anim = _clip_or_empty(run_anim_path, "run")
+	_walk_anim = _clip_or_empty(walk_anim_path, "walk")
+	_idle_anim = _clip_or_empty(idle_anim_path, "idle")
+	_death_anim = _clip_or_empty(death_anim_path, "death")
+	_hit_anim = _clip_or_empty(hit_anim_path, "hit")
+	_jump_anim = _clip_or_empty(jump_anim_path, "jump")
+	_roll_anim = _clip_or_empty(roll_anim_path, "roll")
+	_slide_anim = _clip_or_empty(slide_anim_path, "slide")
 
 
 func _standing_ink_px() -> float:
@@ -450,6 +473,23 @@ func try_brace() -> void:
 	# 0.6 s window, otherwise he untucks and stands idle while still safe.
 	_retime(_roll_anim, brace_duration)
 	_play_reaction(_roll_anim)
+
+
+func toggle_sword() -> void:
+	## Draw or sheathe: speed changes at once, drawings swap in _on_sword_changed().
+	if active and not _dying and sword != null:
+		sword.toggle()
+
+
+func _on_sword_changed(_armed: bool) -> void:
+	## Rebuild every clip from the other drawing set. A reload replaces the whole
+	## library, so anything mid-play is gone: the lock, the strike window and the
+	## swing are cleared, then _setup_character re-binds and re-plays.
+	_reaction_playing = false
+	_pending_window = 0.0
+	_pending_window_clip = ""
+	_setup_character()
+
 
 
 func try_attack() -> void:
@@ -683,20 +723,22 @@ func _process(_delta: float) -> void:
 		_jump_buffer_left = jump_buffer_time
 	# The four verbs, each read through its own action. The fallback key comes
 	# from VERB_KEYS, so it can never disagree with the InputMap binding.
-	if _just_pressed("leap", _verb_fallback_key("leap")):
+	if _just_pressed("leap", _verb_key("leap")):
 		try_leap()
-	if _just_pressed("brace", _verb_fallback_key("brace")):
+	if _just_pressed("brace", _verb_key("brace")):
 		try_brace()
-	if _just_pressed("dash", _verb_fallback_key("dash")):
+	if _just_pressed("dash", _verb_key("dash")):
 		try_dash()
-	if _just_pressed("attack", _verb_fallback_key("attack")):
+	if _just_pressed("attack", _verb_key("attack")):
 		try_attack()
+	if _just_pressed("sheath", _verb_key("sheath")):
+		toggle_sword()
 	# Remember the fallback keys so a held key only fires once.
 	for action: String in VERB_KEYS:
-		if InputMap.has_action(action):
-			_verb_held.erase(action)
+		if KeyBindings.held_now(action, _verb_key(action)):
+			_verb_held[action] = true
 		else:
-			_verb_held[action] = Input.is_physical_key_pressed(_verb_fallback_key(action))
+			_verb_held.erase(action)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -871,10 +913,11 @@ func _physics_process(delta: float) -> void:
 		if trail != null:
 			trail.emitting = true
 	else:
-		var input_dir: Vector2 = _get_input_direction()
+		var input_dir: Vector2 = KeyBindings.horizontal()
 		# Bracing plants him: the guard buys time, it must not also be a
 		# free sprint with i-frames bolted on.
-		var speed: float = move_speed * (brace_move_scale if _brace_left > 0.0 else 1.0)
+		var weight: float = sword.speed_scale() if sword != null else 1.0
+		var speed: float = move_speed * weight * (brace_move_scale if _brace_left > 0.0 else 1.0)
 		# Ground control is crisp, air control is weaker: you commit to a jump.
 		var control: float = 1.0 if is_on_floor() else 0.72
 		velocity.x = input_dir.x * speed * control + _knockback.x
@@ -1070,6 +1113,10 @@ func _apply_attack_hit() -> void:
 	# frozen at the moment of the swing.
 	var facing: Vector3 = _attack_facing
 	var struck := 0
+	# The one thing the sword buys: sheathed, a swing is an empty hand. It still
+	# connects - the shove reads and the hound flinches - but nothing dies, so a
+	# "safe" run with the blade away can never clear a wave.
+	var armed: bool = SwordState.armed_now(sword)
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var hound := node as Enemy
 		if hound == null or not hound.active:
@@ -1084,8 +1131,8 @@ func _apply_attack_hit() -> void:
 		# A killed hound is not knocked anywhere - it is gone, and main.gd pays
 		# a soul for it. Leaving a corpse that still collides would let the
 		# player hide behind the bodies of what he just killed.
-		if hound.hurt(attack_damage, global_position.x, attack_knockback,
-				attack_stun_time):
+		if armed and hound.hurt(attack_damage, global_position.x,
+				attack_knockback, attack_stun_time):
 			struck += 1
 			continue
 		var push: Vector3 = facing if distance <= 0.01 else to_hound.normalized()
@@ -1137,60 +1184,17 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 	sprite.rotation.z = _lean
 
 
-func _verb_fallback_key(action: String) -> Key:
+func _just_pressed(action: String, fallback_key: Key = KEY_NONE) -> bool:
+	## Actions registered at runtime by main.gd. Run this scene alone (F6) and
+	## the InputMap is empty, so the physical key stands in. See KeyBindings.
+	return KeyBindings.just_pressed(action, fallback_key, _verb_held)
+
+
+func _verb_key(action: String) -> Key:
 	## The verb's fallback key as a `Key`; an uncast read raises
 	## INT_AS_ENUM_WITHOUT_CAST where it meets the parameter.
 	return VERB_KEYS[action] as Key
 
 
-func _just_pressed(action: String, fallback_key: Key = KEY_NONE) -> bool:
-	## Actions are registered at runtime by main.gd. If this scene is run on its
-	## own (F6) the Input Map is empty, so fall back to the physical key — the
-	## same belt-and-braces approach the movement keys already use.
-	if InputMap.has_action(action):
-		return Input.is_action_just_pressed(action)
-	if fallback_key == KEY_NONE:
-		return false
-	# `fallback_key` is already declared `Key`, so it needs no cast here. The cast
-	# belongs at the point the Dictionary is read, in _verb_fallback_key().
-	var held: bool = _verb_held.get(action, false)
-	return Input.is_physical_key_pressed(fallback_key) and not held
-
-
 func _set_sprite_alpha(a: float) -> void:
-	if sprite == null:
-		return
-	var c: Color = sprite.modulate
-	c.a = a
-	sprite.modulate = c
-
-
-func _get_input_direction() -> Vector2:
-	## Horizontal input, -1..1.
-	##
-	## ONLY the X axis. W/S and the arrow keys are listed in `move_up` /
-	## `move_down` for a future vertical mode, but this is a side-scroller: Y is
-	## owned by gravity. Reading a Y direction here and then ignoring it was
-	## harmless, but it did cost one real bug - diagonal input was normalised,
-	## which SLOWED diagonal movement. Jumping while running gave
-	## `normalize(1, -1).x = 0.707`, so he lost 29% of his speed in the air, while
-	## A+W on the ground still ran at full speed. Normalising a 1-D value is
-	## always wrong, so there is nothing left to normalise.
-	var dir := Vector2.ZERO
-	if _pressed("move_left", KEY_A, KEY_LEFT):
-		dir.x -= 1.0
-	if _pressed("move_right", KEY_D, KEY_RIGHT):
-		dir.x += 1.0
-	return dir
-
-
-func _pressed(action: String, ...keys: Array) -> bool:
-	## An InputMap action if it exists, otherwise the physical keys it stands in
-	## for. Either way the answer is "is this held", never doubled - the old code
-	## checked both and added 1.0 twice for the same physical key.
-	if InputMap.has_action(action) and Input.is_action_pressed(action):
-		return true
-	for key in keys:
-		if Input.is_physical_key_pressed(key as Key):
-			return true
-	return false
+	SpriteTint.set_alpha(sprite, a)

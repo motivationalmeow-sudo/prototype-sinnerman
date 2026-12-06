@@ -47,6 +47,7 @@ moves, four animations, one screen:
 | **Right click / E** | **Leap** | jump | 0.55 s, 2.6 m. Vaults any hound within 1.7 m and staggers it 1.1 s. |
 | **Q** | **Brace** | roll | 0.6 s guard at 45% speed. Soaks **one** bite entirely and leaves 1.3 s of immunity. |
 | **F** | **Smite** | attack | One hit window, 1.9 m reach. **Kills a hound in two swings**, and staggers it back on the first. |
+| **X** | **Draw / sheathe** | *both sets* | Sword away: **1.10× speed** (4.84 m/s) but nothing you swing at dies. Sword out: you kill, at full weight. |
 
 | Input | Action |
 |---|---|
@@ -89,6 +90,16 @@ and the sword leaves his hand and stands up in it. The death panel waits
 `death_panel_delay` (0.95 s) — longer than the clip on purpose, so the sword
 lands in view instead of behind a menu. `check_strips.py` compares those two
 numbers and fails if the panel would cover the fall.
+
+**The sword is a choice, not a state you are stuck in.** `X` draws or sheathes
+it. Sheathed he moves 1.10× faster — 4.84 m/s against a swift hound's 3.48, so
+it buys distance and a better start — but a swing is an empty hand: it still
+connects and the hound still flinches, it just never dies. Drawn he kills, at
+full weight. The art swaps with the state: `assets/sprites/character/` is armed,
+`assets/sprites/character_unarmed/` is bare, and the clip set is reloaded rather
+than a pose being guessed at. Both sets are gated (`check_paired_sets`), and
+`check_sword_toggle.py` proves the key reaches the state, the art swaps, the kill
+is gated, and the bonus stays a head start rather than immunity.
 
 **The art gap is closed.** The whole moveset is drawn with the sword in hand, so
 the weapon can no longer pop in when a reaction plays. `check_strips.py` still
@@ -537,6 +548,7 @@ screen. Permadeath is for the hounds, not for a mistimed jump.
 | **Shift / left click** | Dash — 0.18 s, slips through hounds |
 | **E / right click** | Leap — a longer jump that vaults and staggers a hound |
 | **Q** | Brace — soak one bite, then a longer invulnerable window |
+| **X** | Draw or sheathe the sword — sheathed is 1.10× faster but kills nothing |
 | **F** | Smite — knock a hound back |
 | **R** | Restart the run |
 | **Enter** | Start from the menu |
