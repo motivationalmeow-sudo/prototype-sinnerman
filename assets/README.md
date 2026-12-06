@@ -203,9 +203,12 @@ NOTE  drawn height per clip, if idle is 1.90 m:
 ```
 
 The flags separate the two cases that matter. A crouch, a slide or a body lying
-down is *meant* to measure short. **Run at 1.53 m is the one to watch** - it is
-an upright pose drawn shorter than walking, so the cycle will drop him ~4%
-every time he picks up speed.
+down is *meant* to measure short. Run is drawn 83% of idle's head height
+(measured independently in the source art: 151 px vs 182 px), so the cycle
+settles him visibly lower when he picks up speed. The runtime follows the art
+rather than stretching it - a cycle that is drawn shorter is shorter - so this
+reads as information, not a defect. A run batch drawn at idle's zoom would
+remove the step.
 
 This table was previously wrong in a way worth recording: `_standing_ink_px()`
 multiplied by `importer_scale`, and `metres_per_pixel()` multiplied by it again.

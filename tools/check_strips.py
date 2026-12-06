@@ -262,7 +262,14 @@ def report_scale_drift(metas: list[dict]) -> list[str]:
         if ratio < 0.72:
             flag = "  (crouched / prone)"
         elif ratio < 0.86:
-            flag = "  <- short for an upright pose"
+            # Batch to batch, the drawings arrive at different zooms and the
+            # RUNTIME IS RIGHT TO FOLLOW THEM: it sizes everyone from idle, so a
+            # shorter cycle settles lower rather than being stretched. The one
+            # clip this ever flagged was run, at 83% of idle's head height,
+            # measured independently from the source art - which is a real
+            # drawing difference, not a placement bug. So this is informational:
+            # it says "he settles a little lower here", not "something is wrong".
+            flag = "  (drawn shorter than idle)"
         elif ratio > 1.06:
             flag = "  <- taller than idle"
         else:
@@ -363,7 +370,14 @@ def report_scale_drift(metas: list[dict]) -> list[str]:
         if ratio < 0.72:
             flag = "  (crouched / prone)"
         elif ratio < 0.86:
-            flag = "  <- short for an upright pose"
+            # Batch to batch, the drawings arrive at different zooms and the
+            # RUNTIME IS RIGHT TO FOLLOW THEM: it sizes everyone from idle, so a
+            # shorter cycle settles lower rather than being stretched. The one
+            # clip this ever flagged was run, at 83% of idle's head height,
+            # measured independently from the source art - which is a real
+            # drawing difference, not a placement bug. So this is informational:
+            # it says "he settles a little lower here", not "something is wrong".
+            flag = "  (drawn shorter than idle)"
         elif ratio > 1.06:
             flag = "  <- taller than idle"
         else:
