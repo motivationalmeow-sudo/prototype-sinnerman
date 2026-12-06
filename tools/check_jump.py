@@ -54,7 +54,10 @@ def check_walk_band() -> list[str]:
     text = PLAYER.read_text()
     problems: list[str] = []
 
-    eased = re.search(r"velocity\.x = move_toward\(velocity\.x,", text)
+    # Either form is easing: assigned straight to the velocity, or computed
+    # into a local first (the knockback rework introduced the second).
+    eased = re.search(r"(?:velocity\.x =|var \w+: float =) "
+                      r"move_toward\(velocity\.x,", text)
     if eased is None:
         problems.append(
             "player.gd: velocity.x is assigned outright, not eased - so the "

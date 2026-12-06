@@ -149,6 +149,9 @@ const VERB_KEYS: Dictionary = {
 ## Grace period at the start of a run, before the hounds can land a hit.
 @export var spawn_grace_time: float = 1.4
 @export var knockback_strength: float = 6.0
+## How fast a shove bleeds off, in m/s per second. 30 takes a bite's 6 m/s to
+## nothing in 0.2 s, which is a stagger you feel and can get over.
+@export var knockback_decay: float = 30.0
 
 # --- Leap (jump sheet): clear a hound instead of dashing through it ----------
 ## How far a leap carries, and how long it lasts.
@@ -971,14 +974,27 @@ func _physics_process(delta: float) -> void:
 			else ground_acceleration * 0.55
 		if absf(input_dir.x) < 0.05:
 			accel = ground_deceleration
-		velocity.x = move_toward(velocity.x, wanted_speed, accel * delta) \
-			+ _knockback.x
+		# A bite plants him: the shove REPLACES ground control rather than
+		# adding to it.
+		#
+		# It used to be added on top: `move_toward(velocity.x, wanted, a*dt) +
+		# _knockback.x`. move_toward eases from the velocity of the PREVIOUS
+		# frame, and that frame's velocity already had the knockback in it, so
+		# every frame of the shove added another 6 m/s. One bite from a hound
+		# reached 20.8 m/s and slid him 11 m - two rooms, through an arena that
+		# had just started. A velocity is not an impulse; accumulating one is
+		# never what "knock him back" means.
+		var driven: float = move_toward(velocity.x, wanted_speed, accel * delta)
+		velocity.x = _knockback.x if absf(_knockback.x) > 0.05 else driven
 		# Walk one way, look that way. Gated on real input rather than velocity so
 		# a knockback does not spin him around, and gated on `active` because a
 		# dead player keeps his pose.
-		if active and not _dying and absf(input_dir.x) > 0.1:
+		# Facing follows the input, EXCEPT while a shove still has him: running
+		# into a bite is the one moment he should keep looking at the hound.
+		if active and not _dying and absf(input_dir.x) > 0.1 \
+				and absf(_knockback.x) < 0.5:
 			_set_facing(input_dir.x)
-		_knockback = _knockback.move_toward(Vector3.ZERO, 42.0 * delta)
+		_knockback = _knockback.move_toward(Vector3.ZERO, knockback_decay * delta)
 		_squash = lerpf(_squash, 1.0, delta * 10.0)
 		if trail != null:
 			trail.emitting = false
