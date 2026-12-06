@@ -125,6 +125,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if key.pressed and not key.echo:
 			if key.physical_keycode == KEY_R and state != State.MENU:
 				start_run()
+			# Enter starts a run from the menu. Space deliberately does NOT:
+			# it is jump, and a focused button would eat it.
 			elif key.physical_keycode == KEY_ENTER and state == State.MENU:
 				start_run()
 			elif key.physical_keycode == KEY_ENTER and (state == State.WIN or state == State.DEAD):
@@ -445,16 +447,21 @@ func _setup_input_map() -> void:
 	# Space is jump; the dash moves to Shift and left click, because in a
 	# side-scroller the jump is the verb you press constantly.
 	_add_key_action("jump", [KEY_SPACE])
-	_add_key_action("dash", [KEY_SHIFT])
-	_add_key_action("restart", [KEY_R])
-	# Gameplay verbs, one per animation:
-	#   LMB / Space  dash   -> slide   (i-frames, short)
-	#   RMB / E      leap   -> jump    (long, vaults + staggers a hound)
+	# The verb keys come from the player's own table, so the action map and the
+	# player's physical-key fallback cannot drift apart.
+	for action: String in Player.VERB_KEYS:
+		_add_key_action(action, [Player.VERB_KEYS[action]])
+	# Gameplay verbs, one per animation. This table and the bindings above must
+	# agree: the old table still said "LMB / Space dash", which is how a single
+	# space press ended up jumping and dashing at once.
+	#   Space        jump   -> jump    (gravity; this is the verb you press most)
+	#   Shift / LMB  dash   -> slide   (i-frames, short)
+	#   E     / RMB  leap   -> jump    (long, vaults + staggers a hound)
 	#   Q            brace  -> roll    (defensive stance, longer i-frames)
 	#   F            smite  -> attack  (knock a hound back)
-	_add_key_action("leap", [KEY_E])
-	_add_key_action("brace", [KEY_Q])
-	_add_key_action("attack", [KEY_F])
+
+	# No `restart` action: R is handled in main._unhandled_input(), and an action
+	# nobody reads is a second binding waiting to disagree with the first.
 
 
 func _add_key_action(action_name: String, keys: Array) -> void:
