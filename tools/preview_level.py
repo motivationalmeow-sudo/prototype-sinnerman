@@ -73,7 +73,10 @@ def level_numbers() -> dict:
         body = "\n".join(l.split("#")[0] for l in block.splitlines())
         hearts = [(float(a), float(b)) for a, b in
                   re.findall(r"\[\s*(-?\d+\.?\d*)\s*,\s*(-?\d+\.?\d*)\s*\]", body)]
+    import level_scene
     return {"solids": solids, "slab_depth": depth, "cam": cam,
+            "arenas": [x for x, _n in level_scene.arenas()],
+            "shrines": [x for x, _y in level_scene.shrines()],
             "souls": souls, "hearts": hearts,
             "play_z": play_z, "slab_size_z": size_z}
 
@@ -295,16 +298,60 @@ def render_screen(index: int, data: dict) -> Image.Image:
             billboard(base, cam, SPRITES / "heart.png", (x, ground + height, data["play_z"]), 0.5,
                       glow=(255, 80, 110, 1.0))
 
-    # Hounds, mid-chase.
-    for k in range(4):
-        x = 10.0 + k * 42.0 + (index % 3) * 7.0
-        if index * SCREEN_WIDTH <= x <= (index + 1) * SCREEN_WIDTH:
+    # The waves, as the director composed them. This replaced an evenly spaced
+    # "mid-chase" row of hounds: the loop is now four rooms that each hold one
+    # group, so the preview should show the groups where they actually are.
+    waves = [(2, 0), (3, 1), (4, 2), (6, 3)]
+    for count, swift in waves:
+        arena_x = data["arenas"][waves.index((count, swift))]
+        for k in range(count):
+            # Rebuild the director's placement: far edge of the room, staggered
+            # inward, and from behind once the group has a swift hound in it.
+            side = -1.0 if k % 2 else 1.0
+            x = arena_x + side * max(0.9, (7.0 - k * 0.55))
+            if not (index * SCREEN_WIDTH <= x <= (index + 1) * SCREEN_WIDTH):
+                continue
             ground = 0.0
             for (a, b, top) in data["solids"]:
                 if a <= x <= b:
                     ground = max(ground, top)
-            billboard(base, cam, SPRITES / "hound.png", (x, ground, data["play_z"]), 0.95,
-                      flip=True, glow=(255, 70, 40, 0.7))
+            is_swift = k >= count - swift
+            billboard(base, cam, SPRITES / "hound.png",
+                      (x, ground, data["play_z"]), 0.95, flip=True,
+                      glow=(255, 70, 40, 0.7) if is_swift else (255, 120, 60, 0.45))
+
+    # Shrines: the two altars, drawn where level.tscn puts them.
+    for shrine_x in data["shrines"]:
+        if not (index * SCREEN_WIDTH - 2 <= shrine_x <= (index + 1) * SCREEN_WIDTH + 2):
+            continue
+        ground = 0.0
+        for (a, b, top) in data["solids"]:
+            if a <= shrine_x <= b:
+                ground = max(ground, top)
+        billboard(base, cam, SPRITES / "ankh.png", (shrine_x - 1.6, ground, 0.6), 0.55,
+                  glow=(90, 255, 140, 0.5))
+        billboard(base, cam, SPRITES / "ankh.png", (shrine_x + 1.6, ground, 0.6), 0.55,
+                  glow=(255, 190, 90, 0.5))
+
+    # Arena markers: a hairline and the room number, so the sheet reads as a
+    # plan of the fight rather than as scenery.
+    for i, arena_x in enumerate(data["arenas"]):
+        if not (index * SCREEN_WIDTH <= arena_x <= (index + 1) * SCREEN_WIDTH):
+            continue
+        ground = 0.0
+        for (a, b, top) in data["solids"]:
+            if a <= arena_x <= b:
+                ground = max(ground, top)
+        d = ImageDraw.Draw(base)
+        try:
+            f = ImageFont.truetype(
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 14)
+            p0 = cam.project((arena_x, ground + 3.1, 0.6))
+            if p0:
+                d.text((p0[0] - 34, p0[1]), f"WAVE {i + 1}", font=f,
+                       fill=(255, 210, 150, 210))
+        except OSError:
+            pass
 
     # The player on the first screen, mid-run.
     if index == 0:

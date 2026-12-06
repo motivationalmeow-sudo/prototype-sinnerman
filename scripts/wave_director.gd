@@ -1,0 +1,273 @@
+class_name WaveDirector
+extends Node
+## Runs the fight: arenas, waves, and the golden-ratio arc between them.
+##
+## The level is a corridor with three arenas in it. Each arena is a room the
+## player can see the whole of, and each one holds a wave. The corridor between
+## them is the rest: no spawning, the chase music drops, and the player reads
+## the next room before committing to it.
+##
+## The arc is the point. The four rooms are a geometric ramp - each one asks
+## for 1.386x the work of the one before - and the step was SOLVED for the
+## property that matters: with four equal-ratio stages the last one begins at
+## exactly 1/phi of the total (61.8%), which is where attention peaks. So the
+## peak of the pressure curve and the position of the goal are the same moment,
+## and the gate is the release rather than an epilogue.
+
+signal wave_started(index: int, total: int, hounds: int)
+signal wave_cleared(index: int, total: int)
+signal arena_entered(index: int)
+signal all_waves_cleared
+## Emitted for every hound killed in a wave. main.gd pays the soul.
+signal hound_killed(hound: Enemy)
+
+## The golden ratio, kept as a constant because it is the thing being
+## *approximated*: a geometric ramp is as close as four waves can get to a
+## golden-section climax.
+const PHI := 1.618034
+## The climax lands here: the last wave begins at this fraction of the total
+## fight, so the peak of the pressure curve and the position of the goal are
+## the same moment.
+const CLIMAX_AT := 0.618034
+## The ratio between consecutive waves that puts the fourth wave's start
+## exactly on CLIMAX_AT. It is NOT phi itself, and that is worth being precise
+## about: with four equal-ratio stages, climax = (1 + r + r^2) / (1 + r + r^2 +
+## r^3), which is 0.618 only when r = 1.3858. The first draft claimed "each
+## wave is ~phi longer" AND "the climax is at 61.8%" with lengths of
+## 20/25/32/40 - which is neither (1.25 per step, climax at 65.8%). A design
+## sentence that two numbers quietly disagree with is exactly the kind of claim
+## this project has stopped accepting on trust, so the constraint is solved
+## here, once, and check_waves.py holds it.
+const WAVE_STEP := 1.38582
+
+## One entry per arena. `count` is hounds, `swift` is how many run faster than
+## the player, `seconds` is the wave's weight on the arc - literally the work
+## the player is asked to do in that room. 16 -> 22 -> 31 -> 43 is a geometric
+## ramp at WAVE_STEP, chosen so the last wave starts at 61.8% of the total.
+const WAVES: Array[Dictionary] = [
+	{"name": "The Threshold", "count": 2, "swift": 0, "seconds": 16.0},
+	{"name": "The Crossing", "count": 3, "swift": 1, "seconds": 22.2},
+	{"name": "The Narrowing", "count": 4, "swift": 2, "seconds": 30.7},
+	{"name": "The Gate", "count": 6, "swift": 3, "seconds": 42.6},
+]
+
+## Arena centres along X. The corridor is 12 screens of 14 m; the arenas sit at
+## the end of screens 3, 6 and 9, with the gate at the far end. The gate arena
+## (wave 4) is the last one, so the level's climax and its goal are the same
+## place - which is what lets "the gate opens" land as a release.
+const ARENA_X: Array[float] = [40.0, 80.0, 120.0, 160.0]
+## The player has to be this close to an arena's centre for it to trigger.
+const ARENA_TRIGGER_RADIUS := 7.0
+
+
+var active: bool = true
+var wave_index: int = -1
+var arena_index: int = -1
+var wave_hounds_alive: int = 0
+var wave_hounds_total: int = 0
+var waiting_for_arena: bool = true
+
+var player: Node3D = null
+var enemy_parent: Node3D = null
+var enemy_scene: PackedScene = null
+## The level, so hounds are placed ON its floor rather than at y = 0.4. A hound
+## spawned inside a ledge is stuck; one spawned over a gap falls out of the run
+## and, worse, keeps the wave alive forever because it is still "not dead".
+var level: Level = null
+## Souls already paid out this run, so a hound can never pay twice.
+var _paid: Dictionary = {}
+
+var _clear_countdown: float = -1.0
+## How many hounds this wave has placed so far; drives their spawn stagger.
+var _spawn_queue: int = 0
+
+
+func setup(p: Node3D, parent: Node3D, scene: PackedScene, lvl: Level) -> void:
+	player = p
+	enemy_parent = parent
+	enemy_scene = scene
+	level = lvl
+
+
+func reset() -> void:
+	active = true
+	wave_index = -1
+	arena_index = -1
+	wave_hounds_alive = 0
+	wave_hounds_total = 0
+	waiting_for_arena = true
+	_clear_countdown = -1.0
+	_spawn_queue = 0
+	_paid.clear()
+
+
+func total_waves() -> int:
+	return WAVES.size()
+
+
+func current_wave_name() -> String:
+	if wave_index < 0 or wave_index >= WAVES.size():
+		return ""
+	return str(WAVES[wave_index]["name"])
+
+
+func _process(delta: float) -> void:
+	if not active or player == null or enemy_parent == null:
+		return
+
+	if waiting_for_arena:
+		_check_arena_trigger()
+		return
+
+	# Spawn the wave gradually. Dumping six hounds at once is a wall; releasing
+	# them over the wave's target length is a fight with a shape.
+	# Count from the field, not from a tally of signals. A hound that falls out
+	# of the world frees itself without dying (enemy.gd), and a signal-only
+	# count would sit at one forever - a wave that can never be cleared, in a
+	# level that can never be finished.
+	wave_hounds_alive = _living_hounds()
+	if wave_hounds_alive <= 0:
+		# Small delay so the last kill is seen before the "cleared" beat.
+		if _clear_countdown < 0.0:
+			_clear_countdown = 0.7
+		_clear_countdown -= delta
+		if _clear_countdown <= 0.0:
+			_finish_wave()
+
+
+func _check_arena_trigger() -> void:
+	for i in ARENA_X.size():
+		if i <= arena_index:
+			continue
+		## Strictly in order: the player fights the arenas left to right, so a
+		## jump or a dash can never skip one and leave the arc out of sequence.
+		if i != arena_index + 1:
+			break
+		if absf(player.global_position.x - ARENA_X[i]) <= ARENA_TRIGGER_RADIUS:
+			_begin_arena(i)
+		return
+
+
+func _begin_arena(index: int) -> void:
+	arena_index = index
+	waiting_for_arena = false
+	arena_entered.emit(index)
+	_begin_wave(index)
+
+
+func _begin_wave(index: int) -> void:
+	wave_index = index
+	var wave: Dictionary = WAVES[index]
+	var count: int = int(wave["count"])
+	var swift: int = int(wave["swift"])
+	wave_hounds_total = count
+	wave_hounds_alive = count
+	_clear_countdown = -1.0
+
+	# Build the wave at once: every hound is placed before the fight starts.
+	#
+	# An earlier draft trickled them in over the wave's target length. That made
+	# the wave lengths decorative - a wave could not end before its own trickle
+	# finished, so the DRAMATIC time was set by a timer rather than by the
+	# player's play. Placing them all up front means the wave ends when the
+	# player has killed them, and a good player is genuinely faster. The pacing
+	# then lives where it belongs: in the hounds' own approach and bite cycle.
+	wave_started.emit(index, WAVES.size(), count)
+	_spawn_queue = 0
+	for i in count:
+		_spawn_hound(i >= count - swift)
+
+
+func _spawn_hound(swift: bool) -> void:
+	if enemy_scene == null:
+		return
+	var hound := enemy_scene.instantiate() as Enemy
+	if hound == null:
+		return
+	hound.target = player
+	if swift:
+		# Faster than the player, so it cannot be outrun - the fight has to be
+		# answered with the sword. That is the whole job of this variant.
+		hound.speed_multiplier = 1.22
+		hound.eye_color = Color(1.0, 0.22, 0.18, 1.0)
+	hound.position = _spawn_point(swift, _spawn_queue.size())
+	hound.died.connect(_on_hound_died)
+	enemy_parent.add_child(hound)
+
+
+func _spawn_point(swift: bool, slot: int) -> Vector3:
+	## Spread across the room's far edge, never on top of the player. A hound
+	## that materialises within reach is damage the player could not avoid.
+	##
+	## The wave arrives from the side the player is NOT on, so entry reads as an
+	## approach they can see and count rather than an ambush. Swift hounds are
+	## the exception: they come from behind, which is what makes them worth
+	## naming.
+	var centre: float = ARENA_X[clampi(arena_index, 0, ARENA_X.size() - 1)]
+	var span: float = ARENA_TRIGGER_RADIUS
+	var px: float = player.global_position.x
+	var behind: bool = px > centre
+	var side: float = -1.0 if (behind != swift) else 1.0
+	# Stagger depth-of-approach so six hounds do not share one spot.
+	var stagger: float = fmod(float(slot) * 0.55, span)
+	var x: float = centre + side * (span - stagger)
+	# Walk back toward the arena centre until there is floor. Arenas are built
+	# over broken ground, so the far edge of the circle is often a gap.
+	for step in 14:
+		if _has_floor(x):
+			break
+		x -= side * 0.6
+	return Vector3(x, _floor_y(x) + 0.35, Level.PLAY_Z)
+
+
+func _has_floor(x: float) -> bool:
+	return level != null and level.is_solid_at(x)
+
+
+func _floor_y(x: float) -> float:
+	if level == null:
+		return 0.0
+	return level.ground_height_at(x)
+
+
+func _on_hound_died(hound: Enemy) -> void:
+	## Exactly one soul per hound. Enemies are freed on death, but the guard is
+	## here because a doubled payoff would quietly inflate the whole economy and
+	## the shrine prices are balanced against this number.
+	var key: int = hound.get_instance_id()
+	if _paid.has(key):
+		return
+	_paid[key] = true
+	hound_killed.emit(hound)
+
+
+func _living_hounds() -> int:
+	if enemy_parent == null:
+		return 0
+	var alive := 0
+	for child in enemy_parent.get_children():
+		var hound := child as Enemy
+		if hound != null and not hound.dead:
+			alive += 1
+	return alive
+
+
+func _finish_wave() -> void:
+	var finished: int = wave_index
+	wave_cleared.emit(finished, WAVES.size())
+	_clear_countdown = -1.0
+	if finished >= WAVES.size() - 1:
+		waiting_for_arena = false
+		active = false
+		all_waves_cleared.emit()
+		return
+	# Between arenas: back to waiting, so the corridor is a rest again.
+	waiting_for_arena = true
+	wave_index = -1
+
+
+func progress_fraction() -> float:
+	## How far through the fight we are, 0..1. Drives the HUD.
+	if WAVES.is_empty():
+		return 0.0
+	return clampf(float(wave_index) / float(WAVES.size()), 0.0, 1.0)

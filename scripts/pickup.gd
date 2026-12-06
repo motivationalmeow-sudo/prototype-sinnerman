@@ -1,7 +1,7 @@
 class_name Pickup
 extends Area3D
 ## A collectible — a 2D billboard sprite floating over the 3D rock shelf.
-## SOUL = glowing wisp you need to open the portal.
+## SOUL = glowing wisp; the currency the shrines take.
 ## HEART = rare heal. Change `kind` in the Inspector to reuse this
 ## scene for other pickups later.
 

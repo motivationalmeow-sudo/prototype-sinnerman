@@ -2,14 +2,14 @@ extends Node3D
 ## SINNERMAN: RUN — game manager / roguelike loop (2.5D build).
 ##
 ## One floor, dealt fresh every run on a 3D rock shelf:
-##   rocks (random) -> souls (random) -> hounds (waves) -> portal.
-## Collect souls, open the portal, escape. Die, and the floor is
-## re-dealt. Best souls / fastest escape are saved to
-## user://sinnerman_save.cfg.
+##   the corridor (authored) -> four rooms, four waves -> the gate.
+## Kill the waves, spend the souls they pay at the shrines, and leave.
+## Die, and the floor is re-dealt. Best souls / fastest escape are saved
+## to user://sinnerman_save.cfg.
 ##
 ## The world is 3D (physics + camera); everything you see standing on it
 ## is a 2D PNG billboard. Edit difficulty in the Inspector:
-## souls_required, rock_count, enemy_spawn_interval, max_enemies, etc.
+## souls_required, rock_count, souls_per_kill, max_sharpen_level, etc.
 
 enum State { MENU, PLAYING, WIN, DEAD }
 
@@ -24,7 +24,6 @@ const SAVE_PATH := "user://sinnerman_save.cfg"
 const SPAWN_MARGIN := 1.2
 ## Hounds never spawn closer than this to the player. Below about 10 m they
 ## arrive inside the reaction window and the run becomes a dice roll.
-const ENEMY_SPAWN_MIN_DISTANCE := 14.0
 ## Falling costs one heart and puts him back on the last solid ground.
 const FALL_DAMAGE := 1
 
@@ -37,22 +36,29 @@ const EnemyScene = preload("res://scenes/enemy.tscn")
 const PickupScene = preload("res://scenes/pickup.tscn")
 const RockScene = preload("res://scenes/rock.tscn")
 
+## How many soul pickups a run scatters along the route. Souls no longer open
+## the gate - the waves do - so this is a route length, not a goal.
 @export var souls_required: int = 5
+## Souls paid for a kill.
+@export var souls_per_kill: int = 1
+## Sharpening is a single step, on purpose.
+##
+## A hound has 2 hp and the sword does 1, so the base fight is two swings. One
+## sharpen takes the sword to 2 and every hound to a single swing - a power
+## spike you can feel. A SECOND level would buy nothing at all (3 damage kills
+## a 2 hp hound exactly as fast as 2 does), which makes it a dead option: the
+## player pays six souls for no change. One step, 2 hp, one clarity.
+@export var max_sharpen_level: int = 1
 @export var rock_count: int = 6
 @export var heart_count: int = 1
-@export var enemy_spawn_interval: float = 7.5
-@export var max_enemies: int = 6
-@export var initial_enemies: int = 1
 ## Seconds between dying and the "you died" panel, so the collapse is seen.
 @export var death_panel_delay: float = 0.9
 @export var enemy_speed_start: float = 2.9
-@export var enemy_speed_per_second: float = 0.05
-@export var enemy_speed_max: float = 5.2
 
 var state: State = State.MENU
 var souls_collected: int = 0
+var sharpen_level: int = 0
 var run_time: float = 0.0
-var _enemy_timer: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
 var _best_souls: int = 0
@@ -69,10 +75,16 @@ var _wins: int = 0
 @onready var rocks_node: Node3D = $Rocks
 @onready var pickups_node: Node3D = $Pickups
 @onready var enemies_node: Node3D = $Enemies
+@onready var director: WaveDirector = $WaveDirector
+@onready var shrines_node: Node3D = level.shrines_node()
 
 
 func _ready() -> void:
 	_rng.randomize()
+	director.setup(player, enemies_node, EnemyScene, level)
+	director.wave_started.connect(_on_wave_started)
+	director.wave_cleared.connect(_on_wave_cleared)
+	director.all_waves_cleared.connect(_on_all_waves_cleared)
 	_setup_input_map()
 	_load_best()
 
@@ -93,6 +105,15 @@ func _ready() -> void:
 	# The camera follows the corridor, not the old shelf.
 	if camera_rig != null:
 		camera_rig.configure_bounds(0.0, level.level_length())
+
+	# The shrines exist now that the level scene is instanced, so this is where
+	# their signals can be wired - not in start_run, which would double-connect
+	# them on every restart.
+	for child in shrines_node.get_children():
+		var shrine := child as Shrine
+		if shrine != null:
+			shrine.purchase_requested.connect(_on_shrine_purchase)
+			shrine.reset()
 
 	player.active = false
 	_place_portal()
@@ -115,11 +136,9 @@ func _process(delta: float) -> void:
 	hud.set_ability_fractions(
 		player.leap_fraction(), player.brace_fraction(), player.attack_fraction())
 
-	_enemy_timer -= delta
-	if _enemy_timer <= 0.0 and enemies_node.get_child_count() < max_enemies:
-		_spawn_enemy()
-		# Waves get a little more frequent as the run goes on.
-		_enemy_timer = maxf(5.0, enemy_spawn_interval - run_time * 0.05)
+	hud.set_wave(director.wave_index, director.total_waves(),
+		director.current_wave_name(), director.wave_hounds_alive,
+		director.arena_index + 1)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -147,9 +166,15 @@ func start_run() -> void:
 
 	souls_collected = 0
 	run_time = 0.0
-	_enemy_timer = enemy_spawn_interval
 	_runs_played += 1
 	_save_best()
+	director.reset()
+	# The director is switched off on death; a run that never re-armed it would
+	# be a corridor with no fight in it.
+	director.active = true
+	sharpen_level = 0
+	player.attack_damage = 1
+	_reset_shrines()
 
 	_place_portal()
 	player.reset_player(PLAYER_SPAWN)
@@ -158,15 +183,28 @@ func start_run() -> void:
 	# already exist. Swapping these two lines silently disables that rule.
 	_spawn_souls()
 	_spawn_rocks()
-	for i in initial_enemies:
-		_spawn_enemy()
-
+	# No hounds at the start: the first arena spawns them. The corridor is the
+	# rest, and the opening seconds are the only place the player can learn the
+	# controls without being bitten.
 	state = State.PLAYING
 	audio.play_music("chase")
 	hud.hide_panels()
 	hud.set_souls(souls_collected, souls_required)
 	hud.set_time(0.0)
-	hud.show_message("Run, Sinnerman! Collect %d souls!" % souls_required, 3.5)
+	hud.set_wave(director.wave_index, director.total_waves(),
+		director.current_wave_name(), 0, director.arena_index + 1)
+	hud.show_message("Run, Sinnerman. Hold the line.", 3.0)
+
+
+func _reset_shrines() -> void:
+	## Every shrine offers both altars, every run. Rotating the offer would make
+	## the choice a lottery on the level's order rather than a decision about the
+	## fight ahead - and the whole point of the shrine is that the player, not
+	## the layout, picks cost over quality.
+	for child in shrines_node.get_children():
+		var shrine := child as Shrine
+		if shrine != null:
+			shrine.reset()
 
 
 func _place_portal() -> void:
@@ -225,6 +263,9 @@ func _on_player_hit() -> void:
 
 func _on_player_died() -> void:
 	state = State.DEAD
+	# The fight stops with him. Without this a live arena keeps spawning hounds
+	# behind the death panel, and a restart inherits them.
+	director.active = false
 	# Let the lose sting land in silence, then the calm bed comes back under the
 	# panel so the end screen is not a dead room.
 	audio.stop_music()
@@ -262,10 +303,12 @@ func _on_portal_entered() -> void:
 	_freeze_enemies()
 	hud.set_best(_best_text())
 	var stats := (
-		"You ran to the Lord and escaped.\n\n"
-		+ "Time:  %s\nSouls:  %d / %d\nRuns played:  %d\n\n%s\n\n"
+		"Every room held. The gate opened, and you walked through.\n\n"
+		+ "Time:  %s\nSouls carried:  %d\nBlade sharpened:  %s\n"
+		+ "Runs played:  %d\n\n%s\n\n"
 		+ "Press R or click below for a new floor."
-	) % [_format_time(run_time), souls_collected, souls_required, _runs_played, _best_text()]
+	) % [_format_time(run_time), souls_collected,
+		"yes" if sharpen_level > 0 else "no", _runs_played, _best_text()]
 	hud.show_win_panel(stats)
 
 
@@ -276,16 +319,46 @@ func _on_pickup_collected(pickup: Pickup) -> void:
 		souls_collected += 1
 		audio.play("pickup")
 		hud.set_souls(souls_collected, souls_required)
-		if souls_collected >= souls_required:
-			portal.open_portal()
-			audio.play("portal")
-			hud.show_message("The portal is open! Run to the Lord!", 3.5)
-		else:
-			hud.show_message("Soul: %d / %d" % [souls_collected, souls_required], 1.2)
+		# Souls no longer open the gate. They are the currency for the shrine
+		# between arenas - the gate opens when the last wave falls, so the goal
+		# of the level and its climax are the same moment.
+		hud.show_message("Soul: %d" % souls_collected, 1.2)
 	elif pickup.kind == Pickup.Kind.HEART:
 		player.heal(1)
 		audio.play("heart")
 		hud.show_message("A heart! You feel stronger.", 1.5)
+
+
+func _on_wave_started(index: int, total: int, hounds: int) -> void:
+	if state != State.PLAYING:
+		return
+	audio.play("portal")
+	if camera_rig != null:
+		camera_rig.add_shake(0.4)
+	var wave_name: String = director.current_wave_name()
+	hud.show_message("Wave %d of %d - %s\n%d hounds" % [index + 1, total, wave_name, hounds], 2.4)
+
+
+func _on_wave_cleared(index: int, total: int) -> void:
+	if state != State.PLAYING:
+		return
+	audio.play("win")
+	if index >= total - 1:
+		return
+	# A rest, deliberately. The corridor between arenas is where the pressure
+	# drops: without it the wave lengths would be one long climb and the arc
+	# would have no valley to climb out of.
+	hud.show_message("Wave cleared. Breathe - the next room is ahead.", 3.0)
+
+
+func _on_all_waves_cleared() -> void:
+	if state != State.PLAYING:
+		return
+	portal.open_portal()
+	audio.play("portal")
+	if camera_rig != null:
+		camera_rig.add_shake(0.6)
+	hud.show_message("The gate is open. Go to the Lord.", 3.5)
 
 
 # --- Spawning along the corridor ------------------------------------------
@@ -368,14 +441,77 @@ func _spawn_pickup(kind: Pickup.Kind, pos: Vector3) -> void:
 	pickups_node.add_child(pickup)
 
 
-func _spawn_enemy() -> void:
-	var enemy := EnemyScene.instantiate() as Enemy
-	enemy.position = _safe_enemy_spawn()
-	enemy.target = player
-	var speed: float = minf(
-		enemy_speed_start + run_time * enemy_speed_per_second, enemy_speed_max)
-	enemy.set_speed(speed)
-	enemies_node.add_child(enemy)
+func _on_shrine_purchase(kind: int, cost: int) -> void:
+	## Walking into an altar is the whole interaction. There is no button, so
+	## the offer has to be legible from across the corridor and the decision has
+	## to be made by where the player puts his feet - which is why the two
+	## altars stand apart with their own colour and their own price.
+	if state != State.PLAYING:
+		return
+	var shrine: Shrine = _shrine_within_reach()
+	if shrine == null or not shrine.available:
+		return
+
+	if kind == Shrine.Purchase.MEND:
+		if player.current_hp >= player.max_hp:
+			_refuse_purchase("No wounds to mend. Keep the souls.")
+			return
+		if souls_collected < cost:
+			_refuse_purchase("Mend needs %d souls.  %d / %d" % [
+				cost, souls_collected, cost])
+			return
+		souls_collected -= cost
+		player.heal(1)
+		hud.set_health(player.current_hp, player.max_hp)
+		hud.show_message("The ankh takes %d souls. A heart returns." % cost, 2.6)
+	else:
+		if sharpen_level >= max_sharpen_level:
+			_refuse_purchase("The blade will take no more edge.")
+			return
+		if souls_collected < cost:
+			_refuse_purchase("Sharpen needs %d souls.  %d / %d" % [
+				cost, souls_collected, cost])
+			return
+		souls_collected -= cost
+		sharpen_level += 1
+		player.attack_damage = 1 + sharpen_level
+		hud.show_message("The edge takes. A hound dies in one blow now.", 2.8)
+
+	shrine.spend()
+	audio.play("pickup")
+	hud.set_souls(souls_collected, souls_required)
+
+
+func _shrine_within_reach() -> Shrine:
+	for child in shrines_node.get_children():
+		var shrine := child as Shrine
+		if shrine == null:
+			continue
+		if shrine.global_position.distance_to(player.global_position) < 3.4:
+			return shrine
+	return null
+
+
+func _refuse_purchase(text: String) -> void:
+	## A refused purchase must not burn the shrine: the player has to be able to
+	## walk away, collect the difference, and come back.
+	hud.show_message(text, 2.2)
+	audio.play("hit")
+
+
+func _on_hound_killed(_hound: Enemy) -> void:
+	## A kill is worth a soul. This fuses the two loops that used to be separate:
+	## you no longer collect souls by running around hounds, you collect them by
+	## fighting them - and spend them at the shrine before the next arena.
+	if state != State.PLAYING:
+		return
+	souls_collected += souls_per_kill
+	audio.play("pickup")
+	hud.set_souls(souls_collected, souls_required)
+	if camera_rig != null:
+		camera_rig.add_shake(0.15)
+
+
 
 
 func _random_corridor_x(placed: Array, min_gap: float, prefer_forward: bool = false) -> float:
@@ -398,34 +534,8 @@ func _random_corridor_x(placed: Array, min_gap: float, prefer_forward: bool = fa
 	return -1.0
 
 
-func _safe_enemy_spawn() -> Vector3:
-	## Hounds come from behind, and sometimes ahead.
-	##
-	## Two numbers matter here and both were wrong at first: they spawn at least
-	## ENEMY_SPAWN_MIN_DISTANCE away — at 4.5 m a hound could appear on top of
-	## you and the first hit landed at t=2 s, which is not a chase. And they
-	## mostly come from BEHIND: a corridor has no depth to dodge into, so a wall
-	## of hounds ahead is a coin flip rather than a chase.
-	for attempt in 28:
-		var side: float = -1.0 if _rng.randf() < 0.75 else 1.0
-		var offset: float = _rng.randf_range(ENEMY_SPAWN_MIN_DISTANCE,
-			ENEMY_SPAWN_MIN_DISTANCE + 5.0) * side
-		var x: float = clampf(player.global_position.x + offset, RUN_START_X, RUN_END_X)
-		if absf(x - player.global_position.x) < ENEMY_SPAWN_MIN_DISTANCE:
-			continue
-		if not level.is_solid_at(x):
-			continue
-		return Vector3(x, level.ground_height_at(x) + 0.1, 0.45)
-	return Vector3(RUN_END_X, level.ground_height_at(RUN_END_X) + 0.1, 0.45)
 
 
-func _random_edge_position() -> Vector3:
-	## Kept for compatibility with older callers: the corridor has no edges to
-	## spawn from, so this is now just a solid spot.
-	var x: float = _random_corridor_x([], 1.0)
-	if x < 0.0:
-		x = RUN_START_X
-	return Vector3(x, level.ground_height_at(x) + 0.1, 0.45)
 
 
 func _freeze_enemies() -> void:

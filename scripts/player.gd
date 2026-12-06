@@ -120,10 +120,15 @@ const VERB_KEYS: Dictionary = {
 @export var brace_absorb_hits: int = 1
 
 # --- Attack (attack sheet): smite the hounds back --------------------------
-@export var attack_reach: float = 2.6
-@export var attack_cooldown: float = 0.75
-@export var attack_knockback: float = 9.5
-@export var attack_stun_time: float = 0.9
+## A sword is shorter than the old smite, so it has to be used at a range
+## where the hound can bite back. That is the tension the fight is built on.
+@export var attack_reach: float = 1.9
+## Short, because swinging is now the main verb rather than a panic button.
+@export var attack_cooldown: float = 0.45
+@export var attack_knockback: float = 7.0
+@export var attack_stun_time: float = 0.55
+## Damage per swing. Two swings kill a default hound.
+@export var attack_damage: int = 1
 
 var current_hp: int = 3
 var active: bool = false
@@ -365,7 +370,10 @@ func try_attack() -> void:
 	if _is_dashing or _leap_left > 0.0:
 		return
 	_attack_cooldown_left = attack_cooldown
-	_attack_hits_left = 2  # two hit windows across the 13-frame swing
+	# ONE hit window, at the frame the blade actually sweeps through. Two made
+	# the swing feel mushy: a second chance inside the same press rewards
+	# mashing instead of timing.
+	_attack_hits_left = 1
 	# Swing toward the cursor, and freeze that direction for the whole swing:
 	# the hit windows must not wander if the mouse drifts mid-animation.
 	_attack_facing = Vector3(_aim_direction(), 0.0, 0.0)
@@ -764,8 +772,8 @@ func _physics_process(delta: float) -> void:
 		# Read the frame the AnimationPlayer is actually showing; the strike
 		# windows are fractions of this clip.
 		var progress: float = char_player.current_progress(_attack_anim)
-		var expected: int = 2 - _attack_hits_left
-		var window: float = 0.34 + 0.3 * expected
+		# One window, at the middle of the swing, where the blade is out.
+		var window: float = 0.42
 		if progress >= window:
 			_attack_hits_left -= 1
 			_apply_attack_hit()
@@ -912,6 +920,13 @@ func _apply_attack_hit() -> void:
 			continue
 		if distance > 0.01 and to_hound.normalized().dot(facing) < -0.35:
 			continue  # behind the swing
+		# A killed hound is not knocked anywhere - it is gone, and main.gd pays
+		# a soul for it. Leaving a corpse that still collides would let the
+		# player hide behind the bodies of what he just killed.
+		if hound.hurt(attack_damage, global_position.x, attack_knockback,
+				attack_stun_time):
+			struck += 1
+			continue
 		var push: Vector3 = facing if distance <= 0.01 else to_hound.normalized()
 		hound.knock(push * attack_knockback, attack_stun_time)
 		struck += 1

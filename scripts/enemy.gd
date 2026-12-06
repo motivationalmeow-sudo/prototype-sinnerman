@@ -1,17 +1,23 @@
 class_name Enemy
 extends CharacterBody3D
 ## A Hound of Hell — a 3D body with a 2D billboard sprite that always
-## turns to face the camera. It only chases. It cannot be killed in this
-## prototype: you escape it by running, using rocks to break line of
-## sight, and dashing through gaps. That is the point of the song:
-## "Sinnerman, where you gonna run to?"
+## turns to face the camera.
+##
+## It hunts, it can be killed, and it TELEGRAPHS before it bites. That last one
+## is not polish: the moment the player can choose to fight instead of run, a
+## bite with no warning becomes unavoidable damage rather than a mistake. The
+## windup is what makes standing your ground a decision.
 ##
 ## The sprite art faces left, so moving right mirrors the billboard —
 ## that is what makes a flat PNG read as a prowling animal.
 
 
+## Fired once, when a killing blow lands. main.gd pays a soul for it.
+signal died(hound: Enemy)
+
 # Centre height of the billboard (174 px * 0.0086 m/px / 2).
 const SPRITE_BASE_Y := 0.75
+
 
 @export var base_speed: float = 2.85
 @export var catch_distance: float = 0.8
@@ -29,9 +35,33 @@ const SPRITE_BASE_Y := 0.75
 @export var acceleration: float = 9.0
 ## How long a hound is left reeling after the Sinnerman leaps over it.
 @export var stun_duration: float = 1.1
+## Health. Two hits by default, so a single swing is a stagger and a second
+## swing inside the window is the kill - the fight has a rhythm rather than
+## being a one-press delete.
+@export var max_hp: int = 2
+## Telegraph. The hound crouches and its eyes flare for this long before the
+## bite lands, and a bite that is still winding up is cancelled if it is
+## interrupted. Long enough to react to, short enough to stay frightening.
+@export var windup_time: float = 0.45
+## How far it can start a lunge from.
+@export var lunge_range: float = 2.2
+## Cooldown between bites, so a hound cannot chain three bites in a second.
+@export var bite_cooldown: float = 1.4
+## How much faster than the player a "swift" variant runs. 1.0 = normal.
+@export var speed_multiplier: float = 1.0
+## Tint of the eyes, so a swift hound reads at a glance.
+@export var eye_color: Color = Color(1.0, 0.45, 0.2, 1.0)
 
 var target: Node3D = null
 var active: bool = true
+## Reached zero hp: the hound is dying and must not bite, be hit again or be
+## counted by anything that asks "is it alive".
+var dead: bool = false
+
+var _hp: int = 2
+var _windup_left: float = 0.0
+var _bite_cooldown_left: float = 0.0
+var _dying: bool = false
 
 var _speed: float = 4.1
 var _stun_left: float = 0.0
@@ -47,11 +77,13 @@ var _face_left: bool = true
 func _ready() -> void:
 	add_to_group("enemies")
 	# Every hound is slightly different — a small roguelike touch.
-	_speed = base_speed * randf_range(0.85, 1.15)
+	_hp = max_hp
+	_speed = base_speed * speed_multiplier * randf_range(0.85, 1.15)
 	_wobble_phase = randf_range(0.0, TAU)
 	if sprite != null:
 		sprite.flip_h = _face_left
 	if eyes != null:
+		eyes.light_color = eye_color
 		eyes.light_energy = randf_range(0.7, 1.2)
 
 
@@ -68,6 +100,44 @@ func is_target_in_range() -> bool:
 	return to_target.length() <= catch_distance
 
 
+func hurt(damage: int, from_x: float, knockback: float,
+		stun_seconds: float = -1.0) -> bool:
+	## Take a blow from the sword. Returns true if this killed it.
+	##
+	## The windup is cancelled on any hit: interrupting a lunge is the reward for
+	## swinging into it, and it is what makes the telegraph worth watching.
+	if dead or _dying:
+		return false
+	_hp -= damage
+	_windup_left = 0.0
+	_bite_cooldown_left = maxf(_bite_cooldown_left, bite_cooldown * 0.5)
+	if _hp <= 0:
+		_die()
+		return true
+	var away: float = signf(global_position.x - from_x)
+	if absf(away) < 0.01:
+		away = 1.0
+	knock(Vector3(away * knockback, 2.0, 0.0), stun_seconds)
+	return false
+
+
+func _die() -> void:
+	## Fall over, stop being a threat, then leave. Nothing is removed instantly:
+	## a hound that vanishes on the frame it dies reads as a despawn, not a kill.
+	_dying = true
+	dead = true
+	active = false
+	_windup_left = 0.0
+	velocity = Vector3.ZERO
+	if smoke != null:
+		smoke.emitting = true
+	died.emit(self)
+	var tween := create_tween()
+	tween.tween_property(self, "rotation:z", PI * 0.5, 0.35)
+	tween.tween_interval(0.25)
+	tween.tween_callback(queue_free)
+
+
 func stun(seconds: float = -1.0) -> void:
 	## Reel. Used when the player vaults over this hound: the leap costs a key
 	## press and gives the hound a reason not to simply keep chasing.
@@ -80,6 +150,40 @@ func knock(impulse: Vector3, stun_seconds: float = -1.0) -> void:
 	var flat := Vector3(impulse.x, 0.0, impulse.z)
 	velocity += flat
 	stun(stun_seconds)
+
+
+func _update_bite(delta: float, dist: float) -> void:
+	## The bite, with a telegraph in front of it.
+	##
+	## Without the windup a hound that gets inside `catch_distance` bites on the
+	## same frame it arrives, which the player cannot answer - fine when the only
+	## verb was "run", unfair once "swing" is an option. The crouch is the tell:
+	## eyes flare, the billboard compresses, and a hit in that window cancels it.
+	_bite_cooldown_left = maxf(0.0, _bite_cooldown_left - delta)
+
+	if _windup_left > 0.0:
+		_windup_left -= delta
+		# Hold still while winding up: a lunge that also tracks you is unreadable.
+		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+		if is_on_floor():
+			velocity.y = -0.1
+		if _windup_left <= 0.0:
+			_bite_cooldown_left = bite_cooldown
+			if is_stunned() or dead:
+				return
+			if dist <= catch_distance * 1.6 and target.has_method("take_damage"):
+				target.take_damage(global_position)
+		return
+
+	if is_stunned() or dead or not active:
+		return
+	if _bite_cooldown_left > 0.0:
+		return
+	# Close enough to commit, and not already reeling. (Spelled out rather than
+	# mixing and/or on one line: `a and b or c` binds as `(a and b) or c`, which
+	# made the catch radius bypass the range test entirely.)
+	if dist <= lunge_range:
+		_windup_left = windup_time
 
 
 func is_stunned() -> bool:
@@ -106,6 +210,13 @@ func _gap_ahead(dir_x: float) -> float:
 
 
 func _physics_process(delta: float) -> void:
+	if _dying:
+		if is_on_floor():
+			velocity.y = -0.1
+		else:
+			velocity.y = maxf(velocity.y - gravity * delta, -22.0)
+		move_and_slide()
+		return
 	if _stun_left > 0.0:
 		_stun_left -= delta
 		velocity.x = move_toward(velocity.x, 0.0, 18.0 * delta)
@@ -190,9 +301,22 @@ func _physics_process(delta: float) -> void:
 		if should_face_left != _face_left:
 			_face_left = should_face_left
 			sprite.flip_h = _face_left
-		var trot: float = absf(sin(Time.get_ticks_msec() * 0.014)) * 0.06
+			var trot: float = absf(sin(Time.get_ticks_msec() * 0.014)) * 0.06
 		sprite.position.y = SPRITE_BASE_Y + trot
 		sprite.scale = Vector3(1.0 - trot * 0.5, 1.0 + trot, 1.0)
+
+	# The telegraph, made visible: crouch low and flare the eyes. This has to be
+	# readable at a glance from across the arena, because it is the one cue the
+	# whole fight asks the player to react to.
+	if _windup_left > 0.0 and sprite != null:
+		var t: float = 1.0 - (_windup_left / maxf(0.001, windup_time))
+		var pulse: float = 0.5 + 0.5 * sin(t * 26.0)
+		sprite.scale = Vector3(1.0 + t * 0.22, 1.0 - t * 0.30, 1.0)
+		sprite.modulate = Color(1.0, 1.0 - t * 0.35, 1.0 - t * 0.35, 1.0)
+		if eyes != null:
+			eyes.light_energy = 1.4 + t * 3.0 + pulse * 0.8
+	elif eyes != null and not dead:
+		eyes.light_energy = lerpf(eyes.light_energy, 0.9, delta * 6.0)
 
 	if global_position.y < -12.0:
 		queue_free()
@@ -201,7 +325,4 @@ func _physics_process(delta: float) -> void:
 	# Catch check (distance-based, no extra Area needed). A hound that is
 	# reeling from a leap or a smite cannot bite from inside the radius —
 	# that stagger is the whole reward for spending the move.
-	if is_stunned():
-		return
-	if target.has_method("take_damage") and dist <= catch_distance:
-		target.take_damage(global_position)
+	_update_bite(delta, dist)

@@ -108,6 +108,41 @@ def main() -> int:
             problems.append(f"the last checkpoint is at x {max(marks)}; zone 4 "
                             f"(x 126..168) has no respawn behind it")
 
+    # --- 6. shrines sit on the corridor, before the arena they serve -----
+    ## The shrine is the only place souls are spent, so its placement IS the
+    ## economy's pacing: a shrine the player can only reach after the wave it
+    ## would have helped with is a shrine that does nothing.
+    for x, y in level_scene.shrines():
+        ground = level_scene.ground_height_at(x, spans)
+        if not any(x0 <= x <= x1 for x0, x1, _t in spans):
+            problems.append(f"shrine at x {x:.1f} is over a gap")
+        elif abs(y - ground) > 0.35:
+            problems.append(f"shrine at x {x:.1f} sits at y {y:.2f} but the "
+                            f"floor there is y {ground:.2f} - it floats or sinks")
+        # BOTH altars have to be reachable, not just the shrine's centre. The
+        # first placement looked fine and put the amber altar over a gap: the
+        # heal could be bought and the sharpen could not.
+        for side in (-1.6, 1.6):
+            ex = x + side
+            if not any(x0 <= ex <= x1 for x0, x1, _t in spans):
+                problems.append(f"shrine at x {x:.1f}: the altar at x {ex:.1f} "
+                                f"is over a gap - half the choice is missing")
+            else:
+                ey = level_scene.ground_height_at(ex, spans)
+                if abs(ey - ground) > 0.25:
+                    problems.append(
+                        f"shrine at x {x:.1f}: the altar at x {ex:.1f} stands "
+                        f"{ey - ground:+.2f} m off the shrine's step - the two "
+                        f"halves of the choice should share a floor")
+        for ax, _name in level_scene.arenas():
+            if 0.0 < x - ax < 5.0:
+                problems.append(f"shrine at x {x:.1f} is {x - ax:.1f} m past "
+                                f"the arena at {ax:.0f} - it is only reachable "
+                                f"after the fight it was meant to prepare for")
+    if len(level_scene.shrines()) < 2:
+        problems.append("fewer than two shrines; the heal/sharpen choice needs "
+                        "to happen more than once to be a choice")
+
     problems.extend(check_block_scene())
     problems.extend(check_shared_resources())
     problems.extend(check_no_shapeless_bodies())
@@ -168,6 +203,17 @@ def check_block_scene() -> list[str]:
     return problems
 
 
+def _resolve_parent(nodes: dict[str, dict], parent: str, root: str) -> str:
+    """Turn Godot's short `parent="X"` into the node's full path in the tree."""
+    if parent in nodes:
+        return parent
+    matches = [k for k in nodes if k.endswith("/" + parent)]
+    if matches:
+        # Deepest match wins when several share a name.
+        return max(matches, key=len)
+    return f"{root}/{parent}" if root else parent
+
+
 def check_no_shapeless_bodies() -> list[str]:
     """No scene may contain a physics body with no CollisionShape3D child.
 
@@ -199,7 +245,11 @@ def check_no_shapeless_bodies() -> list[str]:
             elif par.group(1) == ".":
                 path = f"{root}/{name}"
             else:
-                path = f"{par.group(1)}/{name}"
+                # Godot writes the parent as a path relative to the node's own
+                # parent chain ("Mend", not "Shrine/Mend"), so the full path is
+                # whatever node in the tree that short name resolves to.
+                base = _resolve_parent(nodes, par.group(1), root)
+                path = f"{base}/{name}"
             nodes[path] = {"type": t.group(1) if t else None,
                            "instance": "instance=ExtResource" in head}
 

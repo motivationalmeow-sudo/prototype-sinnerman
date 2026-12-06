@@ -22,6 +22,7 @@ import re
 import sys
 from pathlib import Path
 
+ALL_SCENE_NODES: dict[Path, set[str]] = {}
 ROOT = Path(__file__).resolve().parent.parent
 
 # ext_resource id -> script source text, filled per scene while parsing.
@@ -304,6 +305,19 @@ def scene_node_names(path: Path) -> set[str]:
     return names
 
 
+def _found_in_child_scene(name: str) -> bool:
+    """Is `name` a node of some instanced scene?
+
+    A script may legitimately look a node up inside a sub-scene rather than its
+    own (main.gd reaches into level.tscn for the shrines that are authored
+    there). Flagging that would push the level's authoring back into code.
+    """
+    if not ALL_SCENE_NODES:
+        for scene in sorted((ROOT / "scenes").glob("*.tscn")):
+            ALL_SCENE_NODES[scene] = scene_node_names(scene)
+    return any(name in names for names in ALL_SCENE_NODES.values())
+
+
 def check_scripts(msgs: list[str]) -> None:
     scenes = {p.stem: p for p in (ROOT / "scenes").glob("*.tscn")}
     node_cache = {k: scene_node_names(v) for k, v in scenes.items()}
@@ -351,7 +365,10 @@ def check_scripts(msgs: list[str]) -> None:
             if ref.startswith("../"):
                 continue
             if stem in node_cache and ref not in node_cache[stem]:
-                fail(msgs, f"{rel}: get_node(\"{ref}\") not found in scenes/{stem}.tscn")
+                # A node of the script's scene may delegate a lookup into a
+                # child scene it instanced (level.tscn -> its own subtrees).
+                if not _found_in_child_scene(ref):
+                    fail(msgs, f"{rel}: get_node(\"{ref}\") not found in scenes/{stem}.tscn")
 
 
 def check_project(msgs: list[str]) -> None:

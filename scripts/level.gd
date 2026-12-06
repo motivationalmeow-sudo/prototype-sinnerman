@@ -133,6 +133,15 @@ func _markers_under(node_name: String) -> Array[Node3D]:
 	return out
 
 
+func shrines_node() -> Node3D:
+	## The shrines are authored in this scene, but main.gd has to subscribe to
+	## their signals. Reaching into an instanced scene by node path only works
+	## once that scene is in the tree, which is NOT true on the frame main.tscn's
+	## _ready() runs - so the lookup lives here, called through the typed
+	## reference, and resolves correctly whenever it is asked.
+	return get_node_or_null("Shrines") as Node3D
+
+
 func level_length() -> float:
 	return SCREEN_WIDTH * SCREEN_COUNT
 
