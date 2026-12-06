@@ -445,6 +445,62 @@ def check_shadowing(path: Path, raw: str, msgs: list[str]) -> None:
                         f"{name}() in the same class")
 
 
+def _signal_is_connected(name: str) -> bool:
+    """Is `name` connected anywhere - .connect(), a tscn [connection], or a lambda?"""
+    patterns = (
+        rf"\.{re.escape(name)}\.connect\(",
+        rf"connect\(\s*\"{re.escape(name)}\"",
+        rf'\[connection[^\]]*signal="[^"]*{re.escape(name)}"',
+        rf'signal="{re.escape(name)}"',
+    )
+    for path in list((ROOT / "scripts").glob("*.gd")) + \
+            list((ROOT / "scenes").glob("*.tscn")):
+        text = path.read_text()
+        for pat in patterns:
+            if re.search(pat, text):
+                return True
+    return False
+
+
+def check_null_guards(path: Path, raw: str, msgs: list[str]) -> None:
+    """A String compared to null is never null. GDScript will not warn.
+
+    `var _hit_anim: String` is "" when its art is missing, never null, so
+    `if _hit_anim == null: return` is dead code and the "no art, do nothing"
+    guard silently does nothing. The flinch then played an empty clip name -
+    harmless by luck here, a crash in the general case.
+
+    Only String and Array/Dictionary-free built-in types are checked: a
+    `Node`-ish `== null` is correct and common.
+    """
+    rel = path.relative_to(ROOT)
+    text = raw
+    typed: dict[str, str] = {}
+    for m in re.finditer(r"^var\s+(\w+)\s*:\s*([A-Za-z_][\w\[\]]*)", text, re.M):
+        typed[m.group(1)] = m.group(2)
+    value_types = {"String", "StringName", "int", "float", "bool", "Vector2",
+                   "Vector3", "Color", "Transform3D", "Basis", "Quaternion"}
+    for name, kind in typed.items():
+        if kind not in value_types:
+            continue
+        for m in re.finditer(rf"\b{re.escape(name)}\s*==\s*null\b", text):
+            line_no = text[:m.start()].count("\n") + 1
+            if text[:m.start()].count("\n") and _in_comment(raw, line_no):
+                continue
+            msgs.append(
+                f"{rel}:{line_no}: '{name}' is declared {kind}, so "
+                f"`{name} == null` is never true - the guard is dead code and "
+                f"whatever it was protecting against still happens")
+
+
+def _in_comment(raw: str, line_no: int) -> bool:
+    lines = raw.split("\n")
+    if line_no > len(lines):
+        return False
+    body = lines[line_no - 1]
+    return body.lstrip().startswith("#") or "#" in body.split("`")[-1]
+
+
 def check_dead_code(path: Path, raw: str, msgs: list[str]) -> None:
     """Private variables that are never used, and signals never emitted.
 
@@ -469,10 +525,19 @@ def check_dead_code(path: Path, raw: str, msgs: list[str]) -> None:
 
     for m in re.finditer(r"^signal\s+([A-Za-z_]\w*)", body, re.M):
         name = m.group(1)
+        line_no = body[:m.start()].count("\n") + 1
         if not re.search(rf"(?<![\w]){re.escape(name)}\.emit\(", body):
-            line_no = body[:m.start()].count("\n") + 1
             msgs.append(f"{rel}:{line_no}: signal '{name}' is declared but never "
                         f"emitted - anything connected to it is dead")
+        elif not _signal_is_connected(name):
+            # The mirror case, and the one that actually bit this build:
+            # wave_director emitted `hound_killed` and nothing listened, so the
+            # kill that is supposed to pay a soul paid nothing. A signal with no
+            # listener anywhere in the project is a feature that does not exist,
+            # and it looks completely correct in the file that declares it.
+            msgs.append(f"{rel}:{line_no}: signal '{name}' is emitted but "
+                        f"nothing in the project connects to it - whatever it "
+                        f"is supposed to trigger never happens")
 
 
 def check_script(path: Path, classes: dict[str, dict], by_class: dict[str, str],
@@ -649,6 +714,7 @@ def main() -> int:
         check_enum_constants(path, path.read_text(), classes, msgs)
         check_shadowing(path, path.read_text(), msgs)
         check_dead_code(path, path.read_text(), msgs)
+        check_null_guards(path, path.read_text(), msgs)
         check_enum_literals(path, path.read_text(), classes, by_class, msgs)
         check_enum_casts(path, path.read_text(), msgs)
     check_scenes(classes, msgs)

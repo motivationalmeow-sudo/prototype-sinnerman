@@ -10,6 +10,7 @@ signal restart_requested
 
 var _health_label: Label
 var _souls_label: Label
+var _wave_label: Label
 var _time_label: Label
 var _best_label: Label
 var _dash_bar: ProgressBar
@@ -55,8 +56,30 @@ func set_health(current: int, maximum: int) -> void:
 	_health_label.text = "HP  " + hearts + "  (%d/%d)" % [current, maximum]
 
 
-func set_souls(collected: int, required: int) -> void:
-	_souls_label.text = "Souls:  %d / %d" % [collected, required]
+func set_souls(collected: int, _required: int) -> void:
+	## `_required` is kept for the call sites, but souls no longer open anything,
+	## so there is no denominator to show. The shrine prices are what matter, and
+	## those are on the altars themselves.
+	_souls_label.text = "Souls:  %d" % collected
+
+
+func set_wave(index: int, total: int, wave_name: String, hounds: int,
+		held: int) -> void:
+	## The wave readout, centre of the top bar under the clock. `index` is -1
+	## between arenas, which is the rest state and should read as one - and it
+	## says how many rooms are already held, so the corridor has a destination.
+	if _wave_label == null:
+		return
+	if index < 0 or index >= total:
+		_wave_label.text = "Rooms held  %d / %d - next room ahead" % [held, total]
+		_wave_label.modulate = Color(0.75, 0.8, 0.9, 1.0)
+		return
+	_wave_label.text = "Wave %d / %d - %s%s" % [
+		index + 1, total, wave_name,
+		"" if hounds <= 0 else "   %d left" % hounds]
+	# The last wave is the climax, so it is the only one that changes colour.
+	_wave_label.modulate = Color(1.0, 0.62, 0.45, 1.0) if index >= total - 1 \
+			else Color(0.88, 0.93, 1.0, 1.0)
 
 
 func set_time(seconds: float) -> void:
@@ -150,6 +173,9 @@ func _build_top_bar() -> void:
 	_health_label = _make_label("HP  ♥♥♥", 26, Vector2(16, 6), Color(1.0, 0.45, 0.5))
 	_souls_label = _make_label("Souls:  0 / 5", 22, Vector2(16, 42), Color(0.45, 0.9, 1.0))
 	_time_label = _make_label("00:00", 30, Vector2(0, 16), Color.WHITE)
+	_wave_label = _make_label("", 17, Vector2(0, 48), Color(0.88, 0.93, 1.0))
+	_wave_label.size = Vector2(1152, 24)
+	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_time_label.size = Vector2(1152, 40)
 	_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Best line sits beside Souls, out of the meters' way, clipped to its slot
@@ -270,15 +296,16 @@ func _build_panels() -> void:
 	var start := _make_panel(
 		"SINNERMAN: RUN",
 		"Oh, Sinnerman, where you gonna run to?\n\n"
-		+ "The hounds are coming. You cannot fight — only run.\n"
-		+ "Collect 5 souls to open the portal, then escape.\n"
-		+ "Rocks block the hounds. Dash (Shift / Click) slips past them.\n"
-		+ "Die, and a new floor is dealt. That is the roguelike.",
+		+ "Four rooms. Four waves. Kill them all and the gate opens.\n"
+		+ "F swings the sword. Shift / Click slips past a hound, E leaps\n"
+		+ "over one, Q braces a bite. A hound crouches before it bites -\n"
+		+ "hit it in that moment and the bite never lands.\n"
+		+ "Souls pay for the altars between rooms. Die and a new floor is dealt.",
 		"▶   Start Run", true)
 	_start_panel = start["panel"] as PanelContainer
 
 	var win := _make_panel(
-		"You escaped!",
+		"The gate opens",
 		"", "↻   New Run  (R)", false)
 	_win_panel = win["panel"] as PanelContainer
 	_win_stats = win["body"] as Label

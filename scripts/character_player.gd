@@ -206,6 +206,8 @@ func _read_clip(path: String) -> CharacterClip:
 	c.ink_height_px = int(data.get("ink_height_px", c.cell_height))
 	c.anchor = str(data.get("anchor", "ink"))
 	c.ground_row_px = float(data.get("ground_row_px", c.cell_height))
+	c.body_offset = float(data.get("body_offset", 0.0))
+	c.body_height_px = int(data.get("body_height_px", 0))
 	c.strip = tex
 	return c
 

@@ -1,6 +1,7 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/level.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/shrine.tscn" id="900"]
 [ext_resource type="PackedScene" path="res://scenes/block.tscn" id="2"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_shard0"]
@@ -418,3 +419,21 @@ position = Vector3(110, 0.15, 0.45)
 
 [node name="Checkpoint5" type="Marker3D" parent="Checkpoints"]
 position = Vector3(142, 0.15, 0.45)
+
+[node name="Arenas" type="Node3D" parent="."]
+[node name="Arena0_Threshold" type="Marker3D" parent="Arenas"]
+position = Vector3(40.0, 0.2, 0.45)
+[node name="Arena1_Crossing" type="Marker3D" parent="Arenas"]
+position = Vector3(80.0, 0.2, 0.45)
+[node name="Arena2_Narrowing" type="Marker3D" parent="Arenas"]
+position = Vector3(120.0, 0.2, 0.45)
+[node name="Arena3_Gate" type="Marker3D" parent="Arenas"]
+position = Vector3(160.0, 0.2, 0.45)
+
+[node name="Shrines" type="Node3D" parent="."]
+[node name="Shrine0" parent="Shrines" instance=ExtResource("900")]
+position = Vector3(28.0, 0.0, 0.45)
+[node name="Shrine1" parent="Shrines" instance=ExtResource("900")]
+position = Vector3(65.5, 2.0, 0.45)
+[node name="Shrine2" parent="Shrines" instance=ExtResource("900")]
+position = Vector3(112.0, 0.0, 0.45)

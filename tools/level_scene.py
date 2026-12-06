@@ -103,3 +103,26 @@ def ground_height_at(x: float, spans: list[tuple[float, float, float]]) -> float
         if x0 <= x <= x1:
             best = max(best, top)
     return max(best, 0.0)
+
+
+def arenas() -> list[tuple[float, str]]:
+    """Arena trigger markers as (x, name), left to right."""
+    out = []
+    for m in re.finditer(
+            r'\[node name="Arena\d+_(\w+)" type="Marker3D" parent="Arenas"\]\n'
+            r'position = Vector3\(([-\d.]+),', _text()):
+        out.append((float(m.group(2)), m.group(1)))
+    out.sort()
+    return out
+
+
+def shrines() -> list[tuple[float, float]]:
+    """Shrine instances as (x, y) - they are authored in level.tscn."""
+    out = []
+    for m in re.finditer(
+            r'\[node name="Shrine\d+" parent="Shrines" '
+            r'instance=ExtResource\("[^"]+"\)\]\nposition = Vector3\(([-\d.]+), ([-\d.]+),',
+            _text()):
+        out.append((float(m.group(1)), float(m.group(2))))
+    out.sort()
+    return out

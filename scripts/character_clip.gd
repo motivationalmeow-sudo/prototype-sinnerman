@@ -28,11 +28,32 @@ extends Resource
 ## the cell height: a death cell is taller than an attack cell because it holds
 ## the fall, and sizing by cell would change the character's scale mid-run.
 @export var importer_scale: float = 1.0
+## Everything drawn, blade included. Used for framing, never for sizing.
 @export var ink_height_px: int = 0
+## The FIGURE alone, measured with a held blade ignored.
+##
+## This is the one the world size is derived from. `ink_height_px` cannot be:
+## the armed idle raises a sword above his head, so its ink is 12% taller than
+## the character, and a character sized by ink would have to shrink 12% to
+## compensate. Falls back to the ink for a sheet imported before the measurement
+## existed.
+@export var body_height_px: int = 0
 ## "ink" (tight, re-centred) or "canvas" (the artist's frame is the staging).
 @export var anchor: String = "ink"
 ## Row inside the cell where the character's feet rest, px from the cell top.
 @export var ground_row_px: float = 0.0
+## Where the character's feet sit horizontally in the cell, as a fraction of the
+## cell width from its centre.
+##
+## The importer centres the cell on the CROP, and the crop is the union of the
+## frame's ink - so a blade held out to one side drags the cell off the
+## character. That is not a small error: the hit sheet's sword left his body
+## 0.43 m to the right of the node origin, and he snapped sideways every time he
+## was hurt. The number is measured from the art by the importer and corrected
+## here, so no sheet can ever put him off his own feet.
+@export var body_offset: float = 0.0
+
+
 
 
 func cell_width() -> int:
@@ -43,8 +64,20 @@ func cell_width() -> int:
 	return int(float(strip.get_width()) / float(frame_count))
 
 
+func standing_height_px() -> float:
+	## Height of the figure in this clip, in SOURCE pixels.
+	return float(body_height_px if body_height_px > 0 else ink_height_px)
+
+
 func duration() -> float:
 	return float(frame_count) / maxf(1.0, fps)
+
+
+func sprite_offset_x(pixel_size: float) -> float:
+	## Horizontal shift that puts the FEET back on the node origin. Sprite3D is
+	## centred on its cell, so an offset of one cell is worth `cell_width *
+	## pixel_size` metres; the sign is the opposite of where the body sits.
+	return -body_offset * float(cell_width()) * pixel_size
 
 
 func sprite_offset_y(pixel_size: float) -> float:

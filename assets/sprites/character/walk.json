@@ -4,17 +4,21 @@
   "frames": 8,
   "fps": 12.0,
   "loop": true,
-  "cell_width": 140,
+  "cell_width": 196,
   "cell_height": 210,
   "source_crop": [
-    202,
+    206,
     189,
-    310,
+    365,
     362
   ],
+  "body_offset": -0.15816,
+  "feet_spread_px": 23.0,
   "ink_height_px": 173,
-  "ground_row_px": 196,
-  "anchor": "staged",
-  "align": "union",
+  "body_height_px": 176,
+  "ground_row_px": 198,
+  "weapon": true,
+  "anchor": "ink",
+  "align": "baseline",
   "scale": 1.074286
 }

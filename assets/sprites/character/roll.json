@@ -12,9 +12,13 @@
     347,
     364
   ],
+  "body_offset": -0.01376,
+  "feet_spread_px": 33.5,
   "ink_height_px": 131,
-  "ground_row_px": 148,
-  "anchor": "staged",
-  "align": "union",
+  "body_height_px": 108,
+  "ground_row_px": 154,
+  "weapon": true,
+  "anchor": "ink",
+  "align": "bottom",
   "scale": 1.074286
 }

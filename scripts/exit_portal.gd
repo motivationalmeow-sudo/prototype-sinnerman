@@ -1,8 +1,12 @@
 class_name ExitPortal
 extends Area3D
-## The portal to the Lord. Closed (dark stone doorway) until you collect
-## enough souls, then open (glowing cyan/gold). Stand in it while open
-## to win. The visible gate is a 2D billboard; the trigger is a box.
+## The portal to the Lord. Shut (dark stone doorway) until the last wave falls,
+## then open (glowing cyan/gold). Stand in it while open to win.
+##
+## It used to open on a soul count. It no longer does: the run's objective is
+## the fight, so the gate is the fight's release - the last hound dies and the
+## way out appears where the player is already looking. The visible gate is a
+## 2D billboard; the trigger is a box.
 
 signal player_entered
 
@@ -32,7 +36,7 @@ func set_closed() -> void:
 		light.light_color = Color(0.45, 0.6, 1.0)
 		light.light_energy = 0.25
 	if label != null:
-		label.text = "PORTAL (closed)"
+		label.text = "GATE  -  the waves hold it"
 		label.modulate = Color(0.6, 0.62, 0.7, 1.0)
 
 
@@ -45,7 +49,7 @@ func open_portal() -> void:
 		light.light_color = Color(0.45, 0.95, 1.0)
 		light.light_energy = 2.2
 	if label != null:
-		label.text = "PORTAL (OPEN!)"
+		label.text = "THE GATE IS OPEN"
 		label.modulate = Color(1.0, 0.94, 0.72, 1.0)
 
 

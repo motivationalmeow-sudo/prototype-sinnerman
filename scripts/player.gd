@@ -37,6 +37,9 @@ const PLAY_Z := 0.45
 ## Where the hand-drawn animation JSONs live. Every animation becomes a clip on
 ## the AnimationPlayer at load; these used to be nine separate loads here.
 const DEFAULT_ANIM_DIR := "res://assets/sprites/character"
+## The same character, drawn empty-handed. Swapping the source, not the pose:
+## the two sets are separate imports of separate drawings, so nothing here has
+## to guess which clip has a sword in it.
 ## Depth drift is not gameplay in a side view, but a tiny amount of give stops
 ## the body feeling welded to a rail if a collider nudges it.
 const Z_SNAP_RATE := 14.0
@@ -46,6 +49,9 @@ const FALL_LINE_Y := -4.0
 # Centre height of the billboard (Sprite3D is centred, so half its world
 # height: 184 px * 0.0086 m/px / 2).
 const SPRITE_BASE_Y := 0.79
+## Fallback delay before a swing lands when no sheet is loaded: frame 3 of a
+## six-frame swing at the authored rate.
+const ATTACK_FALLBACK_SECONDS: float = 0.15
 
 # Hand-drawn character animation (optional). When empty the placeholder
 # player.png billboard is used, so the game always runs. When you have frames,
@@ -54,12 +60,14 @@ const SPRITE_BASE_Y := 0.79
 ## Every verb key in ONE table: the InputMap is built from it and the
 ## physical-key fallback reads it, so a key cannot mean two things. A const
 ## Dictionary folds at parse time, so reads are typed `int` and are cast where
-## they meet a `Key` parameter (see _verb_fallback_key()).
+## they meet a `Key` parameter (see _verb_key()).
 const VERB_KEYS: Dictionary = {
 	"leap": KEY_E,
 	"brace": KEY_Q,
 	"dash": KEY_SHIFT,
 	"attack": KEY_F,
+	# Draw / sheathe. One key, and its own action, so nothing else can share it.
+	"sheath": KEY_X,
 }
 
 @export_file("*.json") var attack_anim_path: String = ""
@@ -120,10 +128,23 @@ const VERB_KEYS: Dictionary = {
 @export var brace_absorb_hits: int = 1
 
 # --- Attack (attack sheet): smite the hounds back --------------------------
-@export var attack_reach: float = 2.6
-@export var attack_cooldown: float = 0.75
-@export var attack_knockback: float = 9.5
-@export var attack_stun_time: float = 0.9
+
+## A sword is shorter than the old smite, so it has to be used at a range
+## where the hound can bite back. That is the tension the fight is built on.
+@export var attack_reach: float = 1.9
+## Short, because swinging is now the main verb rather than a panic button.
+@export var attack_cooldown: float = 0.45
+@export var attack_knockback: float = 7.0
+@export var attack_stun_time: float = 0.55
+## Damage per swing. Two swings kill a default hound.
+@export var attack_damage: int = 1
+## Where inside the swing the blade connects, as a fraction of the clip.
+## Frame 3 of 6 - the big arc - begins at (3-1)/6. If the swing sheet is
+## redrawn with a different frame count, or the arc moves to a different frame,
+## this is the one number to change, and check_smite.py reads the strip's own
+## metadata to make sure it still points at a real frame.
+@export var attack_hit_frame: int = 3
+
 
 var current_hp: int = 3
 var active: bool = false
@@ -145,6 +166,13 @@ var _brace_cooldown_left: float = 0.0
 var _attack_cooldown_left: float = 0.0
 var _attack_hits_left: int = 0
 var _attack_facing: Vector3 = Vector3.RIGHT
+## A swing is in flight and has not reached its strike frame yet, so the spark
+## still has to fire.
+var _smite_pending: bool = false
+## Seconds until the strike lands when there is no swing clip to watch.
+var _attack_fallback_left: float = 0.0
+## Where inside the swing the blade connects, derived from the loaded strip.
+var _strike_window: float = 0.3333
 ## The direction he is facing: -1.0 left, +1.0 right. Every animation is drawn
 ## facing RIGHT, so this is the one place that decides which way the billboard
 ## is mirrored; nothing else writes `sprite.flip_h`.
@@ -160,6 +188,11 @@ var _gait_speed: float = 1.0
 ## Gameplay window a one-shot must cover, set by _retime() and consumed by the
 ## next _play_reaction(). Zero means "play at the drawn rate".
 var _pending_window: float = 0.0
+## Which clip the pending window belongs to. A window is a request for ONE
+## animation; if it is still armed when a different clip starts, it must be
+## ignored. (It can stay armed: _play_reaction() returns early when a clip is
+## missing, so a verb whose art is absent leaves its request behind.)
+var _pending_window_clip: String = ""
 
 ## Clip names the AnimationPlayer knows, or "" when that art is missing.
 ## Animations are clips rather than objects now: the AnimationPlayer owns
@@ -184,11 +217,19 @@ var _reaction_playing: bool = false
 ## a stride bob plus a lean into the direction of travel.
 var _walk_phase: float = 0.0
 var _lean: float = 0.0
-## Standing ink height in SOURCE pixels, shared by every animation batch (they
-## are imported with --scale-from so they all share one scale). Keeping this
-## fixed is what stops the character changing size between animations.
+## Standing FIGURE height in SOURCE pixels, shared by every animation batch
+## (they are imported with --scale-from so they all share one scale). Keeping
+## this fixed is what stops the character changing size between animations.
 var _reference_ink_px: float = 0.0
+## The last clip whose strip has actually been loaded onto the Sprite3D.
+##
+## The reference height has to be measured from a clip, and a clip can only be
+## measured once it is on the sprite - so the size is settled on the first
+## `_apply_clip()` and never recomputed. Recomputing it later is what made the
+## character shrink the first time he attacked (see _standing_ink_px).
+var _reference_set: bool = false
 
+@onready var sword: SwordState = $SwordState
 @onready var sprite: Sprite3D = $Sprite
 @onready var char_player: CharacterPlayer = $AnimationPlayer
 @onready var glow: OmniLight3D = $Glow
@@ -203,29 +244,41 @@ func _ready() -> void:
 
 
 func _setup_character() -> void:
-	## Prefer real character art when it exists; otherwise keep the placeholder
-	## billboard so the game is always playable.
-	# Each .json in the art directory becomes a clip on the AnimationPlayer,
-	# which then owns all playback. Empty paths fall back to the shared dir.
+	## Prefer real art when it exists; otherwise keep the placeholder billboard so
+	## the game is always playable. Each .json in the directory becomes a clip on
+	## the AnimationPlayer, which then owns all playback. The DIRECTORY is the
+	## sword state (see SwordState).
+	var dir: String = sword.anim_dir() if sword != null else DEFAULT_ANIM_DIR
 	var loaded: bool = char_player != null and char_player.load_from_dir(
-		DEFAULT_ANIM_DIR, sprite)
-	_attack_anim = _clip_or_empty(attack_anim_path, "attack")
-	_run_anim = _clip_or_empty(run_anim_path, "run")
-	_walk_anim = _clip_or_empty(walk_anim_path, "walk")
-	_idle_anim = _clip_or_empty(idle_anim_path, "idle")
-	_death_anim = _clip_or_empty(death_anim_path, "death")
-	_hit_anim = _clip_or_empty(hit_anim_path, "hit")
-	_jump_anim = _clip_or_empty(jump_anim_path, "jump")
-	_roll_anim = _clip_or_empty(roll_anim_path, "roll")
-	_slide_anim = _clip_or_empty(slide_anim_path, "slide")
+		dir, sprite)
+	_resolve_clips()
 	if not loaded or _idle_anim.is_empty():
 		return
 	# One-shot clips clear the reaction lock themselves.
 	char_player.animation_finished.connect(_on_animation_finished)
-	_reference_ink_px = _standing_ink_px()
-	_current_anim = _idle_anim
-	_apply_clip(_idle_anim)
-	char_player.play_looping(_idle_anim)
+	if sword != null and not sword.changed.is_connected(_on_sword_changed):
+		sword.changed.connect(_on_sword_changed)
+	_refresh_strike_window()
+	# Reached from a sword swap too, which is what un-freezes the sprite after
+	# the old library was thrown away.
+	var start_clip: String = _idle_anim
+	if not is_on_floor() and not _dying and not _jump_anim.is_empty():
+		start_clip = _jump_anim
+	_current_anim = start_clip
+	_apply_clip(start_clip)
+	char_player.play_looping(start_clip)
+
+
+func _refresh_strike_window() -> void:
+	## Keep the strike frame honest against whatever strip is actually loaded.
+	## With 6 drawn frames, frame 3 starts at 2/6 of the clip; current_progress()
+	## divides by (frames - 1), so convert rather than assume.
+	var c: CharacterClip = char_player.clip(_attack_anim)
+	if c == null or c.frame_count <= 1:
+		return
+	var frame: int = clampi(SwordState.hit_frame(sword, attack_hit_frame) - 1,
+		0, c.frame_count - 1)
+	_strike_window = float(frame) / float(c.frame_count - 1)
 
 
 func _clip_or_empty(_path: String, clip_name: String) -> String:
@@ -237,24 +290,48 @@ func _clip_or_empty(_path: String, clip_name: String) -> String:
 	return clip_name
 
 
+func _resolve_clips() -> void:
+	## Bind every animation name to whatever the AnimationPlayer just built.
+	## Called at startup and after a sword swap, because a swap rebuilds the
+	## whole library from the other drawing set.
+	_attack_anim = _clip_or_empty(attack_anim_path, "attack")
+	_run_anim = _clip_or_empty(run_anim_path, "run")
+	_walk_anim = _clip_or_empty(walk_anim_path, "walk")
+	_idle_anim = _clip_or_empty(idle_anim_path, "idle")
+	_death_anim = _clip_or_empty(death_anim_path, "death")
+	_hit_anim = _clip_or_empty(hit_anim_path, "hit")
+	_jump_anim = _clip_or_empty(jump_anim_path, "jump")
+	_roll_anim = _clip_or_empty(roll_anim_path, "roll")
+	_slide_anim = _clip_or_empty(slide_anim_path, "slide")
+
+
 func _standing_ink_px() -> float:
-	## Ink height (in cell pixels) of the character standing upright, shared as
-	## the size reference by every animation.
+	## On-screen height, in reference pixels, of the character STANDING UP.
 	##
-	## Only TIGHT (ink-anchored) batches count. A staged or canvas batch spans
-	## whatever the motion needs - a death fall is taller than the character, a
-	## jump is taller still - so using them as the reference would shrink him.
-	var tallest: float = 0.0
-	for clip_name in [_idle_anim, _run_anim, _walk_anim, _attack_anim, _hit_anim]:
-		var c: CharacterClip = char_player.clip(clip_name)
-		if c == null or c.anchor != "ink":
-			continue
-		tallest = maxf(tallest, float(c.ink_height_px) * c.importer_scale)
-	if tallest <= 0.0:
-		var death: CharacterClip = char_player.clip(_death_anim)
-		if death != null:
-			tallest = float(death.ink_height_px) * death.importer_scale
-	return maxf(1.0, tallest)
+	## This is the single number every clip's pixel_size is derived from, so it
+	## decides the character's size in the world, and it is read exactly once.
+	##
+	## Two ways it has gone wrong, both of which changed his size mid-run:
+	##   * it took the maximum across several clips, so the first attack - whose
+	##     sheet's ink includes the swing arc - grew the "standing height" by 12%
+	##     and shrank idle, walk and run by the same amount;
+	##   * it scanned the clip folder for whatever was tallest, so merely
+	##     IMPORTING a new sheet could resize the character in the next run.
+	##
+	## It now measures the clip that is actually on the sprite, and falls back to
+	## the figure height of the idle clip. Either way it reads
+	## `body_height_px` - the figure with a held blade ignored - never the ink.
+	var c: CharacterClip = char_player.clip(_current_anim)
+	if c == null or c.standing_height_px() <= 0.0:
+		c = char_player.clip(_idle_anim)
+	if c != null and c.standing_height_px() > 0.0:
+		# SOURCE pixels, deliberately NOT multiplied by `importer_scale`:
+		# `metres_per_pixel()` multiplies by it. Doing both here shrank the
+		# character by the importer's scale factor (x1.074) for as long as this
+		# function has existed - he was drawn 1.77 m for a declared 1.90 m, and
+		# every reach and visibility number was 7% off with him.
+		return c.standing_height_px()
+	return 0.0
 
 
 func _apply_clip(clip_name: String) -> void:
@@ -270,11 +347,41 @@ func _apply_clip(clip_name: String) -> void:
 	sprite.hframes = c.frame_count
 	sprite.vframes = 1
 	sprite.region_enabled = false
+	# Size is settled once, from whichever clip loads first (idle, at startup),
+	# and then never recomputed: a clip that arrives later must not be able to
+	# change how big he is.
+	if not _reference_set:
+		_reference_ink_px = _standing_ink_px()
+		_reference_set = _reference_ink_px > 0.0
+	# ONE reference for every clip. A batch drawn at a different zoom then
+	# simply renders at its own size - walk is drawn at 95% of idle's height and
+	# run at 83%, so they appear at 95% and 83%, which is what the drawist drew.
+	#
+	# Do NOT add a per-clip correction on top of this. Handing this call the
+	# clip's OWN height instead of the shared reference makes every clip render
+	# at exactly character_height - the zoom differences vanish and he pops
+	# between sizes at the walk/run threshold. There is no second correction;
+	# one reference is the whole rule.
 	sprite.pixel_size = c.metres_per_pixel(character_height, _reference_ink_px)
 	# Cells differ per animation (and a canvas-anchored jump cell is much
 	# taller), so place the origin from the animation's own ground row instead
 	# of a fixed height. Without this the character sinks into the shelf.
 	sprite.position.y = c.sprite_offset_y(sprite.pixel_size)
+	# Keep his feet on the node origin even when the cell is centred on a sword
+	# rather than on him (see CharacterClip.body_offset).
+	_apply_clip_offset_x(c)
+
+
+func _apply_clip_offset_x(c: CharacterClip) -> void:
+	## Horizontal placement of the billboard, so his FEET sit on `position.x`.
+	##
+	## `flip_h` reflects the cell about the SPRITE's origin, not about his feet,
+	## so a corrected clip is corrected the wrong way the moment he turns: the
+	## flinch, which carries a sword, would drift by 2 x 0.43 m every time a
+	## hound bit him from the other side. Mirroring the shift with the draw is
+	## what makes the offset survive turning around.
+	var side: float = -1.0 if sprite.flip_h else 1.0
+	sprite.position.x = side * c.sprite_offset_x(sprite.pixel_size)
 
 
 func _set_facing(direction: float) -> void:
@@ -289,23 +396,34 @@ func _set_facing(direction: float) -> void:
 	_facing = wanted
 	if sprite != null:
 		sprite.flip_h = wanted < 0.0
+		# Turning changes which side the body's offset is measured from, so the
+		# billboard has to be re-placed or he steps sideways on every turnaround.
+		var c: CharacterClip = null
+		if char_player != null:
+			c = char_player.clip(_current_anim)
+		if c != null:
+			_apply_clip_offset_x(c)
 
 
 func _play_smite_arc() -> void:
-	## The visible swing.
+	## The visible swing, layered on top of the drawing.
 	##
-	## The attack sheet is drawn front-on: shoulders square to the camera, both
-	## arms out symmetrically. Mirroring it for direction achieves nothing,
-	## because the pose has no direction to mirror - so the *strike* is carried by
-	## a burst travelling the way he is facing instead of by the drawing. Fire it
-	## at the start of the swing, where the hit windows are, so the flash and the
-	## knockback are the same event.
+	## The hand-drawn sheet now carries the motion: he winds up, the blade sweeps
+	## a full arc, then he follows through and recovers. The burst is no longer
+	## a substitute for direction (it was, while the sheet was drawn front-on and
+	## was therefore unmirrorable) - it is the spark of the blade meeting
+	## something, so it stays short and sides with the arc rather than becoming a
+	## second animation fighting the first.
+	##
+	## Fire it with the strike window, not at the top of the swing: the flash
+	## should land on the frame the blade is out, or the weapon and the impact
+	## read as two different events.
 	if smite_arc == null:
 		return
 	var dir: float = _attack_facing.x
 	# Sit the burst just in front of the hand, pointing the way he swings. The box
 	# extents are authored in the scene, so they are not restated here.
-	smite_arc.position.x = 0.45 * dir
+	smite_arc.position.x = 0.65 * dir
 	smite_arc.direction = Vector3(dir, 0.0, 0.0)
 	smite_arc.restart()
 	smite_arc.emitting = true
@@ -357,6 +475,23 @@ func try_brace() -> void:
 	_play_reaction(_roll_anim)
 
 
+func toggle_sword() -> void:
+	## Draw or sheathe: speed changes at once, drawings swap in _on_sword_changed().
+	if active and not _dying and sword != null:
+		sword.toggle()
+
+
+func _on_sword_changed(_armed: bool) -> void:
+	## Rebuild every clip from the other drawing set. A reload replaces the whole
+	## library, so anything mid-play is gone: the lock, the strike window and the
+	## swing are cleared, then _setup_character re-binds and re-plays.
+	_reaction_playing = false
+	_pending_window = 0.0
+	_pending_window_clip = ""
+	_setup_character()
+
+
+
 func try_attack() -> void:
 	## Swing. The Sinnerman cannot fight his way out — but he can smite a hound
 	## back to buy a second, which is the only offensive tool in the game.
@@ -365,12 +500,40 @@ func try_attack() -> void:
 	if _is_dashing or _leap_left > 0.0:
 		return
 	_attack_cooldown_left = attack_cooldown
-	_attack_hits_left = 2  # two hit windows across the 13-frame swing
+	# ONE hit window, at the frame the blade actually sweeps through. Two made
+	# the swing feel mushy: a second chance inside the same press rewards
+	# mashing instead of timing.
+	#
+	# With no swing sheet on disk the window has nothing to advance it, so fall
+	# back to a plain timer at the same moment in the swing. Otherwise a missing
+	# or mis-scaled PNG does not merely look wrong - it silently removes the
+	# game's only offensive verb, and the player reports "the sword does nothing"
+	# for a reason nobody finds in the script.
+	if _attack_anim.is_empty():
+		_attack_hits_left = 0
+		_attack_fallback_left = ATTACK_FALLBACK_SECONDS
+	else:
+		_attack_hits_left = 1
+		_attack_fallback_left = 0.0
+	# The swing plays at its drawn rate - 6 frames at 13 fps is 0.46 s, which
+	# matches the 0.45 s cooldown, so the blade is ready as the recovery ends.
+	#
+	# _pending_window is the "stretch this one-shot to N seconds" request that
+	# _retime() sets for the leap, the brace and the dash. It is consumed by the
+	# NEXT reaction played, whatever that is - and the attack used to leave it
+	# alone. So leaping (a 0.55 s window) and then swinging inside that window
+	# stretched the 0.46 s swing to 0.55 s, and bracing first stretched it to
+	# 0.6 s. The swing changed speed depending on what he did a moment earlier.
+	# A swing is a swing: clear the request.
+	_pending_window = 0.0
+	_pending_window_clip = ""
 	# Swing toward the cursor, and freeze that direction for the whole swing:
 	# the hit windows must not wander if the mouse drifts mid-animation.
 	_attack_facing = Vector3(_aim_direction(), 0.0, 0.0)
 	_set_facing(_attack_facing.x)
-	_play_smite_arc()
+	# The sheet now shows the swing, so the spark belongs on the frame the blade
+	# connects rather than at the top of the wind-up - see _apply_attack_hit.
+	_smite_pending = true
 	_play_reaction(_attack_anim)
 
 
@@ -380,6 +543,7 @@ func _retime(clip_name: String, duration: float) -> void:
 	## running animation, and the reaction that starts it is what establishes
 	## which clip is current.
 	_pending_window = duration if not clip_name.is_empty() else 0.0
+	_pending_window_clip = clip_name
 
 
 func brace_fraction() -> float:
@@ -418,11 +582,14 @@ func _play_reaction(clip_name: String) -> void:
 	char_player.play_once(clip_name)
 	# Start playback first, then set the rate: speed_scale belongs to the
 	# AnimationPlayer and is read when the animation runs.
-	if _pending_window > 0.0:
+	# Only stretch the clip the window was declared FOR. Playing a different
+	# reaction must never inherit someone else's timing.
+	if _pending_window > 0.0 and _pending_window_clip == clip_name:
 		char_player.pin_to_window(clip_name, _pending_window)
 	else:
 		char_player.reset_timing(clip_name)
 	_pending_window = 0.0
+	_pending_window_clip = ""
 
 
 func _on_animation_finished(_anim_name: String) -> void:
@@ -439,9 +606,19 @@ func _on_animation_finished(_anim_name: String) -> void:
 
 
 func play_hit(from_position: Vector3) -> void:
-	## Flinch away from whatever just hit us. The art is drawn facing left (like
-	## the hounds), so mirror it while the knockback pushes us to the right.
-	if _hit_anim == null:
+	## Flinch, turned toward whatever just hit us.
+	##
+	## Every strip is drawn facing RIGHT - including this one, where the sword
+	## arm is raised across to the screen-left, the same convention as the swing's
+	## wind-up. So facing the attacker is the unmirrored draw when he is hit from
+	## the right, and it keeps the blade between him and the blow.
+	##
+	## Two things were wrong here before the hand-drawn flinch arrived:
+	##   * `_hit_anim == null` - it is a String, and a String is never null, so
+	##     the guard never fired and the function always ran;
+	##   * the comment claimed the art faced left (a copy of the hound's rule),
+	##     which would have mirrored the wrong way round if the guard ever worked.
+	if _hit_anim.is_empty():
 		return
 	var push: Vector3 = global_position - from_position
 	push.y = 0.0
@@ -472,11 +649,20 @@ func play_dash_visual() -> void:
 
 
 func play_death() -> void:
-	## Collapse. Locks the player out of walk/idle switching until reset.
+	## Collapse, drop the sword, and stay down. Locks the player out of walk/idle
+	## switching until reset.
+	##
+	## The sheet is eight hand-drawn frames: he reels, folds, hits the ground and
+	## the sword leaves his hand and stands up in it. It plays at its drawn rate -
+	## main.gd waits `death_panel_delay` before the panel so the whole fall is
+	## seen, and check_strips.py holds those two numbers together.
 	if _death_anim.is_empty():
 		return
 	_dying = true
 	_reaction_playing = false
+	# A death while a leap or a swing was mid-window must not leave that request
+	# armed: it would be consumed by the first reaction after a restart.
+	_pending_window = 0.0
 	_current_anim = _death_anim
 	_apply_clip(_death_anim)
 	char_player.play_once(_death_anim)
@@ -496,7 +682,10 @@ func reset_player(spawn_position: Vector3) -> void:
 	_brace_cooldown_left = 0.0
 	_attack_cooldown_left = 0.0
 	_attack_hits_left = 0
+	_attack_fallback_left = 0.0
 	_attack_facing = Vector3.RIGHT
+	_smite_pending = false
+	_pending_window = 0.0
 	_invuln_time_left = spawn_grace_time
 	_knockback = Vector3.ZERO
 	_squash = 1.0
@@ -534,20 +723,22 @@ func _process(_delta: float) -> void:
 		_jump_buffer_left = jump_buffer_time
 	# The four verbs, each read through its own action. The fallback key comes
 	# from VERB_KEYS, so it can never disagree with the InputMap binding.
-	if _just_pressed("leap", _verb_fallback_key("leap")):
+	if _just_pressed("leap", _verb_key("leap")):
 		try_leap()
-	if _just_pressed("brace", _verb_fallback_key("brace")):
+	if _just_pressed("brace", _verb_key("brace")):
 		try_brace()
-	if _just_pressed("dash", _verb_fallback_key("dash")):
+	if _just_pressed("dash", _verb_key("dash")):
 		try_dash()
-	if _just_pressed("attack", _verb_fallback_key("attack")):
+	if _just_pressed("attack", _verb_key("attack")):
 		try_attack()
+	if _just_pressed("sheath", _verb_key("sheath")):
+		toggle_sword()
 	# Remember the fallback keys so a held key only fires once.
 	for action: String in VERB_KEYS:
-		if InputMap.has_action(action):
-			_verb_held.erase(action)
+		if KeyBindings.held_now(action, _verb_key(action)):
+			_verb_held[action] = true
 		else:
-			_verb_held[action] = Input.is_physical_key_pressed(_verb_fallback_key(action))
+			_verb_held.erase(action)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -722,10 +913,11 @@ func _physics_process(delta: float) -> void:
 		if trail != null:
 			trail.emitting = true
 	else:
-		var input_dir: Vector2 = _get_input_direction()
+		var input_dir: Vector2 = KeyBindings.horizontal()
 		# Bracing plants him: the guard buys time, it must not also be a
 		# free sprint with i-frames bolted on.
-		var speed: float = move_speed * (brace_move_scale if _brace_left > 0.0 else 1.0)
+		var weight: float = sword.speed_scale() if sword != null else 1.0
+		var speed: float = move_speed * weight * (brace_move_scale if _brace_left > 0.0 else 1.0)
 		# Ground control is crisp, air control is weaker: you commit to a jump.
 		var control: float = 1.0 if is_on_floor() else 0.72
 		velocity.x = input_dir.x * speed * control + _knockback.x
@@ -759,16 +951,28 @@ func _physics_process(delta: float) -> void:
 		# The AnimationPlayer advances the frames; only the presentation (lean,
 		# cadence, stride bob) is left for the gait pass.
 		_update_gait(planar_speed, delta)
-	# Two strike windows land mid-swing (frames ~5 and ~9 of 13).
+	# The strike lands once, on the frame the blade sweeps through - see
+	# attack_hit_frame, which is measured against the loaded strip.
 	if _attack_hits_left > 0 and _current_anim == _attack_anim:
 		# Read the frame the AnimationPlayer is actually showing; the strike
 		# windows are fractions of this clip.
 		var progress: float = char_player.current_progress(_attack_anim)
-		var expected: int = 2 - _attack_hits_left
-		var window: float = 0.34 + 0.3 * expected
+		# One window, on the frame the blade actually sweeps through.
+		#
+		# This is read from the drawn art, not chosen: the hand-drawn swing is
+		# six frames - wind up, wind up, THE ARC, follow through, follow
+		# through, recover - so the arc is frame 3 of 6 and the strike lands when
+		# playback enters it. A fixed 0.42 was tuned against the old 13-frame
+		# placeholder strip and landed a full frame late on this one.
+		var window: float = _strike_window
 		if progress >= window:
 			_attack_hits_left -= 1
-			_apply_attack_hit()
+			_strike()
+	elif _attack_fallback_left > 0.0:
+		# No sheet: land the blow on a timer at the same point in the swing.
+		_attack_fallback_left -= delta
+		if _attack_fallback_left <= 0.0:
+			_strike()
 	elif sprite != null:
 		# Placeholder art only: squash/stretch + a slight hop while dashing.
 		var s: float = lerpf(1.0, _squash, 0.8)
@@ -895,12 +1099,24 @@ func _movement_anim(speed: float) -> String:
 	return _run_anim
 
 
+func _strike() -> void:
+	## The moment the blade connects: the burst and the hit are one event.
+	_apply_attack_hit()
+	if _smite_pending:
+		_smite_pending = false
+		_play_smite_arc()
+
+
 func _apply_attack_hit() -> void:
 	## One strike: everything close and roughly ahead gets knocked back.
 	# The billboard faces the camera, so "ahead" is along X in screen terms,
 	# frozen at the moment of the swing.
 	var facing: Vector3 = _attack_facing
 	var struck := 0
+	# The one thing the sword buys: sheathed, a swing is an empty hand. It still
+	# connects - the shove reads and the hound flinches - but nothing dies, so a
+	# "safe" run with the blade away can never clear a wave.
+	var armed: bool = SwordState.armed_now(sword)
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var hound := node as Enemy
 		if hound == null or not hound.active:
@@ -912,6 +1128,13 @@ func _apply_attack_hit() -> void:
 			continue
 		if distance > 0.01 and to_hound.normalized().dot(facing) < -0.35:
 			continue  # behind the swing
+		# A killed hound is not knocked anywhere - it is gone, and main.gd pays
+		# a soul for it. Leaving a corpse that still collides would let the
+		# player hide behind the bodies of what he just killed.
+		if armed and hound.hurt(attack_damage, global_position.x,
+				attack_knockback, attack_stun_time):
+			struck += 1
+			continue
 		var push: Vector3 = facing if distance <= 0.01 else to_hound.normalized()
 		hound.knock(push * attack_knockback, attack_stun_time)
 		struck += 1
@@ -961,60 +1184,17 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 	sprite.rotation.z = _lean
 
 
-func _verb_fallback_key(action: String) -> Key:
+func _just_pressed(action: String, fallback_key: Key = KEY_NONE) -> bool:
+	## Actions registered at runtime by main.gd. Run this scene alone (F6) and
+	## the InputMap is empty, so the physical key stands in. See KeyBindings.
+	return KeyBindings.just_pressed(action, fallback_key, _verb_held)
+
+
+func _verb_key(action: String) -> Key:
 	## The verb's fallback key as a `Key`; an uncast read raises
 	## INT_AS_ENUM_WITHOUT_CAST where it meets the parameter.
 	return VERB_KEYS[action] as Key
 
 
-func _just_pressed(action: String, fallback_key: Key = KEY_NONE) -> bool:
-	## Actions are registered at runtime by main.gd. If this scene is run on its
-	## own (F6) the Input Map is empty, so fall back to the physical key — the
-	## same belt-and-braces approach the movement keys already use.
-	if InputMap.has_action(action):
-		return Input.is_action_just_pressed(action)
-	if fallback_key == KEY_NONE:
-		return false
-	# `fallback_key` is already declared `Key`, so it needs no cast here. The cast
-	# belongs at the point the Dictionary is read, in _verb_fallback_key().
-	var held: bool = _verb_held.get(action, false)
-	return Input.is_physical_key_pressed(fallback_key) and not held
-
-
 func _set_sprite_alpha(a: float) -> void:
-	if sprite == null:
-		return
-	var c: Color = sprite.modulate
-	c.a = a
-	sprite.modulate = c
-
-
-func _get_input_direction() -> Vector2:
-	## Horizontal input, -1..1.
-	##
-	## ONLY the X axis. W/S and the arrow keys are listed in `move_up` /
-	## `move_down` for a future vertical mode, but this is a side-scroller: Y is
-	## owned by gravity. Reading a Y direction here and then ignoring it was
-	## harmless, but it did cost one real bug - diagonal input was normalised,
-	## which SLOWED diagonal movement. Jumping while running gave
-	## `normalize(1, -1).x = 0.707`, so he lost 29% of his speed in the air, while
-	## A+W on the ground still ran at full speed. Normalising a 1-D value is
-	## always wrong, so there is nothing left to normalise.
-	var dir := Vector2.ZERO
-	if _pressed("move_left", KEY_A, KEY_LEFT):
-		dir.x -= 1.0
-	if _pressed("move_right", KEY_D, KEY_RIGHT):
-		dir.x += 1.0
-	return dir
-
-
-func _pressed(action: String, ...keys: Array) -> bool:
-	## An InputMap action if it exists, otherwise the physical keys it stands in
-	## for. Either way the answer is "is this held", never doubled - the old code
-	## checked both and added 1.0 twice for the same physical key.
-	if InputMap.has_action(action) and Input.is_action_pressed(action):
-		return true
-	for key in keys:
-		if Input.is_physical_key_pressed(key as Key):
-			return true
-	return false
+	SpriteTint.set_alpha(sprite, a)

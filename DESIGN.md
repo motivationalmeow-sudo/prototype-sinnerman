@@ -2,11 +2,12 @@
 
 ## Pitch
 
-A tiny roguelike chase-escape game about the song **“Sinnerman”**
-(Nina Simone / traditional spiritual). You are the Sinnerman,
-fleeing across a flooded rock shelf while the hounds close in.
-You cannot fight. You can only run, hide, and dash — and every
-run deals you a new floor.
+A tiny roguelike about the song **“Sinnerman”**
+(Nina Simone / traditional spiritual). You are the Sinnerman, crossing a
+broken rock shelf while the hounds close in. For a long time the answer was
+only *run*. It is not any more: you carry a sword, the hounds die, and the
+rooms have to be cleared before the gate at the far end will let you out.
+Every run deals a new floor.
 
 > *“Oh, Sinnerman, where you gonna run to?”*
 
@@ -60,9 +61,9 @@ Paper Mario* trick:
 | *Run to the rock to hide your face* | Rocks are obstacles that block hounds; breaking line-of-chase behind a rock is your main defensive tool. |
 | *Run to the sea* | The arena is a sea-flooded rock shelf; the sea is the border (walls). |
 | *Run to the devil* | The hounds are devil-hounds; each touch costs a heart. |
-| *Run to the Lord* | The portal (top of the floor) is the escape — it opens only after you gather souls. |
-| *Where you gonna run to?* (repeated, accelerating) | Waves of hounds, speeding up the longer the run lasts. The pressure never stops. |
-| *Sinnerman, where you gonna run to?* | The whole game: a pure chase. No combat, only movement mastery. |
+| *Run to the Lord* | The gate at the far end is the escape — and it opens only when the last hound of the last wave is dead. You do not buy your way out; you earn it. |
+| *Where you gonna run to?* (repeated, accelerating) | Four waves, each longer than the last, arranged on a golden-ratio ramp. The question gets louder, then stops. |
+| *Sinnerman, where you gonna run to?* | The answer the game gives back: **you don't.** The last room is the one you stand in. |
 
 ## Framing (why the camera looks like that)
 
@@ -75,32 +76,90 @@ foreshorten badly and shrinks characters by ~40%. The trade is a little
 more sky and a little more visible wall — which is exactly the diorama
 look we want.
 
-## Core loop (one floor, ~2–4 minutes)
+## Core loop (one floor, ~2.5–3 minutes)
 
-1. **Dealt:** rocks, souls, and hound spawns are placed procedurally.
-2. **Run:** weave between rocks, collect souls, manage dash cooldown.
-3. **Pressure:** hound waves arrive; their speed scales with run time.
-4. **Open:** at 5 souls the portal opens (audio + message cue).
-5. **Escape or die:** touch the portal to win, or lose 3 hearts and die.
-6. **Re-deal:** press R — a new floor, new layout, same rules.
+1. **Dealt:** the corridor is fixed; rocks, soul spots and hearts are shuffled.
+2. **Walk:** cross a broken corridor, collect what is on the way.
+3. **Fight:** enter a room and a wave arrives — all of it, from the far side,
+   at once. Kill it with the sword, or run and come back for the ones that
+   chased you.
+4. **Sheathe:** `X` puts the sword away for 1.10× speed at the cost of every
+   kill. The corridor is the obvious place for it - the bonus is worth having
+   when there is ground to cover, and worthless in a room where the wave has to
+   die. It is not a way to skip combat: sheathed, a swing still connects but
+   nothing dies, so the gate stays shut until he draws.
+5. **Choose:** between rooms, a shrine sells one thing — a heart now (3 souls)
+   or a blade that kills a hound in one swing instead of two (6 souls). Never
+   both. One sharpen step, not a ladder: at 2 damage every hound is already a
+   single swing, so a second step would cost six souls and change nothing.
+6. **Repeat** three times, each room longer than the last.
+7. **Open:** the last hound of the last wave dies, the gate opens, you walk out.
+8. **Re-deal:** press R — new rocks, new souls, same rooms.
    Best souls / fastest escape persist between runs.
+
+## The vertical slice: four rooms and a golden-ratio spine
+
+This is the design centre of the current build, and it is checked in code, not
+just asserted here.
+
+| Room | Wave | Hounds | Target length |
+|---|---|---|---|
+| 1 | The Threshold | 2 (none swift) | 16 s |
+| 2 | The Crossing | 3 (1 swift) | 22 s |
+| 3 | The Narrowing | 4 (2 swift) | 31 s |
+| 4 | The Gate | 6 (3 swift) | 43 s |
+
+* **Length is a geometric ramp at 1.386×**, not at φ — and the difference is
+  the whole point. For four equal-ratio stages the climax sits at
+  `(1 + r + r²) / (1 + r + r² + r³)` of the total, which equals the golden
+  section only when `r = 1.3858`. Writing 20/25/32/40 and calling it "φ apart,
+  climax at 61.8%" was wrong twice over; the numbers now follow from the
+  constraint rather than from a guess.
+* **The climax is at 61.8%.** The last room begins at the golden section of the
+  level's length, so the peak of the pressure curve and the position of the
+  goal are the *same moment*. The gate is the release, not an epilogue.
+* **The corridor is the valley.** No hounds spawn between rooms. Without that
+  rest, four rising lengths would be one unbroken climb, and a curve with no
+  valley has nothing to climb out of.
+* **Swift hounds are seasoning.** They run 22% faster than the player, so they
+  cannot be outrun — they exist to make the sword mandatory rather than
+  optional. They arrive with wave 2 (never wave 1) and never fill a whole wave;
+  an all-swift wave is a damage race, not a fight.
+* **The wave arrives at once**, from the far side of the room. An earlier
+  draft trickled hounds in over the target length, which made those lengths
+  decorative: a wave could not end before its own timer did, so the dramatic
+  time was set by a clock instead of by play. Placing the whole group up front
+  means a good player is genuinely faster, and the pacing lives in the hounds'
+  approach and bite cycle where it can be felt.
+* **`tools/check_waves.py`** parses `WAVES` out of `wave_director.gd` and fails
+  on any of the above. A design rule that nothing checks is a sentence in a
+  comment — this project has paid for that lesson more than once.
 
 ## Roguelike elements (tiny scope, on purpose)
 
-- **Procedural floor per run** — rock layout, soul positions, hound
-  spawn edges, and per-hound speed variance are all random.
+- **Procedural floor per run** — rock layout, soul and heart positions and
+  per-hound speed variance are all random. The *corridor* is authored (it is
+  the jump course, and it has to be the same one every time so it can be
+  learned); the arrangement on it is not.
 - **Permadeath** — death ends the run; the next run is a new floor.
-- **Escalation within a run** — hound speed and spawn rate ramp.
+- **Escalation within a run** — four fixed waves on a φ ramp, plus a build
+  choice at each shrine that only ever gets partly spent.
 - **Persistent bests** — best souls, fastest escape, wins
   (`user://sinnerman_save.cfg`).
 - **No meta-progression yet** — deliberately. First: is the chase fun?
 
 ## Controls & feel
 
-- WASD/arrows move; mouse aims; click/Space dashes toward the mouse.
+- A/D or arrows move; Space jumps; Shift or left click dashes; E or right
+  click leaps; Q braces; F swings the sword. R restarts.
+- **Aim is his facing, not the cursor.** In profile there is no ground plane to
+  raycast onto, so every verb goes the way he is looking.
 - Dash = speed burst + i-frames (you slip *past* hounds, not through damage).
 - Knockback + blink on hit, so damage reads clearly.
 - Hounds wobble and separate, so they feel like a pack, not a blob.
+- **Every hound telegraphs**: a crouch and flaring eyes for 0.45 s before the
+  bite. Hitting it during that window cancels the bite. That single rule is what
+  turns "stand and fight" from a gamble into a decision.
 
 ## Scope: tiny prototype (this version)
 
@@ -129,28 +188,47 @@ look we want.
   `preview_level.py` both enforce that the camera actually looks down the
   corridor, because a mis-pitched camera renders an empty frame while the HUD
   still draws, which looks exactly like "the character is not visible".
-- Spawn rules: hounds never spawn within 4.5 m of the player
-  (`ENEMY_SPAWN_MIN_DISTANCE`), and a run starts with 1.4 s of grace
-  (`spawn_grace_time`). Before this, a south-edge spawn could kill you in ~2 s.
+- Spawn rules: hounds are placed on the far side of the room from the player,
+  never inside a ledge and never over a gap — `wave_director.gd::_spawn_point`
+  walks the spawn back toward the arena centre until `level.is_solid_at()`
+  says there is floor, then stands the hound on `level.ground_height_at()`.
+  The first version hard-coded y = 0.4 and dropped half the wave inside
+  blocks or into pits. A run also starts with 1.4 s of grace
+  (`spawn_grace_time`).
+- **A wave can never be unclearable.** The liveness count is read from the
+  scene each frame rather than kept by tallying death signals: a hound that
+  falls out of the world frees itself *without* emitting `died`, and a
+  signal-only count would sit at one forever — a gate that never opens, in a
+  level that can never be finished.
 
 ## Roadmap (in order)
 
-1. **Feel pass:** dash trail, screen shake, hit flash, hound growl SFX.
-2. **Hound variety:** a fast “runner” hound and a slow “brute” that
-   needs a longer dash gap.
-3. **More floors:** after escaping, deal floor 2 with more rocks /
-   more souls required. Floor counter in HUD.
-4. **Sprite art:** paint over the generated PNGs (or import your own)
-   (keep polygons as shadows/fallbacks).
-5. **Soundtrack:** a simple loop (drums + piano stab, nod to the song)
+1. **The rest of the art.** The sword swing (six profile frames) and the death
+   (eight, ending with the sword stuck in the ground) are in. The rest follow
+   the same path, and `check_strips.py` refuses a batch that would resize the
+   character or over-match an old drawing.
+   **The gap to close:** idle, walk, jump, roll and slide are still drawn
+   empty-handed, so the sword materialises when he swings. A redraw of those
+   six with the sword held removes it. The gate prints the split every run.
+2. **What is behind the gate.** Deliberately undefined. The slice ends when
+   the gate opens; that is the right place to stop and decide whether floor 2
+   is a new corridor, a boss, or a run summary.
+3. **Length.** Walking dominates the 2.5–3 minutes, not fighting. If the slice
+   should hold attention for longer, more hounds per room is the cheaper lever
+   than more corridor.
+5. **Sprite art:** the hand-drawn sheets replace the generated placeholders as
+   they arrive, one batch at a time (the generated PNGs stay as fallbacks).
+6. **Soundtrack:** a simple loop (drums + piano stab, nod to the song)
    via generated audio or imported tracks.
-6. **Meta-progression:** unlockable dash upgrade / extra heart
-   between runs (roguelike staple) — only if the core chase is fun.
-7. **Export:** Windows/Linux/macOS presets, icon, versioning.
+7. **Meta-progression:** unlockable dash upgrade / extra heart
+   between runs (roguelike staple) — only if the core fight is fun.
+8. **Export:** Windows/Linux/macOS presets, icon, versioning.
 
 ## Open questions for the next session
 
-- Should the player get a *shout* (short-range knockback) as a
-  last-resort tool, or stay pure-runner?
-- Portal at the top every floor, or random edge?
+- Does the shrine belong *before* the room it prepares you for (current) or
+  *after* it, as a reward? Before makes it a plan; after makes it a payout.
+- Three hearts and a 3/6-soul price ladder is one dial. If playtests say the
+  fight is too punishing, cheapening the mend is a smaller change than
+  weakening the hounds.
 - Co-op / versus later, or stay solo?

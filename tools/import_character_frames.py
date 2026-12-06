@@ -50,6 +50,15 @@ OUT_DIR = ROOT / "assets" / "sprites" / "character"
 # Every animation is resampled to the same body height so the character does
 # not change size when the animation changes: ~1.62 m of ink at 0.0086 m/px.
 TARGET_INK_HEIGHT = 188
+# How close to the artist's baseline a frame must be to count as touching the
+# ground, in SOURCE pixels. Ink noise and anti-aliasing are 1-2 px; a run
+# cycle's flight frames are 18-19 px clear of it.
+CONTACT_TOLERANCE = 4
+FIGURE_EROSION_PX = 3
+# Half-width of the column band the figure is measured in, as a fraction of the
+# cell width. Wide enough for a head and shoulders, narrow enough to exclude a
+# sword held out to the side.
+FIGURE_BAND_FRACTION = 0.20
 PADDING = 12
 
 
@@ -65,7 +74,7 @@ def _ground_row(args, cell_h: int, top: int, bottom: int, scale: float) -> int:
     if args.anchor == "staged":
         # top is exactly `up` rows above the baseline
         return int(round(PADDING + (args.baseline - top) * scale))
-    # ink: the cell bottom padding is the baseline
+    # ink / baseline: the cell bottom padding is the baseline
     return cell_h - PADDING
 
 
@@ -73,10 +82,15 @@ def ink_bbox(image: Image.Image) -> tuple[int, int, int, int] | None:
     return image.convert("RGBA").getbbox()
 
 
-def load_batch(source: Path, pattern: str) -> list[Image.Image]:
+def load_batch(source: Path, pattern: str, exact: int = 0) -> list[Image.Image]:
     files = sorted(source.glob(pattern), key=natural_key)
     if not files:
         sys.exit(f"no files matching {pattern!r} in {source}")
+    if exact and len(files) != exact:
+        sys.exit(
+            f"{pattern!r} matched {len(files)} files but --exact says {exact}: "
+            + ", ".join(f.name for f in files[:6])
+            + (" ..." if len(files) > 6 else ""))
     frames = []
     for f in files:
         img = Image.open(f).convert("RGBA")
@@ -85,6 +99,146 @@ def load_batch(source: Path, pattern: str) -> list[Image.Image]:
         frames.append(img)
     print(f"  loaded {len(frames)} frames: {files[0].name} ... {files[-1].name}")
     return frames
+
+
+def _erode(mask, radius: int):
+    """Shrink a boolean mask by `radius` px (4-neighbour)."""
+    m = mask.copy()
+    for _ in range(radius):
+        n = m.copy()
+        n[1:, :] &= m[:-1, :]
+        n[:-1, :] &= m[1:, :]
+        n[:, 1:] &= m[:, :-1]
+        n[:, :-1] &= m[:, 1:]
+        m = n
+    return m
+
+
+def figure_height_px(cells: list[Image.Image], ground_row: int, cell_w: int) -> int:
+    """Height of the FIGURE above its feet, ignoring anything it holds.
+
+    `ink_height_px` is the bounding box of everything drawn. That is the right
+    number for framing a cell and the wrong number for deciding how tall the
+    character is, because the sword is held above his head: the armed idle's ink
+    top is the BLADE TIP (a 4-px sliver 108 px left of his feet), and using it
+    would claim he is 12% taller than he is - so he would be shrunk 12% to
+    compensate, permanently, in every animation.
+
+    Two things are needed together, and each alone is wrong:
+      * a narrow COLUMN BAND around his feet. In the idle the blade is held out
+        to the side and leaves the band; in the jump he raises his fist, which
+        is thick enough to survive erosion but is also off-centre;
+      * EROSION, because the jump sheet holds the sword across his shoulder,
+        straight through the columns his head is in - and a 2-3 px outline is
+        deleted by it while his head and torso are not.
+
+    Together they give a number that agrees across every standing pose:
+    attack 190, jump 188, idle 186, walk 176. Crouched clips (roll, slide) and
+    the death - which lies down - measure short, and are meant to.
+    """
+    import numpy as np
+
+    heights: list[int] = []
+    for cell in cells:
+        mask = np.array(cell.convert("RGBA").split()[3]) > 40
+        solid = _erode(mask, FIGURE_EROSION_PX)
+        rows = np.where(solid.any(axis=1))[0]
+        if rows.size == 0:
+            continue
+        feet = np.where(solid[rows.max() - 6:rows.max() + 1].any(axis=0))[0]
+        if feet.size == 0:
+            continue
+        centre = (int(feet.min()) + int(feet.max())) // 2
+        half = max(4, int(cell_w * FIGURE_BAND_FRACTION))
+        band = solid[:, max(0, centre - half):min(solid.shape[1], centre + half)]
+        top = np.where(band.any(axis=1))[0]
+        if top.size:
+            heights.append(int(rows.max()) - int(top.min()))
+    if not heights:
+        return 0
+    heights.sort()
+    # The MEDIAN frame, not the tallest. The tallest frame is not the most
+    # upright one - it is whichever frame swung the blade through the band
+    # (attack frame 3 measures 266 px of "figure" for a 190 px body). The median
+    # survives a single frame's blade or a tuck.
+    return int(heights[len(heights) // 2])
+
+
+# How many rows above a frame's lowest ink define its ground contact.
+#
+# This has to be ONE number, shared by the importer and every gate that
+# re-measures the result. It was 6 in the importer and 7 in check_strips, and
+# the two disagreed by 1.5% of a cell on the slide - a "failure" invented by two
+# slightly different definitions of the same word, not a defect in the art.
+CONTACT_ROWS = 7
+
+
+def contact_centre(cell: Image.Image) -> float | None:
+    """x of the ink resting on the ground in this cell, or None if empty.
+
+    The lowest rows are used rather than the feet, because during a tumble or a
+    slide there is no upright foot to measure - the thing touching the floor is
+    a shoulder, a hip, an outstretched leg. Whatever is lowest is what the
+    ground holds up, and that is what must be anchored.
+    """
+    alpha = cell.split()[3]
+    bbox = alpha.getbbox()
+    if bbox is None:
+        return None
+    xs: list[int] = []
+    for y in range(max(0, bbox[3] - CONTACT_ROWS), bbox[3]):
+        for x in range(bbox[0], bbox[2]):
+            if alpha.getpixel((x, y)) > 40:
+                xs.append(x)
+    if not xs:
+        return None
+    return (min(xs) + max(xs)) / 2.0
+
+
+def cell_body_offset(cells: list[Image.Image], cell_w: int) -> float:
+    """Body displacement in the finished cell, as a fraction of cell width."""
+    centres = [c for c in (contact_centre(cell) for cell in cells) if c is not None]
+    if not centres:
+        return 0.0
+    centres.sort()
+    return (centres[len(centres) // 2] - cell_w / 2.0) / float(cell_w)
+
+
+def feet_centre(frames: list[Image.Image]) -> tuple[float, float]:
+    """Source x of the character's feet, plus how far the frames disagree.
+
+    The cell is centred on its CROP, and the crop is the union of every frame's
+    ink. That is only the same as "centred on the character" while the
+    character is the widest thing in the picture. Give him a sword and it stops
+    being true: the hit sheet's crop is dominated by a blade held out to the
+    left, so the middle of the cell is not the middle of him, and he jumps
+    sideways by 0.43 m the moment the hit clip plays.
+
+    Rather than re-frame the art (which would change the cell size of every
+    sheet and the scale that goes with it), the offset is MEASURED and written
+    into the JSON, and the runtime subtracts it. The feet are what stay put.
+    """
+    centres: list[float] = []
+    for frame in frames:
+        box = ink_bbox(frame)
+        if box is None:
+            continue
+        alpha = frame.convert("RGBA").split()[3]
+        width = frame.width
+        rows = [y for y in range(box[3] - 6, box[3] + 1) if y < frame.height]
+        xs: list[int] = []
+        for y in rows:
+            for x in range(box[0], box[2]):
+                if alpha.getpixel((x, y)) > 40:
+                    xs.append(x)
+        if not xs:
+            continue
+        centres.append((min(xs) + max(xs)) / 2.0)
+    if not centres:
+        return (frames[0].width / 2.0, 0.0)
+    centres.sort()
+    mid = centres[len(centres) // 2]
+    return (mid, max(centres) - min(centres))
 
 
 def common_crop(frames: list[Image.Image]) -> tuple[int, int, int, int]:
@@ -120,19 +274,47 @@ def main() -> int:
                          "the tight version: the batch's ink box extended to "
                          "the baseline, placed exactly, so relative staging is "
                          "kept without a full-canvas quad.")
-    ap.add_argument("--align", default="bottom", choices=["bottom", "union"],
+    ap.add_argument("--align", default="bottom",
+                    choices=["bottom", "union", "baseline"],
                     help="'+ bottom': each frame's lowest ink sits on the cell "
                          "bottom (feet stay planted when a character falls over); "
-                         "'union': one shared box (safer for pure in-place motion)")
+                         "'union': one shared box (safer for pure in-place motion); "
+                         "'baseline': every frame is measured against the "
+                         "artist's baseline, so a frame drawn clear of the ground "
+                         "stays in the air instead of being dropped onto it")
+    ap.add_argument("--airborne", default="",
+                    help="comma-separated 1-based frames that are drawn OFF the "
+                         "ground (a run cycle's flight frames). Only read by "
+                         "--align baseline, and refused by the others: dropping "
+                         "an airborne frame onto the ground row is what would "
+                         "otherwise make a run cycle bob as if it were limping.")
     ap.add_argument("--baseline", type=int, default=360,
                     help="row where the character's feet rest in the source art "
                          "(default 360, shared by all batches)")
+    ap.add_argument("--exact", type=int, default=0,
+                    help="fail unless the pattern matches exactly N files. A "
+                         "re-drawn batch usually lands beside the old drawings "
+                         "under the same name, so an over-broad glob silently "
+                         "imports two different characters into one clip "
+                         "(death (*).png matched 13 files: 8 new and 5 old).")
+    ap.add_argument("--weapon", choices=["yes", "no"], default=None,
+                    help="whether the batch is drawn holding a weapon. This is "
+                         "the one fact about a batch that CANNOT be measured: a "
+                         "raised blade and a wide stance look the same to any "
+                         "ink statistic that also has to call a crouch a crouch. "
+                         "Recorded so the build can warn about the pop between "
+                         "armed and empty-handed clips.")
     ap.add_argument("--trim", type=int, default=0,
                     help="frames to drop from the end (e.g. hold frames)")
     args = ap.parse_args()
 
+    if args.airborne and args.align != "baseline":
+        sys.exit("--airborne only means something with --align baseline; "
+                 "'bottom' deliberately drops every frame onto the ground and "
+                 "'union' holds one shared box, so honouring it there would be "
+                 "a lie about what was measured")
     source = Path(args.source).expanduser()
-    frames = load_batch(source, args.pattern)
+    frames = load_batch(source, args.pattern, args.exact)
     if args.trim > 0:
         frames = frames[: len(frames) - args.trim]
         print(f"  trimmed {args.trim} trailing frame(s); {len(frames)} remain")
@@ -186,6 +368,26 @@ def main() -> int:
                 Image.LANCZOS)
             cell = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
             cell.alpha_composite(resized, (PADDING, PADDING))
+        elif args.align == "baseline":
+            # Place by the artist's baseline, not by this frame's lowest pixel.
+            # A run cycle alternates contact frames (a foot on the ground) with
+            # flight frames (both feet off it), and the difference between the
+            # two IS the animation. Gaps of one or two pixels are just ink
+            # noise, so a frame within CONTACT_TOLERANCE of the baseline is
+            # treated as contact and sat on it.
+            fy0, fy1 = ink_bbox(frame)[1], ink_bbox(frame)[3]
+            lift_src = max(0, args.baseline - fy1)
+            lift = 0 if lift_src <= CONTACT_TOLERANCE else int(round(lift_src * scale))
+            placed = frame.crop((left, fy0, right, fy1))
+            resized = placed.resize(
+                (max(1, int(round((right - left) * scale))),
+                 max(1, int(round((fy1 - fy0) * scale)))), Image.LANCZOS)
+            cell = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
+            cell.alpha_composite(
+                resized, (PADDING, cell_h - PADDING - lift - resized.height))
+            if args.airborne:
+                print(f"  frame {i}: {'airborne' if lift else 'contact'}"
+                      f" ({lift} px above the ground row)")
         elif args.align == "bottom":
             # Horizontal: keep the batch's shared x range so a fall to the left
             # reads as one movement. Vertical: put THIS frame's ink bottom on the
@@ -230,11 +432,23 @@ def main() -> int:
         "cell_width": cell_w,
         "cell_height": cell_h,
         "source_crop": [left, top, right, bottom],
+        # Where the character's feet sit in the cell, as a fraction of the cell
+        # width from its centre. The runtime shifts the billboard by this so he
+        # stays on his node origin even when a held weapon makes the crop
+        # lopsided. 0 means "already centred".
+        "body_offset": round(cell_body_offset(cells, cell_w), 5),
+        "feet_spread_px": round(feet_centre(frames)[1], 2),
         "ink_height_px": int(ink_h),
+        # Height of the FIGURE, ignoring anything held out to the side (see
+        # figure_height_px). This, not the ink, is what the character is sized
+        # by, so a sword in a pose cannot change how big he is.
+        "body_height_px": figure_height_px(
+            cells, _ground_row(args, cell_h, top, bottom, scale), cell_w),
         # Row inside the cell (px from the top) where the character's feet rest.
         # The sprite is centred on its origin, so the player script uses this to
         # put the feet on the ground for EVERY cell size.
         "ground_row_px": _ground_row(args, cell_h, top, bottom, scale),
+        "weapon": args.weapon == "yes",
         "anchor": args.anchor,
         "align": args.align,
         "scale": round(scale, 6),

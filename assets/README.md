@@ -130,21 +130,116 @@ sits each frame on the bottom padding so the feet stay planted.
 
 | animation | frames | fps | trigger |
 |---|---|---|---|
-| idle | 4 | 6 (loop) | standing still |
-| walk | 8 | 12 (loop) | moving slowly; 0.667 s cycle |
-| attack | 13 | 16 | **F** (combat still undesigned) |
-| hit | 3 | 12 | damage taken, flips with knockback |
-| death | 5 | 10 | HP reaches 0 |
-| jump | 8 | 14 | imported with `--anchor staged`; not yet bound to gameplay |
+| idle | 4 | 6 (loop) | standing still; **armed** - the sword is held ready, 0.667 s loop |
+| walk | 8 | 12 (loop) | moving slowly; **armed**. 0.667 s cycle |
+| attack | 6 | 13 | **F**; strike lands on frame 3 of 6 (0.462 s swing) |
+| hit | 3 | 12 | damage taken; turns to face the blow, 0.25 s |
+| death | 8 | 11 | HP reaches 0; `death_panel_delay` holds the panel past it |
+| jump | 8 | 14 | airborne, and the leap; **armed**. Frames 1 and 8 are crouches (take-off and landing), which is why the clip is 0.571 s against a 0.580 s airtime - the planted frames sit at the ends, in the airtime's first and last eighth |
 
 The dash pose is a choice, not a hard-coded call: `Player.dash_style` is an
 enum (`Slide` / `Roll`) in the Inspector. Slide is the default because it reads
 as a low burst and its authored length already matches the dash window; roll is
 kept for a tumble variant. Either way the sheet is retimed to `dash_duration`,
 so the animation and the i-frames end together.
-| slide | 5 | 28 → retimed | **dash (default)**; authored 0.179 s vs the 0.18 s dash, so retiming is negligible |
-| roll | 7 | 24 → retimed | dash (alternative, `dash_style = Roll`); compressed from 0.29 s |
-| run | 8 | 16 (loop) | moving fast; 0.5 s cycle, frames 4 and 8 are drawn airborne; playback rate follows ground speed (0.35–1.25×) so the feet do not skate |
+| slide | 5 | 28 → retimed | **dash (default)**; **armed**. Authored 0.179 s vs the 0.18 s dash, so retiming is negligible. Crouch → full extension → recover, with the drawn leading edge travelling 0.49 m over frames 1–4 |
+| roll | 7 | 24 → retimed | dash (alternative, `dash_style = Roll`); **armed**. A full tumble: crouch, pitch forward, tuck, curled ball, uncurl. Drawn 0.292 s compressed into the 0.18 s dash window (1.6x) |
+| run | 8 | 16 (loop) | moving fast; **armed**. 0.5 s cycle, frames 4 and 8 are flight frames. Playback rate follows ground speed (0.35–1.25×) so the feet do not skate |
+
+**"Ground contact" is ONE definition, shared.** `CONTACT_ROWS` (7 rows above the
+lowest ink) lives in the importer and `check_strips.py` imports it rather than
+re-implementing it. It used to be 6 in one and 7 in the other, and on the slide's
+200-px-wide cell that difference read as a 1.5% disagreement - a failure invented
+by two slightly different definitions of the same word. The gate now calls the
+importer's `contact_centre()` directly.
+
+**A tumble is the one clip where the cell cannot be centred on the feet.** Mid
+roll he is a ball, so "under the feet" means under the contact patch — and during a SLIDE
+there is no upright foot either: what touches the floor is an outstretched leg,
+while the head is 50 px off centre, and the
+contact patch travels as he turns over. `body_offset` is measured from the
+lowest six rows for exactly that reason: it finds the ground contact, which is
+what must not slide, rather than the feet, which during a roll are not on the
+ground at all. Verified per frame: every one of the seven seats on the ground
+row, and the contact stays within ~6 px of the cell centre except frame 6, where
+he deliberately extends an arm.
+
+**A run cycle needs a third alignment.** `--align bottom` drops every frame
+onto the ground row, which would flatten a run's flight frames into a limping
+shuffle; `--align union` preserves relative height but floats a batch whose crop
+includes a crouch. `--align baseline` measures each frame against the artist's
+baseline instead: a frame within `CONTACT_TOLERANCE` (4 px) is contact and sits
+on the ground, anything above it stays in the air. Frames 4 and 8 lift 19–20 px,
+the rest are planted — so the float survives, and `--airborne 4,8` makes the
+importer say which is which on every run.
+
+Every sheet is drawn facing **right** and is mirrored by the billboard when he
+walks the other way. The flinch once carried a comment saying it was drawn
+facing left (copied from the hounds); it is not, and trusting that would have
+mirrored the blade away from the blow.
+
+Each JSON also carries `body_offset`: how far the character's feet sit from the
+centre of the cell, as a fraction of cell width. A cell is centred on its crop,
+and the crop grows to hold whatever is in the ink — so a sword held out to one
+side drags the cell off the body. The runtime subtracts `body_offset`, which
+keeps his feet on the node origin in every clip; `check_strips.py` re-measures
+it against the PNG so a stale or missing value fails instead of quietly
+shifting him sideways.
+
+The sheet you hold is recorded per clip: `weapon: true/false` in the JSON, set
+at import with `--weapon yes/no`. It cannot be measured. A raise-armed idle and
+a wide walk stance are within a few percent of each other by any ink statistic
+that also has to call a crouched roll a crouch, and a naive "reach beyond the
+feet" guess called the armed idle empty-handed and the walking stride armed.
+
+**Size comes from the figure, never the ink, and from ONE reference.** The
+reference is idle's figure; every other clip is sized from that same number
+rather than from its own drawing. That is what makes the batches' different
+zooms visible instead of silently erased:
+
+```
+idle 1.90 m   walk 1.80 m   run 1.58 m
+```
+
+Two ways this went wrong, in opposite directions: sizing by the INK let a raised
+sword claim he was taller (he then shrank to compensate), and sizing each clip by
+its OWN figure rendered every clip at exactly `character_height`, so the zoom
+differences disappeared and he popped between sizes at the walk/run threshold.
+One shared reference is the whole rule - a shorter drawing simply appears
+shorter. There is deliberately no per-clip scale correction on top of it.
+
+`body_height_px` is measured on a
+narrow column band around the feet, on an eroded mask. Both halves are needed:
+the idle holds the blade out to the side (the band excludes it — its ink top is
+a 4-px blade tip 108 px from his feet), and the jump holds the sword across his
+shoulder, straight through the columns his head is in (erosion deletes the
+2-3 px outline, keeps the head). `character_height` (1.9 m) is divided by that number,
+read once at startup and never recomputed - so importing a new batch can no
+longer resize him. `check_strips.py` prints the drawn height of every clip at
+that scale:
+
+```
+NOTE  drawn height per clip, if idle is 1.90 m:
+      attack   1.94 m     roll     1.09 m  (crouched / prone)
+      death    0.51 m     run      1.53 m  <- short for an upright pose
+      hit      1.77 m     slide    0.93 m  (crouched / prone)
+      idle     1.90 m     walk     1.80 m
+      jump     1.92 m
+```
+
+The flags separate the two cases that matter. A crouch, a slide or a body lying
+down is *meant* to measure short. Run is drawn 83% of idle's head height
+(measured independently in the source art: 151 px vs 182 px), so the cycle
+settles him visibly lower when he picks up speed. The runtime follows the art
+rather than stretching it - a cycle that is drawn shorter is shorter - so this
+reads as information, not a defect. A run batch drawn at idle's zoom would
+remove the step.
+
+This table was previously wrong in a way worth recording: `_standing_ink_px()`
+multiplied by `importer_scale`, and `metres_per_pixel()` multiplied by it again.
+The character was drawn 1.77 m tall for a declared 1.90 m, 7% short, with every
+drawn reach and visibility number off by the same factor. `check_strips.py` now
+fails if the scale is applied twice.
 
 The set is complete: **idle, run, attack, hit, death, jump, roll**. With a run
 cycle on disk the procedural gait in `player.gd::_update_gait()` reduces to the

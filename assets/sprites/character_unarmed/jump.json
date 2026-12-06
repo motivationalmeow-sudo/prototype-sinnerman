@@ -1,0 +1,23 @@
+{
+  "anim": "jump",
+  "strip": "jump_strip.png",
+  "frames": 8,
+  "fps": 14.0,
+  "loop": false,
+  "cell_width": 186,
+  "cell_height": 324,
+  "source_crop": [
+    173,
+    123,
+    323,
+    402
+  ],
+  "ink_height_px": 279,
+  "ground_row_px": 267,
+  "anchor": "staged",
+  "align": "union",
+  "scale": 1.074286,
+  "body_height_px": 184,
+  "body_offset": 0.01613,
+  "weapon": false
+}

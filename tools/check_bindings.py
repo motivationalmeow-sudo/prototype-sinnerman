@@ -21,6 +21,13 @@ This gate enforces:
      that only fires when the action map is empty.
   3. `_unhandled_input()` handles mouse buttons only, so the keyboard has
      exactly one owner.
+  4. No verb inherits another verb's timing. `_pending_window` is the "stretch
+     this one-shot clip to N seconds" request that `_retime()` sets for the
+     leap, the brace and the dash, and it is consumed by whichever reaction
+     plays next. The attack never set one, so it silently inherited the last
+     verb's: leap (0.55 s) then swing inside that window and the 0.46 s swing
+     played at 0.55 s; brace first and it played at 0.6 s. Every verb that
+     plays a reaction must therefore say what its own window is.
 
     python3 tools/check_bindings.py
 
@@ -72,6 +79,28 @@ def registered_bindings(main_text: str,
         for action, key in verb_keys.items():
             out[action] = [key]
     return out
+
+
+def check_no_inherited_window(player_src: str) -> list[str]:
+    """Each verb that plays a reaction must set or clear _pending_window."""
+    problems: list[str] = []
+    code = strip_comments(player_src)
+    verbs = ("try_attack", "try_leap", "try_dash", "try_brace")
+    for name in verbs:
+        m = re.search(rf"func {name}\(\)[\s\S]*?\n\n\n", code)
+        if m is None:
+            continue
+        body = m.group(0)
+        plays = "_play_reaction(" in body
+        if not plays:
+            continue
+        owns = "_retime(" in body or "_pending_window = 0.0" in body
+        if not owns:
+            problems.append(
+                f"player.gd: {name}() plays a reaction but does not declare a "
+                f"window - it will inherit _pending_window from whichever verb "
+                f"ran before it and play at that verb's speed")
+    return problems
 
 
 def main() -> int:
@@ -156,6 +185,8 @@ def main() -> int:
                 f"({', '.join(sorted(set(key_hits)))}) on top of the InputMap; "
                 f"keyboard bindings must live only in main.gd _setup_input_map()")
 
+    problems.extend(check_no_inherited_window(player_text))
+
     print()
     if problems:
         for line in problems:
@@ -165,19 +196,23 @@ def main() -> int:
     # This is a side-scroller: Y is gravity's. Reading a 2-D direction and
     # normalising it made diagonal input SLOWER (normalize(1,-1).x = 0.707), so
     # he lost 29% of his speed whenever he jumped while running.
-    direction = re.search(r"func _get_input_direction[\s\S]*?\n\n\n", player_code)
+    # The reader moved to KeyBindings: it is input plumbing, not player state,
+    # and player.gd is at its size limit. The gate follows the CODE, not the
+    # file it used to live in.
+    direction = re.search(r"static func horizontal[\s\S]*?\n\n\n",
+                          (ROOT / "scripts" / "key_bindings.gd").read_text())
     if direction is None:
-        problems.append("player.gd: cannot find _get_input_direction()")
+        problems.append("key_bindings.gd: cannot find horizontal()")
     else:
         body = direction.group(0)
         if "normalized()" in body:
             problems.append(
-                "player.gd: _get_input_direction() normalises its result; on a "
+                "key_bindings.gd: horizontal() normalises its result; on a "
                 "single axis that scales speed by 0.707 and makes jumping while "
                 "running slower than running")
         if re.search(r"dir\.y", body):
             problems.append(
-                "player.gd: _get_input_direction() sets dir.y, but this is a "
+                "key_bindings.gd: horizontal() sets dir.y, but this is a "
                 "side-scroller and Y belongs to gravity - the value is ignored "
                 "at the call site, and reading it is what made normalising look "
                 "necessary")

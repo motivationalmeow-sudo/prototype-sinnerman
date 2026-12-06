@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="11"]
@@ -11,6 +11,7 @@
 [ext_resource type="PackedScene" path="res://scenes/level.tscn" id="13"]
 [ext_resource type="Texture2D" path="res://assets/textures/backgrounds/far_plate.png" id="14"]
 [ext_resource type="Texture2D" path="res://assets/textures/backgrounds/mid_plate.png" id="15"]
+[ext_resource type="Script" path="res://scripts/wave_director.gd" id="16"]
 
 [sub_resource type="Environment" id="Environment_night"]
 background_mode = 1
@@ -125,6 +126,9 @@ scale_amount_max = 3.2
 [node name="Pickups" type="Node3D" parent="."]
 
 [node name="Enemies" type="Node3D" parent="."]
+
+[node name="WaveDirector" type="Node" parent="."]
+script = ExtResource("16")
 
 [node name="ExitPortal" parent="." instance=ExtResource("4")]
 

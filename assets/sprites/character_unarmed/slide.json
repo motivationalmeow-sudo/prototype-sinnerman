@@ -1,0 +1,23 @@
+{
+  "anim": "slide",
+  "strip": "slide_strip.png",
+  "frames": 5,
+  "fps": 28.0,
+  "loop": false,
+  "cell_width": 222,
+  "cell_height": 166,
+  "source_crop": [
+    169,
+    233,
+    353,
+    364
+  ],
+  "ink_height_px": 131,
+  "ground_row_px": 148,
+  "anchor": "staged",
+  "align": "union",
+  "scale": 1.074286,
+  "body_height_px": 91,
+  "body_offset": -0.02252,
+  "weapon": false
+}

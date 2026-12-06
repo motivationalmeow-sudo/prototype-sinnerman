@@ -1,11 +1,12 @@
 # SINNERMAN: RUN
 
-A tiny **2.5D roguelike chase-escape prototype** inspired by the song
+A tiny **2.5D roguelike combat prototype** inspired by the song
 *"Sinnerman"* — *“Oh, Sinnerman, where you gonna run to?”*
 
-You are the Sinnerman. The hounds are coming. You cannot fight —
-you can only **run**. Collect souls, open the portal, escape.
-Die, and a new floor is dealt. That is the roguelike.
+You are the Sinnerman, and this time you turn around. The corridor is
+four rooms; each one holds a wave of hounds, and the gate at the far end
+opens when the last of them falls. Souls are what a kill pays, and souls
+buy you the next room. Die, and a new floor is dealt. That is the roguelike.
 
 **2.5D** here means what it says: the world is a real 3D scene — a
 raised sea-rock shelf with stone walls, moonlight, fog and a tilted
@@ -45,7 +46,8 @@ moves, four animations, one screen:
 | **Left click / Shift** | **Dash** | slide | 0.18 s, 2.4 m. Brief i-frames — slip *through* a hound. |
 | **Right click / E** | **Leap** | jump | 0.55 s, 2.6 m. Vaults any hound within 1.7 m and staggers it 1.1 s. |
 | **Q** | **Brace** | roll | 0.6 s guard at 45% speed. Soaks **one** bite entirely and leaves 1.3 s of immunity. |
-| **F** | **Smite** | attack | Two hit windows. Knocks a hound ~2.6 m back and reels it 0.9 s. |
+| **F** | **Smite** | attack | One hit window, 1.9 m reach. **Kills a hound in two swings**, and staggers it back on the first. |
+| **X** | **Draw / sheathe** | *both sets* | Sword away: **1.10× speed** (4.84 m/s) but nothing you swing at dies. Sword out: you kill, at full weight. |
 
 | Input | Action |
 |---|---|
@@ -57,13 +59,83 @@ moves, four animations, one screen:
 Aim is your facing, not the cursor. In profile there is no ground plane to
 raycast onto, so dash, leap and smite all go the way he is looking.
 
-**The smite reads by a burst, not by the drawing.** The attack sheet is drawn
-front-on — shoulders square to the camera, both arms out symmetrically — so
-mirroring it for "facing left" changes nothing; the pose has no direction to
-mirror. The strike is carried by a `SmiteArc` particle burst emitted along
-`_attack_facing`, fired at the start of the swing so the flash and the knockback
-are the same event. `tools/check_smite.py` holds that together. Redrawing the
-sheet in profile would still be the better fix.
+**The smite is now carried by the drawing.** The swing sheet is hand-drawn in
+profile — six frames: two of wind-up, the arc, two of follow-through, then the
+recover. It is the first batch of the real character art to be imported, and it
+is drawn facing **right**, like every other strip, so `_set_facing()` mirrors it
+when he turns.
+
+Three numbers had to move with it, and `tools/check_smite.py` now holds all
+three:
+
+- **The strike lands on frame 3**, where the blade actually sweeps — not at a
+  fixed 42% of the clip, which was tuned against the old 13-frame placeholder
+  and landed a full frame late on this one.
+- **The spark fires with the strike**, not on the button press. With the swing
+  on screen, a flash at the top of the wind-up reads as two separate events a
+  third of a second apart. The `SmiteArc` burst stays, but it is now the moment
+  of contact rather than a stand-in for direction.
+- **The drawn reach matches the hitbox.** Measured off the strip, the blade
+  reaches 1.80 m and `attack_reach` is 1.9 m — close enough that the tip lands
+  on a hound standing at exactly the edge of range. The gate fails if the two
+  ever describe different weapons.
+
+The importer pins one scale for every batch, so the swing was imported with
+`--scale-from idle.json` at 13 fps: six frames at 13 fps is 0.46 s, matching the
+0.45 s attack cooldown, so the swing finishes just as the next one becomes
+available.
+
+**The death.** Eight frames at 11 fps (0.73 s): he reels, folds, hits the shelf,
+and the sword leaves his hand and stands up in it. The death panel waits
+`death_panel_delay` (0.95 s) — longer than the clip on purpose, so the sword
+lands in view instead of behind a menu. `check_strips.py` compares those two
+numbers and fails if the panel would cover the fall.
+
+**The sword is a choice, not a state you are stuck in.** `X` draws or sheathes
+it. Sheathed he moves 1.10× faster — 4.84 m/s against a swift hound's 3.48, so
+it buys distance and a better start — but a swing is an empty hand: it still
+connects and the hound still flinches, it just never dies. Drawn he kills, at
+full weight. The art swaps with the state: `assets/sprites/character/` is armed,
+`assets/sprites/character_unarmed/` is bare, and the clip set is reloaded rather
+than a pose being guessed at. Both sets are gated (`check_paired_sets`), and
+`check_sword_toggle.py` proves the key reaches the state, the art swaps, the kill
+is gated, and the bonus stays a head start rather than immunity.
+
+**The art gap is closed.** The whole moveset is drawn with the sword in hand, so
+the weapon can no longer pop in when a reaction plays. `check_strips.py` still
+reports the state rather than assuming it, because a new batch could arrive
+empty-handed and the pop would come back:
+
+```
+NOTE  every clip is armed (attack, death, hit, idle, jump, roll, run, slide,
+      walk) - the weapon is in his hand in every pose
+```
+
+Which clips hold one is recorded at import (`--weapon yes/no`) rather than
+inferred: the armed idle and the walking stride are too close in any ink
+statistic that also has to call a crouched roll a crouch.
+
+**The character is sized by his figure, not by the ink, from ONE reference.**
+`body_height_px` is measured on a narrow column band around his feet, on an
+eroded mask — the band excludes a blade held out to the side, the erosion
+deletes one held across his shoulder. Sizing by ink would have made him 12%
+shorter the moment the armed idle arrived. The height is read once at startup
+and latched, and **every** clip is sized from that same number — one reference,
+no per-clip correction. A batch drawn at a different zoom then appears at that
+zoom, which is what it was drawn at: idle 1.90 m, walk 1.80 m, run 1.58 m.
+
+**The flinch is the first clip that needed a measured anchor.** A cell is
+centred on its crop, and the crop is the union of every frame's ink — fine
+while the character is the widest thing in the picture, wrong the moment he
+holds a blade out to one side. The flinch art carries the sword across to the
+screen-left, and framing him on that crop would have put his body 0.43 m right
+of the node origin, so he would snap sideways the instant a hound bit him. The
+importer measures where his feet actually sit in the finished cell and writes
+it to the JSON as `body_offset`; the runtime shifts the billboard by that much,
+so his feet stay on the origin no matter what he is holding.
+`check_strips.py` re-measures every strip against its `body_offset` and fails
+on a missing or stale value — an older sheet with no key would otherwise
+re-introduce the snap silently.
 
 Walk and run swap by themselves from actual speed (run engages at 62% of
 top speed, drops below 52%); hit and death play on their own. The four
@@ -71,20 +143,40 @@ bars under the top bar are the cooldowns, labelled with their keys.
 
 **Why four moves and not one.** Each answers a different failure. A hound
 that is *behind* you is answered by the dash. A hound *on top of you* is
-answered by the leap, which is the only move that also disables it. A live
-hit you cannot dodge is answered by the brace, which spends the hit
-instead of a heart. A hound sitting between you and the portal is answered
-by the smite. None of them kill: the hounds are the point, and the
-Sinnerman is not supposed to win a fight — only to run far enough.
+answered by the leap, which is the only move that also staggers it. A hit
+you cannot dodge is answered by the brace, which spends the hit instead of
+a heart. A hound in front of you is answered by the smite — and only the
+smite actually wins ground.
 
-**Goal:** collect **5 souls** to open the portal at the top of the shelf,
-then stand in the portal to escape. Hounds cannot be killed. Rocks block
-them — break the chase behind a rock, then dash across open ground. When a
-hound is already on your back, leap over it instead: the vault is the only
-move that both moves you *and* takes the hound out of the chase.
+**Goal:** survive **four waves**. Each wave arrives all at once from the
+far side of its room; the gate opens when the last hound falls, and you
+walk through it. Souls no longer open anything — they are what a kill pays
+and what the shrine spends.
 
-- 3 hearts. Each hound touch costs one. No hearts = permadeath, new floor.
-- Hound waves get faster and more frequent the longer a run lasts.
+**The shrine.** Three shrines stand in the corridor, one before each arena.
+Each holds **two altars**, and you buy by walking into one — there is no
+interact key, because a fifth verb on a shared key is exactly the "one
+control doing two things" defect this project has already fixed twice.
+
+| Altar | Cost | Buys |
+|---|---|---|
+| **Mend** (green) | 3 souls | One heart back, now. |
+| **Sharpen** (amber) | 6 souls | Sword damage 1 → 2: a hound dies in **one** swing instead of two, for the rest of the run. |
+
+One purchase per shrine, so never both. A hound pays **one soul**, a wave
+pays four to six, and the route's pickups pay a few more. Mend buys you the
+*next* room; Sharpen buys you the *last* one. That is the same
+present-versus-future pull the golden-ratio ramp is made of, decided by
+which way you step. Refused purchases (empty purse, full health, blade
+already at its limit) leave the shrine unspent, so a player can walk away,
+collect the difference, and come back.
+
+- 3 hearts. Each bite costs one. No hearts = permadeath, new floor.
+- A hound **telegraphs before it bites**: it crouches and its eyes flare
+  for 0.45 s. Hitting it in that window cancels the bite, which is what
+  makes standing your ground a choice instead of a gamble.
+- Swift hounds (red eyes, 22% faster than you) cannot be outrun. They are
+  the reason the sword exists.
 - Best souls / fastest escape / runs / wins persist in
   `user://sinnerman_save.cfg`.
 
@@ -99,17 +191,20 @@ scenes/
                          cliff walls, mist, HUD, vignette, spawn containers
   player.tscn            CharacterBody3D + Sprite3D billboard + dash trail
   enemy.tscn             Hound: CharacterBody3D + billboard + eye light + smoke
+  shrine.tscn            Two Area3D altars + ankh billboards + Label3D prices
   rock.tscn              Cylinder collision + boulder billboard (random art)
   pickup.tscn            Area3D + soul/heart billboard + halo + ground glow
   exit_portal.tscn       Area3D + portal billboard (closed/open) + Label3D
 scripts/
-  main.gd                game states, procedural floor, waves, save file
+  main.gd                game states, run lifecycle, souls, save file
+  wave_director.gd       the four arenas, their waves, and the golden-ratio arc
+  shrine.gd              the two altars between rooms: mend or sharpen
   player.gd              movement, mouse-aimed dash, i-frames, knockback
-  enemy.gd               chase AI, separation, wobble, flip-to-run billboard
+  enemy.gd               chase AI, bite telegraph, hit points, death, billboard
   camera_rig.gd          framed diorama camera: drift, follow, shake
   rock.gd                per-rock random size/height/art/tint
   pickup.gd              bob/spin/pulse billboard, collection
-  exit_portal.gd         closed/open states, glow, win trigger
+  exit_portal.gd         the gate: shut until the last wave, then the win trigger
   hud.gd                 all HUD/menus built in code
   audio_manager.gd       generated SFX, loaded by name
 assets/
@@ -127,6 +222,7 @@ tools/
   check_level.py         proves every gap is jumpable
   check_lighting.py      keeps decor out of the pickups' halo range
   check_visibility.py    proves no floor is drawn in front of the player
+  check_waves.py         the wave curve rises, peaks last, and fits the arc
   check_strips.py        strip PNGs vs frame counts and cell sizes
   check_bindings.py      one key per action, one owner for the keyboard
   check_facing.py        the billboard turns to face the way he walks
@@ -219,14 +315,15 @@ here.
 
 ## Validation without the editor
 
-The authoring environment had no Godot binary, so three checks ship with
+The authoring environment had no Godot binary, so thirteen checks ship with
 the project:
 
 ```sh
 gdlint scripts/*.gd                 # GDScript parse + style
 python3 tools/validate_project.py   # structure: paths, load_steps, nodes
 python3 tools/check_api.py          # engine API: methods, properties, types,
-                                    # and int-vs-enum casts (a load-time warning)
+                                    # int-vs-enum casts, and signals that are
+                                    # emitted but connected to nothing
 python3 tools/check_level.py        # every gap is inside the jump arc
 python3 tools/check_lighting.py     # decor stays out of the pickups' halos
 python3 tools/check_visibility.py   # no floor drawn in front of the player
@@ -234,9 +331,11 @@ python3 tools/check_strips.py       # strip art vs frame counts and cells
 python3 tools/check_bindings.py     # no key triggers two verbs; one keyboard owner
 python3 tools/check_facing.py       # he turns round when he walks the other way
 python3 tools/check_audio.py        # no sound is missing, unused or unconnected
-python3 tools/check_smite.py        # the strike is visible and follows the swing
+python3 tools/check_smite.py        # the strike lands on the drawn frame, and
+                                    # the blade reaches as far as the hitbox
 python3 tools/check_level_scene.py  # the level scene is still completable
 python3 tools/check_jump.py         # the jump actually leaves the ground
+python3 tools/check_waves.py        # the wave curve rises, peaks last, fits the arc
 python3 tools/preview_level.py      # writes preview/level_screens.png
 
 # with an engine available, prove the animation wiring at runtime:
@@ -449,6 +548,7 @@ screen. Permadeath is for the hounds, not for a mistimed jump.
 | **Shift / left click** | Dash — 0.18 s, slips through hounds |
 | **E / right click** | Leap — a longer jump that vaults and staggers a hound |
 | **Q** | Brace — soak one bite, then a longer invulnerable window |
+| **X** | Draw or sheathe the sword — sheathed is 1.10× faster but kills nothing |
 | **F** | Smite — knock a hound back |
 | **R** | Restart the run |
 | **Enter** | Start from the menu |
@@ -514,8 +614,10 @@ Souls live on `Marker3D` nodes under `SoulSpots` in `level.tscn`, and every spot
 somewhere that costs something: the high ledge above the ruins, the far side
 of a pit, a wisp hanging over a gap that only exists if you commit to the jump.
 
-A run picks **one spot per zone first**, then fills up to five from the rest,
-so you always cross all four screens but never run the identical route twice.
+A run picks **one spot per zone first**, then fills from the rest, so you
+always cross all four screens but never run the identical route twice. Souls
+used to be the goal (five of them opened the gate). They are now a **currency**:
+one per hound killed, plus whatever the route gives, spent at the shrines.
 `check_level.py` proves each spot is reachable — a soul you cannot reach makes
 the level unfinishable, which is worse than an unjumpable gap because it only
 shows up at the end of a run. It also rejects a spot whose height is out of
@@ -538,9 +640,10 @@ Simulated over 300 runs of the authored level, holding everything else fixed:
 | 3.6 m/s | 64 / 300 die | 71 / 300 die |
 | 4.4 m/s | **17 / 300 die** | 71 / 300 die |
 
-Using dash and leap roughly halves the deaths. The hounds ramp from 2.9 m/s to
-4.6 m/s over the first 23 seconds and spawn every 8.5 s from off-screen, so the
-pressure arrives right as the run is ending rather than long after it.
+Using dash and leap roughly halves the deaths. (That table predates the wave
+redesign — it measured the old endless chase. The verbs did not change, so it
+still says the right thing about them; the difficulty numbers above no longer
+describe the level.)
 
 ### Length: why twelve screens and not four
 
@@ -557,8 +660,62 @@ can only come from more corridor, not from wider spacing. The result is
 `check_level.py` now enforces a floor on this as well: under nine screens and it
 fails, because the four zones cannot breathe in less.
 
-The hound curve was retuned for the longer run — 2.9 m/s rising to 5.2 m/s over
-46 s, spawning every 7.5 s from at least 14 m away. That last number matters:
-at 4.5 m they appeared inside the reaction window and the first hit landed at
-t=2 s. At 14 m a run is winnable roughly seven times in ten, which is a
-prototype's difficulty, not a slot machine's.
+The endless hound curve that used to live here is gone. Hounds no longer trickle
+in from off-screen at an accelerating rate — they arrive as **four fixed waves**
+in four rooms, and the wave ends when the player has killed it.
+
+### How long the slice actually is
+
+The corridor is 170 m and the player runs 4.4 m/s, so crossing it is ~39 s.
+On top of that, four waves of 2/3/4/6 hounds at roughly 2 s of work each plus
+the walk between rooms:
+
+| Player | Fight | Walking | Total |
+|---|---|---|---|
+| never hit, kills quickly | ~28 s | ~106 s | **2.2 min** |
+| ordinary first run | ~51 s | ~106 s | **2.6 min** |
+| struggling, retreating a lot | ~78 s | ~106 s | **3.1 min** |
+
+Walking dominates, which is the honest read of a first vertical slice: the
+fights are the *spice*, not yet the bulk. Pushing the total to a comfortable
+3–4 minutes means more corridor or more hounds per room, and both are content
+decisions for after the sword art lands, when the per-kill timing stops being
+an estimate.
+
+### The arc: four rooms, a golden-ratio spine
+
+A vertical slice needs a shape, not just a list of fights. The shape here is
+drawn from the golden ratio, at three levels at once:
+
+| | |
+|---|---|
+| **Length** | the four rooms are 16 s → 22 s → 31 s → 43 s of work: a geometric ramp, each 1.386× the one before |
+| **Climax position** | the last room starts at **61.8%** of the level's length, so the peak of the pressure curve and the position of the goal are the same moment |
+| **Release** | the gate opens *on the last kill*, so the objective and the climax resolve together instead of the goal being a separate errand afterwards |
+
+Between the rooms the spawning stops: the corridor is the valley between beats,
+and the only thing that happens in it is the shrine. Without those rests the
+four wave lengths would be one unbroken climb, and a curve with no valley has
+nothing to climb out of.
+
+**The step is 1.386, not φ, and that distinction is the honest part.** Four
+equal-ratio stages put the last one at `(1 + r + r²) / (1 + r + r² + r³)` of
+the total, and that equals 0.618 only when **r = 1.3858** — not when r = φ. The
+first draft of this table claimed "each wave ~φ apart" *and* "climax at 61.8%"
+with lengths of 20/25/32/40. It was neither: the steps were 1.25 and the
+climax sat at 65.8%. The constraint is now solved once, in `WAVE_STEP`, and the
+numbers follow it.
+
+`tools/check_waves.py` (#13 in the gate list) holds the design to that claim in
+code rather than in this paragraph. It parses `WAVES` and `WAVE_STEP` out of
+`wave_director.gd` and fails if:
+
+- a wave gets shorter, or the step between waves is not constant;
+- the realised climax is more than 1.5 points off 61.8%;
+- the climax does not match the step the code *claims* (which catches the
+  original bug exactly: right-sounding prose, wrong numbers);
+- the last wave is not the biggest, or swift hounds appear in wave 1 or fill a
+  whole wave;
+- `level.tscn` has a different number of arena markers than there are waves.
+
+A design assertion that nothing checks is a sentence in a comment.
