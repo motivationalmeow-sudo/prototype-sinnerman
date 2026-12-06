@@ -156,6 +156,14 @@ just asserted here.
   guard**. R restarts.
 - **Aim is his facing, not the cursor.** In profile there is no ground plane to
   raycast onto, so every verb goes the way he is looking.
+- **The roll is a burst, not a faster run.** 15.5 m/s for 0.20 s = 3.10 m,
+  3.5x the running pace, on a 1.7 s cooldown and a 3-charge meter that refills
+  one roll per 0.7 s after a 0.35 s delay. Every one of those numbers is load
+  bearing: at a 1.1 s cooldown the dash returned before a hound's 1.4 s bite
+  cycle finished, so no bite was undodgeable and spamming it beat running
+  outright (6.42 m/s sustained). i-frames cover **half** the roll (0.10 s), not
+  all of it - the whole-move window made the fastest movement and the only safe
+  moment the same thing, which is the definition of too powerful.
 - **The roll and the dash are one verb.** `dash_style` is Roll: 15.5 m/s for
   0.2 s = 3.10 m, 3.5x the running pace, with i-frames through the whole
   window. You slip *past* hounds, not through damage.

@@ -147,7 +147,14 @@ const VERB_KEYS: Dictionary = {
 ## worth a cooldown: 15.5 m/s over 0.2 s is 3.10 m, 3.5x the running pace.
 @export var dash_speed: float = 15.5
 @export var dash_duration: float = 0.20
-@export var dash_cooldown: float = 1.1
+## 1.7 s: longer than a hound's 1.4 s bite cycle. See DESIGN.md, "Controls".
+@export var dash_cooldown: float = 1.7
+## HALF the roll, not all of it. See DESIGN.md, "Controls".
+@export var dash_invuln_time: float = 0.10
+## Rolls banked. Three, one back every 0.7 s after a 0.35 s delay.
+@export var dash_charges: int = 3
+@export var dash_recharge_time: float = 0.7
+@export var dash_recharge_delay: float = 0.35
 @export var invulnerability_time: float = 0.9
 ## Grace period at the start of a run, before the hounds can land a hit.
 @export var spawn_grace_time: float = 1.4
@@ -197,6 +204,11 @@ var active: bool = false
 
 var _is_dashing: bool = false
 var _dash_time_left: float = 0.0
+var _dash_invuln_left: float = 0.0
+## Rolls banked. The cooldown paces one roll; this stops a player rolling the
+## whole corridor, which is the other half of the burst being too strong.
+var _dash_charge: float = 3.0
+var _dash_recharge_delay: float = 0.0
 var _dash_cooldown_left: float = 0.0
 var _invuln_time_left: float = 0.0
 var _dash_direction: Vector3 = Vector3.FORWARD
@@ -485,13 +497,18 @@ func _play_smite_arc() -> void:
 	smite_arc.emitting = true
 
 
+func _busy() -> bool:
+	## Mid-move: no verb may start while another owns his body.
+	return _reaction_playing or _is_dashing or _leap_left > 0.0
+
+
 func try_leap() -> void:
 	## Vault a hound. Unlike the dash (i-frames, 0.18 s), the leap covers ground
 	## for longer and staggers whatever it clears — so it answers a hound that is
 	## already on top of you, where a dash would only barely escape.
 	if not active or _dying or _leap_left > 0.0 or _leap_cooldown_left > 0.0:
 		return
-	if _is_dashing or _reaction_playing:
+	if _busy():
 		return
 	var facing: float = _aim_direction()
 	_leap_dir = Vector3(facing, 0.0, 0.0)
@@ -521,7 +538,7 @@ func try_brace() -> void:
 	## not a tap: as a one-shot, re-upping meant outlasting window AND cooldown.
 	if not active or _dying or _brace_held or _brace_cooldown_left > 0.0:
 		return
-	if _reaction_playing or _is_dashing or _leap_left > 0.0:
+	if _busy():
 		return
 	_brace_held = true
 	_brace_absorb_left = brace_absorb_hits
@@ -549,8 +566,7 @@ func _on_sword_changed(_armed: bool) -> void:
 func try_attack() -> void:
 	## Swing. The Sinnerman cannot fight his way out — but he can smite a hound
 	## back to buy a second, which is the only offensive tool in the game.
-	if not active or _dying or _attack_cooldown_left > 0.0 \
-			or _reaction_playing or _is_dashing or _leap_left > 0.0:
+	if not active or _dying or _attack_cooldown_left > 0.0 or _busy():
 		return
 	_attack_cooldown_left = attack_cooldown
 	# ONE hit window, at the frame the blade actually sweeps through. Two made
@@ -597,6 +613,17 @@ func _retime(clip_name: String, duration: float) -> void:
 	## which clip is current.
 	_pending_window = duration if not clip_name.is_empty() else 0.0
 	_pending_window_clip = clip_name
+
+
+func _tick_dash_charge(delta: float) -> void:
+	## After a beat, so spending all three costs something: a meter that refills
+	## the instant you press can never be run dry.
+	if _dash_recharge_delay > 0.0:
+		_dash_recharge_delay = maxf(0.0, _dash_recharge_delay - delta)
+		return
+	if _dash_charge < float(dash_charges):
+		_dash_charge = minf(float(dash_charges),
+			_dash_charge + delta / maxf(0.01, dash_recharge_time))
 
 
 func _tick_brace(delta: float) -> void:
@@ -748,7 +775,10 @@ func reset_player(spawn_position: Vector3) -> void:
 	current_hp = max_hp
 	_is_dashing = false
 	_dash_time_left = 0.0
+	_dash_invuln_left = 0.0
 	_dash_cooldown_left = 0.0
+	_dash_charge = float(dash_charges)
+	_dash_recharge_delay = 0.0
 	_leap_left = 0.0
 	_leap_cooldown_left = 0.0
 	_brace_left = 0.0
@@ -840,7 +870,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func try_dash() -> void:
-	if not active or _dying or _is_dashing or _dash_cooldown_left > 0.0:
+	if not active or _dying or _is_dashing or _dash_cooldown_left > 0.0 \
+			or _dash_charge < 1.0:
 		return
 	if _leap_left > 0.0 or _brace_left > 0.0 or _reaction_playing:
 		return
@@ -848,7 +879,12 @@ func try_dash() -> void:
 	_dash_direction = Vector3(_aim_direction(), 0.0, 0.0)
 	_is_dashing = true
 	_dash_time_left = dash_duration
+	_dash_invuln_left = dash_invuln_time
 	_dash_cooldown_left = dash_cooldown
+	# Spend the meter. Three rolls from full, and a full meter is about two
+	# seconds of movement away.
+	_dash_charge = maxf(0.0, _dash_charge - 1.0)
+	_dash_recharge_delay = dash_recharge_delay
 	play_dash_visual()
 	# main.gd connects this to the dash sound. It was declared and connected
 	# but never emitted, so the dash was silent.
@@ -868,10 +904,10 @@ func _aim_direction() -> float:
 
 
 func dash_cooldown_fraction() -> float:
-	## 1.0 = dash ready, 0.0 = just used.
-	if dash_cooldown <= 0.0:
-		return 1.0
-	return clampf(1.0 - (_dash_cooldown_left / dash_cooldown), 0.0, 1.0)
+	## 1.0 = a roll is ready, 0.0 = none. Reads the CHARGE meter, not the
+	## cooldown timer: the timer only paces one roll, and a bar that filled
+	## while the player had no roll left would be telling them the wrong thing.
+	return clampf(_dash_charge / maxf(1.0, float(dash_charges)), 0.0, 1.0)
 
 
 func fall_damage(amount: int = 1) -> void:
@@ -890,8 +926,8 @@ func fall_damage(amount: int = 1) -> void:
 
 
 func take_damage(from_position: Vector3) -> void:
-	if not active or _invuln_time_left > 0.0 or _is_dashing:
-		# Dashing gives brief i-frames: you slip past the hounds.
+	if not active or _invuln_time_left > 0.0 or _dash_invuln_left > 0.0:
+		# The first slice of a roll slips past a bite; the rest does not.
 		return
 	# Hearts are whole, so the guard cannot halve damage: it EATS one bite. The
 	# first bite costs no heart, the guard breaks, and the shove follows.
@@ -1112,16 +1148,19 @@ func _apply_vertical_physics(delta: float) -> void:
 func _tick_timers(delta: float) -> void:
 	## Every cooldown and window, before anything reads one. Runs whether or not
 	## he is controlled, so a timer never freezes while a menu is up.
-	if _dash_cooldown_left > 0.0:
-		_dash_cooldown_left -= delta
-	if _leap_cooldown_left > 0.0:
-		_leap_cooldown_left -= delta
-	if _brace_cooldown_left > 0.0:
-		_brace_cooldown_left -= delta
-	if _attack_cooldown_left > 0.0:
-		_attack_cooldown_left -= delta
+	_dash_cooldown_left = _count_down(_dash_cooldown_left, delta)
+	_dash_invuln_left = _count_down(_dash_invuln_left, delta)
+	_leap_cooldown_left = _count_down(_leap_cooldown_left, delta)
+	_brace_cooldown_left = _count_down(_brace_cooldown_left, delta)
+	_attack_cooldown_left = _count_down(_attack_cooldown_left, delta)
+	_tick_dash_charge(delta)
 	_tick_brace(delta)
 	_tick_blink(delta)
+
+
+func _count_down(left: float, delta: float) -> float:
+	## Floored at zero: no timer may be left slightly negative.
+	return maxf(0.0, left - delta)
 
 
 func _verb_key(action: String) -> Key:
