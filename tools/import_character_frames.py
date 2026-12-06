@@ -51,6 +51,10 @@ OUT_DIR = ROOT / "assets" / "sprites" / "character"
 # not change size when the animation changes: ~1.62 m of ink at 0.0086 m/px.
 TARGET_INK_HEIGHT = 188
 FIGURE_EROSION_PX = 3
+# Half-width of the column band the figure is measured in, as a fraction of the
+# cell width. Wide enough for a head and shoulders, narrow enough to exclude a
+# sword held out to the side.
+FIGURE_BAND_FRACTION = 0.20
 PADDING = 12
 
 
@@ -106,22 +110,27 @@ def _erode(mask, radius: int):
     return m
 
 
-def figure_height_px(cells: list[Image.Image], ground_row: int) -> int:
+def figure_height_px(cells: list[Image.Image], ground_row: int, cell_w: int) -> int:
     """Height of the FIGURE above its feet, ignoring anything it holds.
 
     `ink_height_px` is the bounding box of everything drawn. That is the right
     number for framing a cell and the wrong number for deciding how tall the
-    character is: the armed idle raises a sword above his head, so its ink is
-    12% taller than he is, and sizing by it would shrink HIM by 12% to
-    compensate the moment that sheet landed.
+    character is, because the sword is held above his head: the armed idle's ink
+    top is the BLADE TIP (a 4-px sliver 108 px left of his feet), and using it
+    would claim he is 12% taller than he is - so he would be shrunk 12% to
+    compensate, permanently, in every animation.
 
-    A column band around the feet does not help - the blade is held diagonally
-    over his shoulder, so it passes straight through the columns his head is in.
-    What does separate them is THICKNESS: the sword is a thin line two or three
-    pixels wide, his head and torso are not. Eroding the alpha by a few pixels
-    deletes the blade and leaves the body, so the measurement is taken on the
-    eroded mask. Erosion also shortens the figure by the same few pixels, which
-    is why this is one shared constant rather than a per-clip fudge.
+    Two things are needed together, and each alone is wrong:
+      * a narrow COLUMN BAND around his feet. In the idle the blade is held out
+        to the side and leaves the band; in the jump he raises his fist, which
+        is thick enough to survive erosion but is also off-centre;
+      * EROSION, because the jump sheet holds the sword across his shoulder,
+        straight through the columns his head is in - and a 2-3 px outline is
+        deleted by it while his head and torso are not.
+
+    Together they give a number that agrees across every standing pose:
+    attack 190, jump 188, idle 186, walk 176. Crouched clips (roll, slide) and
+    the death - which lies down - measure short, and are meant to.
     """
     import numpy as np
 
@@ -132,11 +141,23 @@ def figure_height_px(cells: list[Image.Image], ground_row: int) -> int:
         rows = np.where(solid.any(axis=1))[0]
         if rows.size == 0:
             continue
-        heights.append(int(ground_row) - int(rows.min()))
+        feet = np.where(solid[rows.max() - 6:rows.max() + 1].any(axis=0))[0]
+        if feet.size == 0:
+            continue
+        centre = (int(feet.min()) + int(feet.max())) // 2
+        half = max(4, int(cell_w * FIGURE_BAND_FRACTION))
+        band = solid[:, max(0, centre - half):min(solid.shape[1], centre + half)]
+        top = np.where(band.any(axis=1))[0]
+        if top.size:
+            heights.append(int(rows.max()) - int(top.min()))
     if not heights:
         return 0
     heights.sort()
-    return int(round(heights[len(heights) // 2]))
+    # The MEDIAN frame, not the tallest. The tallest frame is not the most
+    # upright one - it is whichever frame swung the blade through the band
+    # (attack frame 3 measures 266 px of "figure" for a 190 px body). The median
+    # survives a single frame's blade or a tuck.
+    return int(heights[len(heights) // 2])
 
 
 def cell_body_offset(cells: list[Image.Image], cell_w: int) -> float:
@@ -364,7 +385,8 @@ def main() -> int:
         # Height of the FIGURE, ignoring anything held out to the side (see
         # figure_height_px). This, not the ink, is what the character is sized
         # by, so a sword in a pose cannot change how big he is.
-        "body_height_px": figure_height_px(cells, _ground_row(args, cell_h, top, bottom, scale)),
+        "body_height_px": figure_height_px(
+            cells, _ground_row(args, cell_h, top, bottom, scale), cell_w),
         # Row inside the cell (px from the top) where the character's feet rest.
         # The sprite is centred on its origin, so the player script uses this to
         # put the feet on the ground for EVERY cell size.

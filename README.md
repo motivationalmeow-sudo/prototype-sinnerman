@@ -91,13 +91,13 @@ lands in view instead of behind a menu. `check_strips.py` compares those two
 numbers and fails if the panel would cover the fall.
 
 **One art gap, reported on every gate run.** The attack, death, flinch and idle
-are drawn with the sword; walk, jump, roll and slide are drawn empty-handed. So
+are drawn with the sword; walk, roll and slide are drawn empty-handed. So
 the sword appears out of nowhere the first time he attacks. That is a redraw,
 not a code fix, so `check_strips.py` prints the split rather than failing:
 
 ```
-NOTE  drawn holding a weapon: attack, death, hit, idle, run
-      drawn empty-handed:     jump, roll, slide, walk
+NOTE  drawn holding a weapon: attack, death, hit, idle, jump, run
+      drawn empty-handed:     roll, slide, walk
 ```
 
 A matching set with the sword held in every pose removes the pop. Which clips
@@ -105,10 +105,11 @@ hold one is recorded at import (`--weapon yes/no`) rather than inferred: the
 armed idle and the walking stride are too close in any ink statistic that also
 has to call a crouched roll a crouch.
 
-**The character is sized by his figure, not by the ink.** `body_height_px`
-measures him with a held blade eroded away, because the armed idle puts the
-sword above his head — sizing by ink would have made him 12% shorter the moment
-that batch arrived, permanently, in every animation. The height is read once at
+**The character is sized by his figure, not by the ink.** `body_height_px` is
+measured on a narrow column band around his feet, on an eroded mask — the band
+excludes a blade held out to the side, the erosion deletes one held across his
+shoulder. Sizing by ink would have made him 12% shorter the moment the armed
+idle arrived, permanently, in every animation. The height is read once at
 startup and latched, so no later import can resize him.
 
 **The flinch is the first clip that needed a measured anchor.** A cell is

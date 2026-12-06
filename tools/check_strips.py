@@ -110,6 +110,14 @@ def check_standing_reference(metas: list[dict]) -> list[str]:
     if "ink_height_px" in code:
         problems.append(
             "player.gd: _standing_ink_px() still reads ink_height_px directly")
+    # `metres_per_pixel()` multiplies by importer_scale. Multiplying here too
+    # applied it twice, and the character was drawn 1.77 m for a declared 1.90 m
+    # - 7% short, with every drawn reach and visibility number off by the same.
+    if "importer_scale" in code:
+        problems.append(
+            "player.gd: _standing_ink_px() multiplies by importer_scale, but "
+            "metres_per_pixel() already does - the scale is applied twice and "
+            "he is drawn short")
     if re.search(r"maxf\(\s*tallest", code):
         problems.append("player.gd: _standing_ink_px() still takes a maximum "
                         "across clips - that is the shape of the bug")
@@ -247,7 +255,18 @@ def report_scale_drift(metas: list[dict]) -> list[str]:
     lines = []
     for name, body, ratio in rows:
         drawn = body / ref * height_m
-        flag = "" if 0.75 <= ratio <= 1.05 else "  <- drawn at a different zoom"
+        # A crouch, a slide and a death that lies down are SUPPOSED to measure
+        # short: flagging them as "wrong zoom" was noise that buried the one
+        # number worth reading. Only an upright-ish pose that is still short is
+        # worth a flag.
+        if ratio < 0.72:
+            flag = "  (crouched / prone)"
+        elif ratio < 0.86:
+            flag = "  <- short for an upright pose"
+        elif ratio > 1.06:
+            flag = "  <- taller than idle"
+        else:
+            flag = ""
         lines.append(f"{name:8} {drawn:4.2f} m{flag}")
     return lines
 
@@ -337,7 +356,18 @@ def report_scale_drift(metas: list[dict]) -> list[str]:
     lines = []
     for name, body, ratio in rows:
         drawn = body / ref * height_m
-        flag = "" if 0.75 <= ratio <= 1.05 else "  <- drawn at a different zoom"
+        # A crouch, a slide and a death that lies down are SUPPOSED to measure
+        # short: flagging them as "wrong zoom" was noise that buried the one
+        # number worth reading. Only an upright-ish pose that is still short is
+        # worth a flag.
+        if ratio < 0.72:
+            flag = "  (crouched / prone)"
+        elif ratio < 0.86:
+            flag = "  <- short for an upright pose"
+        elif ratio > 1.06:
+            flag = "  <- taller than idle"
+        else:
+            flag = ""
         lines.append(f"{name:8} {drawn:4.2f} m{flag}")
     return lines
 

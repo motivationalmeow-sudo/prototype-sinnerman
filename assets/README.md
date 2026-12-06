@@ -135,7 +135,7 @@ sits each frame on the bottom padding so the feet stay planted.
 | attack | 6 | 13 | **F**; strike lands on frame 3 of 6 (0.462 s swing) |
 | hit | 3 | 12 | damage taken; turns to face the blow, 0.25 s |
 | death | 8 | 11 | HP reaches 0; `death_panel_delay` holds the panel past it |
-| jump | 8 | 14 | imported with `--anchor staged`; not yet bound to gameplay |
+| jump | 8 | 14 | airborne, and the leap; **armed**. Frames 1 and 8 are crouches (take-off and landing), which is why the clip is 0.571 s against a 0.580 s airtime - the planted frames sit at the ends, in the airtime's first and last eighth |
 
 The dash pose is a choice, not a hard-coded call: `Player.dash_style` is an
 enum (`Slide` / `Roll`) in the Inspector. Slide is the default because it reads
@@ -165,25 +165,35 @@ a wide walk stance are within a few percent of each other by any ink statistic
 that also has to call a crouched roll a crouch, and a naive "reach beyond the
 feet" guess called the armed idle empty-handed and the walking stride armed.
 
-**Size comes from the figure, never the ink.** `body_height_px` is measured with
-the held blade eroded away, because a sword above the head makes the ink 12%
-taller than the character. `character_height` (1.9 m) is divided by that number,
+**Size comes from the figure, never the ink.** `body_height_px` is measured on a
+narrow column band around the feet, on an eroded mask. Both halves are needed:
+the idle holds the blade out to the side (the band excludes it — its ink top is
+a 4-px blade tip 108 px from his feet), and the jump holds the sword across his
+shoulder, straight through the columns his head is in (erosion deletes the
+2-3 px outline, keeps the head). `character_height` (1.9 m) is divided by that number,
 read once at startup and never recomputed - so importing a new batch can no
 longer resize him. `check_strips.py` prints the drawn height of every clip at
 that scale:
 
 ```
 NOTE  drawn height per clip, if idle is 1.90 m:
-      attack   1.94 m     roll     1.03 m  <- drawn at a different zoom
-      death    1.52 m     run      1.48 m
-      hit      1.67 m     slide    0.86 m  <- drawn at a different zoom
-      idle     1.90 m     walk     1.65 m
+      attack   1.94 m     roll     1.09 m  (crouched / prone)
+      death    0.51 m     run      1.53 m  <- short for an upright pose
+      hit      1.77 m     slide    0.93 m  (crouched / prone)
+      idle     1.90 m     walk     1.80 m
+      jump     1.92 m
 ```
 
-The flags are honest: roll and slide are crouched poses, so they are *meant* to
-be short. Walk at 1.65 m next to idle at 1.90 m is the one worth knowing about -
-those two are the same standing character and a 13% discrepancy will read as a
-bob as he sets off.
+The flags separate the two cases that matter. A crouch, a slide or a body lying
+down is *meant* to measure short. **Run at 1.53 m is the one to watch** - it is
+an upright pose drawn shorter than walking, so the cycle will drop him ~4%
+every time he picks up speed.
+
+This table was previously wrong in a way worth recording: `_standing_ink_px()`
+multiplied by `importer_scale`, and `metres_per_pixel()` multiplied by it again.
+The character was drawn 1.77 m tall for a declared 1.90 m, 7% short, with every
+drawn reach and visibility number off by the same factor. `check_strips.py` now
+fails if the scale is applied twice.
 
 The set is complete: **idle, run, attack, hit, death, jump, roll**. With a run
 cycle on disk the procedural gait in `player.gd::_update_gait()` reduces to the

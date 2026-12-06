@@ -302,7 +302,12 @@ func _standing_ink_px() -> float:
 	if c == null or c.standing_height_px() <= 0.0:
 		c = char_player.clip(_idle_anim)
 	if c != null and c.standing_height_px() > 0.0:
-		return c.standing_height_px() * c.importer_scale
+		# SOURCE pixels, deliberately NOT multiplied by `importer_scale`:
+		# `metres_per_pixel()` multiplies by it. Doing both here shrank the
+		# character by the importer's scale factor (x1.074) for as long as this
+		# function has existed - he was drawn 1.77 m for a declared 1.90 m, and
+		# every reach and visibility number was 7% off with him.
+		return c.standing_height_px()
 	return 0.0
 
 
