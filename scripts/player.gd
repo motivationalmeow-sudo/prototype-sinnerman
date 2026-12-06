@@ -86,7 +86,10 @@ const RUN_BAND_DOWN := 0.30
 ## Dictionary folds at parse time, so reads are typed `int` and need a cast
 ## where they meet a `Key` parameter.
 const VERB_KEYS: Dictionary = {
-	"leap": KEY_E,
+	# Leap is G, NOT E: E is the interact press at shrines, and one key doing
+	# two things is the defect this project has already fixed twice. G sits
+	# under the same left hand, so nothing about the leap's reachability changed.
+	"leap": KEY_G,
 	"brace": KEY_Q,
 	"dash": KEY_SHIFT,
 	"attack": KEY_F,
@@ -294,10 +297,6 @@ var _reference_ink_px: float = 0.0
 ## `_apply_clip()` and never recomputed. Recomputing it later is what made the
 ## character shrink the first time he attacked (see _standing_ink_px).
 var _reference_set: bool = false
-## The sprite's own standing height, captured from _apply_clip() so the bob can
-## be added on top of it instead of recomputed.
-var _sprite_base_y: float = 0.0
-var _sprite_base_set: bool = false
 
 @onready var sword: SwordState = $SwordState
 @onready var sprite: Sprite3D = $Sprite
@@ -439,9 +438,6 @@ func _apply_clip(clip_name: String) -> void:
 	# of a fixed height. The offset also un-tilts the billboard: see
 	# CharacterClip.sprite_offset_y() for why the camera's pitch belongs in it.
 	sprite.position.y = c.sprite_offset_y(sprite.pixel_size)
-	# The clip just defined his standing height; remember it for the bob.
-	_sprite_base_y = sprite.position.y
-	_sprite_base_set = true
 	# Keep his feet on the node origin even when the cell is centred on a sword
 	# rather than on him (see CharacterClip.body_offset).
 	_apply_clip_offset_x(c)
@@ -1312,11 +1308,14 @@ func _play_airborne(clip_name: String) -> void:
 		return
 	_current_anim = clip_name
 	_apply_clip(clip_name)
+	# Reset BEFORE playing, and only once. It was called twice - before and
+	# after play_once_and_hold() - and the second call is what actually took:
+	# `pin_to_window()` sets speed_scale AFTER play() because speed_scale only
+	# affects a running animation, so a reset placed after it is overwritten by
+	# nothing at all, while a reset placed before it is undone by the window.
+	# One call, immediately before playback, is the whole rule.
 	char_player.reset_timing(clip_name)
 	char_player.play_once_and_hold(clip_name)
-	# Normal use wants the drawn speed, even if a leap or dash stretched this
-	# clip to a gameplay window earlier in the run.
-	char_player.reset_timing(clip_name)
 
 
 func _movement_anim(speed: float) -> String:
@@ -1426,13 +1425,13 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 	else:
 		_walk_phase += delta * (9.0 + 5.0 * gait_weight)
 	var stride: float = absf(sin(_walk_phase)) * 0.06 * gait_weight
-	# The standing height was already set by _apply_clip() from this clip's own
-	# ground row. Remember it once, then only add the bob on top, so a frame
-	# that adds a stride can never leave a stale value behind.
-	if not _sprite_base_set:
-		_sprite_base_y = sprite.position.y
-		_sprite_base_set = true
-	sprite.position.y = _sprite_base_y + stride
+	# _apply_clip() has just placed the sprite from THIS clip's ground row, so
+	# this is the correct base - read it here, every time, and add the bob on
+	# top. It used to be captured once into `_sprite_base_y` and restored from
+	# there forever, which is the same trap as the placeholder branch: after any
+	# clip swap the stored base no longer matched the sprite in front of it, and
+	# the character was put back 19 px low on every idle frame.
+	sprite.position.y += stride
 
 	# Lean: tilt the billboard a few degrees toward travel. The sprite is
 	# billboarded, so rotate around its facing axis (the mesh lies in XY).

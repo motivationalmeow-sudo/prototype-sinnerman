@@ -12,11 +12,22 @@ extends Node3D
 ## buys you the LAST one. That is the same present-versus-future tension the
 ## golden-ratio ramp is built out of, expressed as a single walk-left-or-right.
 ##
-## Why altars and not a menu: the game has no interact key, and adding a fifth
-## verb on a shared key is exactly the "one control doing two things" defect
-## this project has already fixed twice. Walking into the thing you want is the
-## cheapest possible choice — and it reads from across the room, because each
-## altar has its own colour and its own floating price.
+## PROXIMITY PROMPTS, AND AN INTERACT PRESS TO COMMIT.
+##
+## This used to fire on `body_entered`: walking near an altar spent a soul
+## whether you wanted it or not, so crossing the room to look at the other one
+## bought something you had not chosen. That is the worst kind of defect - it
+## takes a decision away from the player and makes the currency feel like a
+## hazard.
+##
+## Now standing at an altar only ARMING it: the prompt brightens and says
+## "E  MEND  3 souls". The purchase happens on an interact press, and only for
+## the altar you are actually standing at. Walk away and it disarms.
+##
+## The key is E because it is the one the player's hand is already on - and it
+## is NOT leap any more. Leap moved to G, because a key that means "leap" next
+## to a shrine and "buy" inside one is the "one control doing two things"
+## defect this project has fixed twice already.
 
 ## kind is a Purchase. main.gd validates the cost against the purse.
 signal purchase_requested(kind: int, cost: int)
@@ -28,6 +39,8 @@ const COST_SHARPEN: int = 6
 ## Set false once this shrine has sold its one thing.
 var available: bool = true
 
+## 0.0 when nothing is armed, otherwise how strongly the nearest altar is lit.
+var _armed: int = -1
 var _time: float = 0.0
 
 @onready var mend_altar: Area3D = $Mend
@@ -39,12 +52,14 @@ var _time: float = 0.0
 
 
 func _ready() -> void:
-	mend_altar.body_entered.connect(_on_mend_entered)
-	sharpen_altar.body_entered.connect(_on_sharpen_entered)
+	# body_entered is GONE on purpose: it bought things the player never asked
+	# for. Proximity is polled in _process and only ever arms an altar.
+	pass
 
 
 func reset() -> void:
 	available = true
+	_armed = -1
 	_refresh_visual()
 
 
@@ -60,21 +75,31 @@ func spend() -> void:
 
 
 func _refresh_visual() -> void:
+	## The armed altar leads with the key, so what E will do is never a guess.
 	var live: bool = available
-	_set_altar(mend_light, mend_prompt, live,
+	_set_altar(mend_light, mend_prompt, live, _armed == Purchase.MEND,
 		"MEND  %d souls" % COST_MEND, Color(0.45, 1.0, 0.6))
 	_set_altar(sharpen_light, sharpen_prompt, live,
+		_armed == Purchase.SHARPEN,
 		"SHARPEN  %d souls" % COST_SHARPEN, Color(1.0, 0.72, 0.35))
 
 
 func _set_altar(light: OmniLight3D, prompt: Label3D, live: bool,
-		text: String, tint: Color) -> void:
+		armed: bool, text: String, tint: Color) -> void:
 	if light != null:
 		light.light_color = tint
 		light.light_energy = 1.6 if live else 0.0
-	if prompt != null:
-		prompt.text = text if live else "spent"
-		prompt.modulate = tint if live else Color(0.45, 0.45, 0.5, 1.0)
+	if prompt == null:
+		return
+	if not live:
+		prompt.text = "spent"
+		prompt.modulate = Color(0.45, 0.45, 0.5, 1.0)
+		return
+	# Armed: name the key and lift the text. Idle: just the offer, dimmer, so
+	# the difference between "you may" and "you will" is visible across a room.
+	prompt.text = ("E   " + text) if armed else text
+	prompt.modulate = tint if armed else Color(tint, 0.55)
+	prompt.outline_modulate = Color(0.0, 0.0, 0.0, 0.9)
 
 
 func _process(delta: float) -> void:
@@ -90,17 +115,24 @@ func _process(delta: float) -> void:
 		sharpen_light.light_energy = pulse
 
 
-func _on_mend_entered(body: Node3D) -> void:
-	_pressed(Purchase.MEND, body)
+func arm(player_position: Vector3, reach: float) -> void:
+	## Called every frame by main.gd with the player's position. Arms whichever
+	## altar he is standing at, or nothing. Arms and disarms are cheap because
+	## the only thing that changes is the prompt text.
+	var which: int = -1
+	if available:
+		var dm: float = mend_altar.global_position.distance_to(player_position)
+		var ds: float = sharpen_altar.global_position.distance_to(player_position)
+		if minf(dm, ds) <= reach:
+			which = Purchase.MEND if dm <= ds else Purchase.SHARPEN
+	if which != _armed:
+		_armed = which
+		_refresh_visual()
 
 
-func _on_sharpen_entered(body: Node3D) -> void:
-	_pressed(Purchase.SHARPEN, body)
-
-
-func _pressed(kind: int, body: Node3D) -> void:
-	if body as Player == null:
+func commit() -> void:
+	## The interact press. Only ever fires for the armed altar, so pressing E in
+	## the middle of the room cannot buy the cheaper of the two.
+	if not available or _armed < 0:
 		return
-	if not available:
-		return
-	purchase_requested.emit(kind, cost_for(kind))
+	purchase_requested.emit(_armed, cost_for(_armed))

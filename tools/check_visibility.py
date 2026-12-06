@@ -283,12 +283,15 @@ def main() -> int:
                 # `_apply_clip()` is the owner. The stride bob is allowed
                 # because it REBUILDS from the value _apply_clip() stored
                 # (_sprite_base_y); a write from any other source is the bug.
-                restore = ("_sprite_base_y" in code
-                           and re.search(r"sprite\.position\.y\s*=\s*_sprite_base_y",
-                                         code))
+                # NOBODY may restore from a remembered base either. That was the
+                # second half of this bug: the stride bob captured the height
+                # once and restored it forever, so after any clip swap it put
+                # the character back 19 px low on every idle frame. A bob must
+                # ADD to what _apply_clip() just set (`+=`), never overwrite it
+                # from a stored copy.
                 if fn_name == "_apply_clip":
                     owners.append(fn_name)
-                elif not restore:
+                else:
                     offenders.append(f"{fn_name}(): {code.strip()}")
     if not owners:
         problems.append("player.gd: nothing sets sprite.position.y in "
@@ -298,8 +301,8 @@ def main() -> int:
             f"player.gd: {off} writes the sprite's height outright, outside "
             f"_apply_clip(). A second writer runs after the clip has placed him "
             f"and puts him back where it thinks he goes - this is how the "
-            f"character stood 19 px low for four rounds while the offset was "
-            f"correct. Use _apply_clip() (absolute) or += (a bob).")
+            f"character stood 19 px low for five rounds while the offset was "
+            f"correct. Use _apply_clip() (absolute) and `+=` for any bob.")
 
     if sunk_px > SUNK_TOLERANCE_PX:
         problems.append(
