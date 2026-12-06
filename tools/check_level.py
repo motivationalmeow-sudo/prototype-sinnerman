@@ -243,6 +243,39 @@ def main() -> int:
     else:
         print(f"  {len(rails)} end rails, both outside the corridor")
 
+    # The player's corridor clamp must contain the level.
+    #
+    # This is the bug that beat two rounds of scene inspection. player.gd held
+    # CORRIDOR_MAX_X = 57.5, the length of the corridor back when it was five
+    # screens long. The level grew to 170 m, the constant did not, and
+    # `clampf(pos.x, MIN, MAX)` slid him back to 57.5 every frame past it. He
+    # stopped at floor 9 - and nothing collided with him, so the on-screen
+    # "what blocked me" report said nothing and every scene check passed.
+    #
+    # A bound in code that describes geometry in a scene has to be checked
+    # against that geometry, or it silently becomes a wall.
+    text = PLAYER.read_text()
+    lo = re.search(r"CORRIDOR_MIN_X\s*:?=\s*(-?[\d.]+)", text)
+    hi = re.search(r"CORRIDOR_MAX_X\s*:?=\s*(-?[\d.]+)", text)
+    if lo is None or hi is None:
+        problems.append("player.gd: no CORRIDOR_MIN_X / CORRIDOR_MAX_X clamp "
+                        "found - the player can walk out of the world")
+    else:
+        lo_m, hi_m = float(lo.group(1)), float(hi.group(1))
+        if lo_m > solids[0][0]:
+            problems.append(
+                f"player.gd clamps the player at x>={lo_m:.1f} but the level "
+                f"starts at {solids[0][0]:.1f} - the first metres are "
+                f"unreachable")
+        if hi_m < solids[-1][1]:
+            problems.append(
+                f"player.gd clamps the player at x<={hi_m:.1f} but the level "
+                f"runs to {solids[-1][1]:.1f} - everything past {hi_m:.1f} is "
+                f"unreachable, and it will look like a wall that is not there")
+        else:
+            print(f"  corridor clamp x {lo_m:.1f}..{hi_m:.1f} contains the "
+                  f"level {solids[0][0]:.1f}..{solids[-1][1]:.1f}")
+
     for t in tight:
         print(f"  note: {t}")
     if problems:

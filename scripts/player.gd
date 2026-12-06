@@ -28,11 +28,25 @@ signal landed
 signal fell_out_of_level
 
 
-# Arena bounds in metres (must match the walls in scenes/main.tscn).
-## The corridor: X is the level, and Z is pinned to the play plane because
-## this is a side-scroller seen in profile. Y is free (gravity).
-const CORRIDOR_MIN_X := -1.5
-const CORRIDOR_MAX_X := 57.5
+# Corridor bounds in metres.
+#
+# These used to be -1.5 and 57.5, i.e. the length of the level when it was five
+# screens long. The corridor then grew to fourteen screens (0.0 .. 170.0) and
+# this clamp did not move with it, so `pos.x = clampf(pos.x, MIN, MAX)` slid the
+# player back to 57.5 every single frame once he passed it. He could walk to
+# about x=58 and no further - floor 9 - and nothing was in his way: the engine
+# was putting him back.
+#
+# That is why moving the rail did not help. The rail was one wall in the middle
+# of the level; this was a SECOND wall, and this one is in code, so no amount of
+# reading the scene would ever have found it. Together they are the answer to
+# "I can not move further", and the reason the on-screen blocker report stayed
+# silent: nothing collided with him.
+#
+# The right edge is now well past the last floor (170.0), so the end rail -
+# a real collider - is what stops him, and it is the only thing that does.
+const CORRIDOR_MIN_X := -2.0
+const CORRIDOR_MAX_X := 176.0
 ## Matches Level.PLAY_Z: the front edge of the slab, so the receding floor
 ## never draws over the character.
 const PLAY_Z := 0.45
@@ -1073,6 +1087,18 @@ func _report_blocker(delta: float) -> void:
 			body.collision_layer if body is CollisionObject3D else -1])
 		blocked.emit(key, body.global_position)
 		return
+	# Nothing touched him and he still could not move: the boundary clamp did
+	# it. That is worth saying out loud, because it is exactly the failure mode
+	# that produced two rounds of "I cannot move further" with an empty blocker
+	# report - a wall made of arithmetic, not geometry.
+	var clamped: bool = global_position.x >= CORRIDOR_MAX_X - 0.02 \
+		or global_position.x <= CORRIDOR_MIN_X + 0.02
+	if clamped and not _blocker_seen.get("corridor", false):
+		_blocker_seen["corridor"] = true
+		_blocker_cooldown = 1.5
+		print("[blocked] the corridor clamp at x=%.2f (player.gd)" % [
+			global_position.x])
+		blocked.emit("corridor bound", global_position)
 
 
 func _fall(delta: float) -> void:
