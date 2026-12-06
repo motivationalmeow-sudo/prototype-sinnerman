@@ -84,6 +84,24 @@ The importer pins one scale for every batch, so the swing was imported with
 0.45 s attack cooldown, so the swing finishes just as the next one becomes
 available.
 
+**The death.** Eight frames at 11 fps (0.73 s): he reels, folds, hits the shelf,
+and the sword leaves his hand and stands up in it. The death panel waits
+`death_panel_delay` (0.95 s) — longer than the clip on purpose, so the sword
+lands in view instead of behind a menu. `check_strips.py` compares those two
+numbers and fails if the panel would cover the fall.
+
+**One art gap, reported on every gate run.** The swing and the death are drawn
+with the sword; idle, walk, jump, hit and the rest are drawn empty-handed. So
+the sword appears out of nowhere the first time he attacks. That is a redraw,
+not a code fix, so `check_strips.py` prints the split rather than failing:
+
+```
+NOTE  drawn holding a weapon: attack, death, run
+      drawn empty-handed:     hit, idle, jump, roll, slide, walk
+```
+
+A matching set with the sword held in every pose removes the pop.
+
 Walk and run swap by themselves from actual speed (run engages at 62% of
 top speed, drops below 52%); hit and death play on their own. The four
 bars under the top bar are the cooldowns, labelled with their keys.

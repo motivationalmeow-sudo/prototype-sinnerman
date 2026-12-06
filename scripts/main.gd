@@ -52,7 +52,13 @@ const RockScene = preload("res://scenes/rock.tscn")
 @export var rock_count: int = 6
 @export var heart_count: int = 1
 ## Seconds between dying and the "you died" panel, so the collapse is seen.
-@export var death_panel_delay: float = 0.9
+##
+## The death sheet is eight drawn frames - he reels, folds, hits the ground, and
+## the sword leaves his hand and sticks in it - and at 11 fps it runs 0.73 s.
+## The panel must not open before the sword has landed, or the best beat in the
+## sheet is covered by a menu. check_strips.py reads the clip's own length and
+## fails if this number is shorter than the animation.
+@export var death_panel_delay: float = 0.95
 @export var enemy_speed_start: float = 2.9
 
 var state: State = State.MENU
@@ -283,8 +289,9 @@ func _on_player_died() -> void:
 	if state != State.DEAD:
 		return
 	hud.show_dead_panel(
-		"Souls collected:  %d / %d\nTime survived:  %s\n\n%s\n\nPress R or click below for a new floor."
-		% [souls_collected, souls_required, _format_time(run_time), _best_text()])
+		"The hounds took you.\nSouls carried:  %d\nTime:  %s\n\n%s\n\n"
+		+ "Press R or click below for a new floor."
+		% [souls_collected, _format_time(run_time), _best_text()])
 	audio.play_music("menu")
 
 

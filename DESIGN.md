@@ -198,11 +198,13 @@ just asserted here.
 
 ## Roadmap (in order)
 
-1. **The rest of the art.** The sword swing is in: six hand-drawn profile
-   frames, imported at the shared scale, with the strike landing on the arc
-   (frame 3 of 6) and the drawn reach matched to the hitbox. The remaining
-   batches — idle, run, jump, hit, death and the rest — follow the same path,
-   and `check_strips.py` now refuses a batch that would resize the character.
+1. **The rest of the art.** The sword swing (six profile frames) and the death
+   (eight, ending with the sword stuck in the ground) are in. The rest follow
+   the same path, and `check_strips.py` refuses a batch that would resize the
+   character or over-match an old drawing.
+   **The gap to close:** idle, walk, jump, hit, roll and slide are still drawn
+   empty-handed, so the sword materialises when he swings. A redraw of those
+   six with the sword held removes it. The gate prints the split every run.
 2. **What is behind the gate.** Deliberately undefined. The slice ends when
    the gate opens; that is the right place to stop and decide whether floor 2
    is a new corridor, a boss, or a run summary.

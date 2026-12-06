@@ -1,19 +1,19 @@
 {
   "anim": "death",
   "strip": "death_strip.png",
-  "frames": 5,
-  "fps": 10.0,
+  "frames": 8,
+  "fps": 11.0,
   "loop": false,
-  "cell_width": 274,
-  "cell_height": 232,
+  "cell_width": 376,
+  "cell_height": 270,
   "source_crop": [
     56,
-    169,
-    289,
+    134,
+    384,
     362
   ],
-  "ink_height_px": 193,
-  "ground_row_px": 220,
+  "ink_height_px": 228,
+  "ground_row_px": 258,
   "anchor": "ink",
   "align": "union",
   "scale": 1.074286

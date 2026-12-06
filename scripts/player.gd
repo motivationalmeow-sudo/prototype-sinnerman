@@ -549,11 +549,20 @@ func play_dash_visual() -> void:
 
 
 func play_death() -> void:
-	## Collapse. Locks the player out of walk/idle switching until reset.
+	## Collapse, drop the sword, and stay down. Locks the player out of walk/idle
+	## switching until reset.
+	##
+	## The sheet is eight hand-drawn frames: he reels, folds, hits the ground and
+	## the sword leaves his hand and stands up in it. It plays at its drawn rate -
+	## main.gd waits `death_panel_delay` before the panel so the whole fall is
+	## seen, and check_strips.py holds those two numbers together.
 	if _death_anim.is_empty():
 		return
 	_dying = true
 	_reaction_playing = false
+	# A death while a leap or a swing was mid-window must not leave that request
+	# armed: it would be consumed by the first reaction after a restart.
+	_pending_window = 0.0
 	_current_anim = _death_anim
 	_apply_clip(_death_anim)
 	char_player.play_once(_death_anim)
@@ -576,6 +585,7 @@ func reset_player(spawn_position: Vector3) -> void:
 	_attack_fallback_left = 0.0
 	_attack_facing = Vector3.RIGHT
 	_smite_pending = false
+	_pending_window = 0.0
 	_invuln_time_left = spawn_grace_time
 	_knockback = Vector3.ZERO
 	_squash = 1.0

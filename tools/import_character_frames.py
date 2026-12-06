@@ -73,10 +73,15 @@ def ink_bbox(image: Image.Image) -> tuple[int, int, int, int] | None:
     return image.convert("RGBA").getbbox()
 
 
-def load_batch(source: Path, pattern: str) -> list[Image.Image]:
+def load_batch(source: Path, pattern: str, exact: int = 0) -> list[Image.Image]:
     files = sorted(source.glob(pattern), key=natural_key)
     if not files:
         sys.exit(f"no files matching {pattern!r} in {source}")
+    if exact and len(files) != exact:
+        sys.exit(
+            f"{pattern!r} matched {len(files)} files but --exact says {exact}: "
+            + ", ".join(f.name for f in files[:6])
+            + (" ..." if len(files) > 6 else ""))
     frames = []
     for f in files:
         img = Image.open(f).convert("RGBA")
@@ -127,12 +132,18 @@ def main() -> int:
     ap.add_argument("--baseline", type=int, default=360,
                     help="row where the character's feet rest in the source art "
                          "(default 360, shared by all batches)")
+    ap.add_argument("--exact", type=int, default=0,
+                    help="fail unless the pattern matches exactly N files. A "
+                         "re-drawn batch usually lands beside the old drawings "
+                         "under the same name, so an over-broad glob silently "
+                         "imports two different characters into one clip "
+                         "(death (*).png matched 13 files: 8 new and 5 old).")
     ap.add_argument("--trim", type=int, default=0,
                     help="frames to drop from the end (e.g. hold frames)")
     args = ap.parse_args()
 
     source = Path(args.source).expanduser()
-    frames = load_batch(source, args.pattern)
+    frames = load_batch(source, args.pattern, args.exact)
     if args.trim > 0:
         frames = frames[: len(frames) - args.trim]
         print(f"  trimmed {args.trim} trailing frame(s); {len(frames)} remain")

@@ -127,6 +127,101 @@ def check_standing_reference(metas: list[dict]) -> list[str]:
     return problems
 
 
+def report_weapon_consistency() -> tuple[list[str], list[str]]:
+    """Which animations actually show a weapon in his hand? (reported, not failed)
+
+    The art arrives in batches, and a batch can change what the character is
+    holding. Right now the swing and the death are drawn with a sword and every
+    other sheet is drawn with empty hands, so the sword appears out of nowhere
+    the first time he attacks. That is an art gap, not a bug in this code, so it
+    is reported loudly on every run instead of failing the build - the fix is a
+    redraw, not an edit.
+
+    Measured as ink reach beyond the feet, relative to the body's own width: a
+    held blade sticks out much further than an arm ever does.
+    """
+    from PIL import Image
+    import numpy as np
+
+    art = ROOT / "assets" / "sprites" / "character"
+    armed: list[str] = []
+    unarmed: list[str] = []
+    for path in sorted(art.glob("*.json")):
+        meta = json.loads(path.read_text())
+        strip = art / meta.get("strip", "")
+        if not strip.exists():
+            continue
+        img = np.array(Image.open(strip).convert("RGBA"))
+        cw = int(meta["cell_width"])
+        a = img[:, :cw, 3] > 40
+        if not a.any():
+            continue
+        rows = np.where(a.any(axis=1))[0]
+        feet = np.where(a[rows.max() - 6:rows.max() + 1].any(axis=0))[0]
+        cols = np.where(a.any(axis=0))[0]
+        if feet.size == 0:
+            continue
+        centre = (feet.min() + feet.max()) / 2.0
+        reach = max(abs(cols.min() - centre), abs(cols.max() - centre))
+        body = max(1.0, float(feet.max() - feet.min()))
+        (armed if reach / body > 1.6 else unarmed).append(meta["anim"])
+    return armed, unarmed
+
+
+def check_one_shot_windows() -> list[str]:
+    """A clip the game waits on must finish before the game moves on.
+
+    Two places hand the animation a deadline of its own:
+
+      * the death panel opens `death_panel_delay` seconds after dying, and the
+        death sheet ends with the sword leaving his hand and sticking in the
+        ground. Open the panel early and the best beat in the sheet happens
+        underneath a menu;
+      * a swing is available again after `attack_cooldown`, so a swing longer
+        than that either gets cut off or cannot be repeated at its drawn speed.
+
+    Both are one-line numbers in a script and a frame count in a JSON file that
+    nothing was comparing. A 1-second panel over a 1.2-second death is invisible
+    offline and obvious in play.
+    """
+    problems: list[str] = []
+    art = ROOT / "assets" / "sprites" / "character"
+
+    def length(anim: str) -> float | None:
+        path = art / f"{anim}.json"
+        if not path.exists():
+            return None
+        meta = json.loads(path.read_text())
+        if not meta.get("frames") or not meta.get("fps"):
+            return None
+        return float(meta["frames"]) / float(meta["fps"])
+
+    main_src = (ROOT / "scripts" / "main.gd").read_text()
+    death_len = length("death")
+    m = re.search(r"@export var death_panel_delay: float = ([\d.]+)", main_src)
+    if death_len and m:
+        delay = float(m.group(1))
+        # A little slack: the panel takes a fraction of a second to fade in.
+        if delay < death_len - 0.08:
+            problems.append(
+                f"death_panel_delay is {delay:.2f}s but the death sheet runs "
+                f"{death_len:.2f}s - the panel opens before he hits the ground "
+                f"and the sword lands behind a menu")
+
+    player_src = (ROOT / "scripts" / "player.gd").read_text()
+    attack_len = length("attack")
+    m = re.search(r"@export var attack_cooldown: float = ([\d.]+)", player_src)
+    if attack_len and m:
+        cooldown = float(m.group(1))
+        if attack_len > cooldown + 0.05:
+            problems.append(
+                f"the swing runs {attack_len:.2f}s but attack_cooldown is "
+                f"{cooldown:.2f}s - he can start a second swing before the "
+                f"first one finishes, so the sheet is either cut off or plays "
+                f"at a speed nobody chose")
+    return problems
+
+
 def main() -> int:
     meta_files = sorted(ART.glob("*.json"))
     if not meta_files:
@@ -206,6 +301,9 @@ def main() -> int:
             "character_player.gd: expected pin_to_window() for stretching a "
             "one-shot clip to a gameplay window")
 
+    problems.extend(check_one_shot_windows())
+    weapon_split = report_weapon_consistency()
+
     loaded = []
     for mf in meta_files:
         try:
@@ -218,6 +316,12 @@ def main() -> int:
         for line in problems:
             print(f"  FAIL {line}")
         return 1
+    armed, unarmed = weapon_split
+    if armed and unarmed:
+        print(f"  NOTE  drawn holding a weapon: {', '.join(sorted(armed))}")
+        print(f"        drawn empty-handed:     {', '.join(sorted(unarmed))}")
+        print("        the weapon will appear when the armed clips play - upload a "
+              "matching set with the sword held to remove the pop")
     print("check_strips: every strip matches its frame count and cell size")
     return 0
 
