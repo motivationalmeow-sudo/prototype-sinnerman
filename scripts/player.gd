@@ -802,16 +802,22 @@ func _unhandled_input(event: InputEvent) -> void:
 	## This used to also map a physical KEY_SPACE to the dash, on top of
 	## `dash` = Shift. So one press of space jumped *and* dashed: the keyboard had
 	## two binding paths, and only one of them knew what space was for.
+	##
+	## Left swings, right rolls, the wheel draws: the mouse is the FIGHT hand.
+	## Before the wheel a mouse-only player could not reach the sword at all.
 	if not active:
 		return
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if not button.pressed:
 			return
-		if button.button_index == MOUSE_BUTTON_RIGHT:
-			try_leap()      # right click: vault a hound
-		elif button.button_index == MOUSE_BUTTON_LEFT:
-			try_dash()      # left click: dash. UI buttons consume theirs first.
+		match button.button_index:
+			MOUSE_BUTTON_RIGHT:
+				try_brace()        # right click: the roll
+			MOUSE_BUTTON_LEFT:
+				try_attack()       # left click: the swing
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				toggle_sword()     # wheel: sword / fists
 
 
 func try_dash() -> void:
@@ -831,12 +837,9 @@ func try_dash() -> void:
 
 
 func _aim_direction() -> float:
-	## Which way the next dash / leap / smite points: -1 left, +1 right.
-	##
-	## In a side-scroller there is no ground plane to raycast onto, so aim comes
-	## from input and facing, in that order. Mouse aiming is gone on purpose —
-	## it was a top-down concept, and in profile it would mean aiming sideways
-	## into the set.
+	## -1 left, +1 right: where the next dash / leap / smite points. Aim comes
+	## from input then facing - there is no ground plane to raycast onto, and
+	## mouse aiming was a top-down concept that would aim into the set.
 	var input_x: float = Input.get_axis("move_left", "move_right")
 	if absf(input_x) > 0.1:
 		return signf(input_x)
@@ -1388,8 +1391,8 @@ func _run_held() -> bool:
 
 
 func _just_pressed(action: String, fallback_key: Key = KEY_NONE) -> bool:
-	## Actions registered at runtime by main.gd. Run this scene alone (F6) and
-	## the InputMap is empty, so the physical key stands in. See KeyBindings.
+	## InputMap actions are registered at runtime; run this scene alone (F6)
+	## and it is empty, so the physical key stands in. See KeyBindings.
 	return KeyBindings.just_pressed(action, fallback_key, _verb_held)
 
 

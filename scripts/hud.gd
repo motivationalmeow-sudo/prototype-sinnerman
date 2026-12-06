@@ -218,10 +218,13 @@ func _build_top_bar() -> void:
 	# Four meters, one per verb: dash (slide), leap (jump), brace (roll), smite
 	# (attack). Labels carry the key so the HUD doubles as the control list, in
 	# a 2x2 grid with each label directly above its own bar.
+	# The mouse is the fight hand and the keyboard is the body, so both are
+	# named here: a player with only a mouse must be able to see the swing, the
+	# roll and the sword, and a player on keys must not lose the dash.
 	_dash_bar = _make_meter("DASH  Shift", 736, 20, Color(0.4, 0.9, 1.0))
-	_leap_bar = _make_meter("LEAP  RMB / E", 942, 20, Color(0.55, 1.0, 0.7))
-	_brace_bar = _make_meter("BRACE  Q", 736, 46, Color(1.0, 0.85, 0.45))
-	_attack_bar = _make_meter("SMITE  F", 942, 46, Color(1.0, 0.55, 0.5))
+	_leap_bar = _make_meter("LEAP  E", 942, 20, Color(0.55, 1.0, 0.7))
+	_brace_bar = _make_meter("ROLL  RMB / Q", 736, 46, Color(1.0, 0.85, 0.45))
+	_attack_bar = _make_meter("SWING  LMB / F", 942, 46, Color(1.0, 0.55, 0.5))
 
 
 func _make_meter(caption: String, x: float, y: float, tint: Color) -> ProgressBar:
@@ -266,8 +269,8 @@ func _build_help() -> void:
 		# Two spaces between verbs, not three: adding the pace key at the old
 		# spacing pushed the legend to 649 px inside a 700 px slot, and the one
 		# place this line may not go is off the right edge.
-		"A/D move  Ctrl run  Shift dash  Space jump  E leap  Q brace  "
-		+ "F smite  X sword  R restart",
+		"A/D move  Ctrl run  Shift dash  Space jump  E leap  Q roll  "
+		+ "F swing  X sword  R restart",
 		14, Vector2(16, 620), Color(0.62, 0.68, 0.78))
 	keys.size = Vector2(700, 20)
 	# Best run, clipped into its own slot so a long save string cannot collide
@@ -366,13 +369,12 @@ func _make_panel(title: String, body: String, button_text: String, is_start: boo
 func _build_panels() -> void:
 	var start := _make_panel(
 		"SINNERMAN: RUN",
-		"Oh, Sinnerman, where you gonna run to?\n\n"
-		+ "Four rooms, four waves. Clear them and the gate opens.\n\n"
-		+ "F swings. X sheathes: bare-handed you are faster,\n"
-		+ "but nothing you hit dies.\n\n"
-		+ "Shift slips a hound, E leaps one, Q braces a bite.\n"
-		+ "Hit a crouching hound and its bite never lands.\n"
-		+ "Walk by default; hold Ctrl to run.\n\n"
+		"Where you gonna run to?\n\n"
+		+ "Four rooms, four waves; clear them and the gate opens.\n\n"
+		+ "LMB swings, RMB rolls, the wheel draws the sword.\n"
+		+ "X sheathes: bare-handed you are faster, but nothing\n"
+		+ "you hit dies.\n\n"
+		+ "Shift slips a hound, E leaps one, Q rolls.\n"
 		+ "Souls pay for the altars between rooms.",
 		"▶   Start Run", true)
 	_start_panel = start["panel"] as PanelContainer
