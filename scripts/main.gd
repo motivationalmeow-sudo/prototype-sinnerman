@@ -308,10 +308,15 @@ func _on_player_died() -> void:
 	await get_tree().create_timer(death_panel_delay).timeout
 	if state != State.DEAD:
 		return
+	# `%` binds tighter than `+`, so it applied to the SECOND string only - which
+	# has no format specifiers - and the engine refused with "not all arguments
+	# converted during string formatting". The concat has to be one expression
+	# before the operator sees it.
 	hud.show_dead_panel(
-		"The hounds took you.\nSouls carried:  %d\nTime:  %s\n\n%s\n\n"
-		+ "Press R or click below for a new floor."
-		% [souls_collected, _format_time(run_time), _best_text()])
+		(
+			"The hounds took you.\nSouls carried:  %d\nTime:  %s\n\n%s\n\n"
+			+ "Press R or click below for a new floor."
+		) % [souls_collected, _format_time(run_time), _best_text()])
 	audio.play_music("menu")
 
 

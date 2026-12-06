@@ -429,6 +429,62 @@ def check_double_connect(path: Path) -> list[str]:
     return problems
 
 
+def check_shadowed_signal(path: Path) -> list[str]:
+    """A local variable named after a signal shadows it.
+
+    `var hit := get_slide_collision(i)` in a class with `signal hit` produces
+    SHADOWED_VARIABLE on every reload of the script. Not fatal, but it is the
+    engine telling you the name is taken, and the next reader has to work out
+    which `hit` is meant.
+    """
+    problems: list[str] = []
+    code = strip_comments_and_strings(path.read_text())
+    signals = set(re.findall(r"^\s*signal\s+(\w+)", code, re.M))
+    if not signals:
+        return problems
+    for i, line in enumerate(code.split("\n")):
+        for match in re.finditer(r"\bvar\s+(\w+)", line):
+            name = match.group(1)
+            if name in signals:
+                problems.append(
+                    f"{path.name}:{i + 1}: local '{name}' shadows a signal of "
+                    f"the same name at the top of the file (SHADOWED_VARIABLE)")
+    return problems
+
+
+def check_format_on_concat(path: Path) -> list[str]:
+    """`"a" + "b" % args` applies the format to the LAST string only.
+
+    `%` binds tighter than `+`, so a message split across lines with a trailing
+    `+ "..."` and a `% [...]` on the next line formats only that last fragment.
+    If the specifiers are in the first fragment the engine refuses outright:
+    "not all arguments converted during string formatting". If they happen to
+    be in the last one it silently ignores the earlier text, which is worse.
+    """
+    problems: list[str] = []
+    lines = strip_comments_and_strings(path.read_text()).split("\n")
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if not stripped.startswith("%"):
+            continue
+        # Walk back to the first line of the expression.
+        j = i - 1
+        while j >= 0 and lines[j].strip().startswith(("+", '"')) \
+                and "+" in lines[j]:
+            j -= 1
+        start = j + 1
+        # An opening bracket before the first `+` means the concat was grouped.
+        if "(" in lines[start]:
+            continue
+        if i > start:
+            problems.append(
+                f"{path.name}:{i + 1}: a format applied to a concatenation - "
+                f"'%' binds tighter than '+', so it would only format the last "
+                f"fragment and the engine reports 'not all arguments "
+                f"converted'. Wrap the concatenation in brackets first.")
+    return problems
+
+
 def main() -> int:
     index = load_index()
     problems: list[str] = []
@@ -438,6 +494,8 @@ def main() -> int:
         problems += check_reserved_virtuals(path)
         problems += check_static_arg_types(path, index)
         problems += check_double_connect(path)
+        problems += check_shadowed_signal(path)
+        problems += check_format_on_concat(path)
 
     print()
     if problems:
