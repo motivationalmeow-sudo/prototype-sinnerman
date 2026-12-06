@@ -49,6 +49,8 @@ def from_scene(text: str) -> dict:
             text):
         cx, cy, _cz, sx, sy, _sz = (float(v) for v in m.groups())
         spans.append((cx - sx * 0.5, cx + sx * 0.5, cy + sy * 0.5))
+    if not spans:
+        raise SystemExit("build_level_scene: no Floor blocks found in the scene")
 
     def positions(group: str) -> list[tuple[float, float, float]]:
         out = []
@@ -169,7 +171,7 @@ def build(data: dict) -> str:
                      f'instance=ExtResource("2")]')
         parts.append(f'position = Vector3({num(cx)}, {num(cy)}, {num(PLAY_Z)})')
         parts.append(f'size = Vector3({num(width)}, {num(SLAB_DEPTH)}, {num(SLAB_DEPTH)})')
-        parts.append(f'visual_size = Vector3({num(width)}, {num(SLAB_DEPTH)}, {num(SLAB_SIZE_Z)})')
+        parts.append(f'visual_size_z = {num(SLAB_SIZE_Z)}')
         parts.append(f'visual_offset_z = {num(PLAY_Z - SLAB_SIZE_Z * 0.5)}')
         parts.append(f'tint = {colour(r, g, b)}')
         parts.append('')

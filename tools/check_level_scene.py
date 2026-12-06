@@ -21,6 +21,7 @@ walkable end to end:
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -33,6 +34,7 @@ import level_scene  # noqa: E402
 ROOT = HERE.parent
 MAIN = ROOT / "scripts" / "main.gd"
 PLAYER = ROOT / "scripts" / "player.gd"
+BLOCK_GD = ROOT / "scripts" / "block.gd"
 
 # From check_jump.py's simulation; a standing jump covers less, so anything
 # inside this is jumpable from a run.
@@ -106,6 +108,9 @@ def main() -> int:
             problems.append(f"the last checkpoint is at x {max(marks)}; zone 4 "
                             f"(x 126..168) has no respawn behind it")
 
+    problems.extend(check_block_scene())
+    problems.extend(check_no_shapeless_bodies())
+
     print(f"level scene: {len(spans)} floors, x {first_x:.1f} .. {last_x:.1f}")
     print(f"  {len(level_scene.soul_spots())} soul markers, "
           f"{len(level_scene.heart_spots())} heart markers, "
@@ -117,6 +122,99 @@ def main() -> int:
     print("OK — the scene describes a complete, jumpable corridor")
     return 0
 
+
+BLOCK_SCENE = ROOT / "scenes" / "block.tscn"
+VALIDATORS = ("Block", "Floor")
+
+
+def check_block_scene() -> list[str]:
+    """The block scene must be solid and visible as nodes, not at runtime.
+
+    It used to be a bare StaticBody3D whose CollisionShape3D and MeshInstance3D
+    were created in _ready(). That runs when the game runs - so in the EDITOR
+    every floor was shapeless, and Godot warned once per block: "This node has
+    no shape, so it can't collide or interact with other objects."
+    """
+    problems: list[str] = []
+    if not BLOCK_SCENE.exists():
+        return [f"{BLOCK_SCENE.relative_to(ROOT)} is missing"]
+    text = BLOCK_SCENE.read_text()
+
+    if 'type="CollisionShape3D"' not in text:
+        problems.append("block.tscn has no CollisionShape3D child - the block "
+                        "only becomes solid at runtime, so the editor reports "
+                        "it as having no shape")
+    if "shape = SubResource(" not in text:
+        problems.append("block.tscn's CollisionShape3D has no shape assigned")
+    if 'type="MeshInstance3D"' not in text:
+        problems.append("block.tscn has no MeshInstance3D child - a visible "
+                        "slab built in _ready() cannot be seen or moved in the "
+                        "editor")
+    if "mesh = SubResource(" not in text:
+        problems.append("block.tscn's MeshInstance3D has no mesh assigned")
+
+    # Building geometry in code is exactly the pattern that caused this.
+    if BLOCK_GD.exists():
+        body = re.sub(r"(?m)(?<!\\)#.*$", "", BLOCK_GD.read_text())
+        for ctor, what in (("CollisionShape3D.new()", "collision shape"),
+                           ("BoxShape3D.new()", "collision box"),
+                           ("MeshInstance3D.new()", "mesh instance"),
+                           ("BoxMesh.new()", "box mesh")):
+            if ctor in body:
+                problems.append(f"block.gd builds its {what} in code "
+                                f"({ctor}); it belongs in block.tscn so the "
+                                f"editor can see it")
+    return problems
+
+
+def check_no_shapeless_bodies() -> list[str]:
+    """No scene may contain a physics body with no CollisionShape3D child.
+
+    This is the generic form of the block bug: the editor warns, the node still
+    exists, and everything looks fine until something needs to collide.
+
+    Godot stores children as their own `[node ... parent="X"]` sections, where
+    `parent="."` means "child of the scene root". The tree has to be rebuilt
+    from those attributes: a string search for "CollisionShape3D" inside a
+    node's own section finds nothing, which is how a first version of this
+    check "passed" a scene that had no shapes at all.
+    """
+    problems: list[str] = []
+    bodies = ("StaticBody3D", "RigidBody3D", "CharacterBody3D",
+              "AnimatableBody3D", "Area3D")
+    for scene in sorted((ROOT / "scenes").glob("*.tscn")):
+        nodes: dict[str, dict] = {}
+        root: str = ""
+        for section in re.split(r"(?m)^\[node ", scene.read_text())[1:]:
+            head = section.split("\n")[0]
+            m = re.match(r'name="([^"]+)"', head)
+            if not m:
+                continue
+            name = m.group(1)
+            t = re.search(r'type="([^"]+)"', head)
+            par = re.search(r'parent="([^"]*)"', head)
+            if par is None:
+                path, root = name, name
+            elif par.group(1) == ".":
+                path = f"{root}/{name}"
+            else:
+                path = f"{par.group(1)}/{name}"
+            nodes[path] = {"type": t.group(1) if t else None,
+                           "instance": "instance=ExtResource" in head}
+
+        for path, info in nodes.items():
+            if info["type"] not in bodies or info["instance"]:
+                continue
+            prefix = path + "/"
+            has_shape = any(
+                other.startswith(prefix) and sub["type"] == "CollisionShape3D"
+                for other, sub in nodes.items())
+            if not has_shape:
+                problems.append(
+                    f"{scene.name}: {info['type']} '{path}' has no "
+                    f"CollisionShape3D - the editor reports it as shapeless "
+                    f"and it cannot collide")
+    return problems
 
 if __name__ == "__main__":
     sys.exit(main())

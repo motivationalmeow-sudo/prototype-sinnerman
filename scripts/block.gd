@@ -13,54 +13,92 @@ extends StaticBody3D
 ## wants to be thin and recessed so the camera's downward tilt never draws floor
 ## over his legs. Sizing one to the other is what made the character look cut
 ## off at the shins.
+##
+## Both are real nodes in block.tscn, not built in _ready(). That is the whole
+## point: a StaticBody3D with no CollisionShape3D child is shapeless, and the
+## editor says so - "This node has no shape, so it can't collide or interact
+## with other objects" - once for every floor in the level. A scene that only
+## becomes solid at runtime is a scene nothing can be edited in.
+##
+## This script now only keeps the two nodes in step with `size`. Every level
+## block overrides that one export.
 
-@export var size: Vector3 = Vector3(4.0, 1.0, 2.0)
-## Size of the visible block. Zero means "same as `size`".
-@export var visual_size: Vector3 = Vector3.ZERO
-## Offset of the visible block from the body origin, in local space.
-@export var visual_offset_z: float = 0.0
-## Draw the block at all. Off for ledger-only geometry such as invisible walls.
-@export var visible_block: bool = true
-@export var tint: Color = Color(1, 1, 1, 1)
-
-var _mesh: MeshInstance3D
-var _shape: CollisionShape3D
+@export var size: Vector3 = Vector3(4.0, 1.2, 1.2):
+	set(value):
+		size = value
+		_apply_size()
+## Depth of the visible slab. Thinner than `size.z` and pushed back so it can
+## never draw over the character; see the note above.
+@export var visual_size_z: float = 0.85:
+	set(value):
+		visual_size_z = value
+		_apply_size()
+## Offset of the visible slab along local Z.
+@export var visual_offset_z: float = 0.45:
+	set(value):
+		visual_offset_z = value
+		_apply_size()
+## Draw the block at all. Off for the invisible rails at the corridor's ends.
+@export var visible_block: bool = true:
+	set(value):
+		visible_block = value
+		_apply_visibility()
+@export var tint: Color = Color(1, 1, 1, 1):
+	set(value):
+		tint = value
+		_apply_tint()
 
 
 func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 0
-
-	_shape = CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
-	_shape.shape = box
-	add_child(_shape)
-
-	if visible_block:
-		_mesh = MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = size if visual_size == Vector3.ZERO else visual_size
-		_mesh.mesh = mesh
-		_mesh.position.z = visual_offset_z
-		_mesh.material_override = _make_material()
-		add_child(_mesh)
+	# The setters run before the children exist when the scene is being built,
+	# so re-apply once here to be sure the block is the size it claims.
+	_apply_size()
+	_apply_visibility()
+	_apply_tint()
 
 
-func _make_material() -> StandardMaterial3D:
-	## Stone that reads as cut rock: no texture needed, lighting does the work.
-	## A slight metallic tint keeps it in step with the shelf material.
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = tint
-	mat.roughness = 0.82
-	mat.metallic = 0.08
-	return mat
+func _shape_box() -> BoxShape3D:
+	var node := get_node_or_null("Shape")
+	if node == null:
+		return null
+	var shape := node as CollisionShape3D
+	return shape.shape as BoxShape3D
 
 
-func set_size(new_size: Vector3) -> void:
-	## Resize after instancing, for level generation.
-	size = new_size
-	if _shape != null and _shape.shape is BoxShape3D:
-		(_shape.shape as BoxShape3D).size = new_size
-	if _mesh != null and _mesh.mesh is BoxMesh:
-		(_mesh.mesh as BoxMesh).size = new_size
+func _mesh_box() -> BoxMesh:
+	var node := get_node_or_null("Visual")
+	if node == null:
+		return null
+	var mesh := node as MeshInstance3D
+	return mesh.mesh as BoxMesh
+
+
+func _apply_size() -> void:
+	## Resize both the collider and the visible slab from the one `size`.
+	## Guarded so it is safe to call before the children exist.
+	var shape := _shape_box()
+	if shape != null:
+		shape.size = size
+	var mesh := _mesh_box()
+	if mesh != null:
+		mesh.size = Vector3(size.x, size.y, visual_size_z)
+	var visual := get_node_or_null("Visual") as Node3D
+	if visual != null:
+		visual.position = Vector3(0.0, 0.0, visual_offset_z)
+
+
+func _apply_visibility() -> void:
+	var visual := get_node_or_null("Visual") as Node3D
+	if visual != null:
+		visual.visible = visible_block
+
+
+func _apply_tint() -> void:
+	var visual := get_node_or_null("Visual") as MeshInstance3D
+	if visual == null:
+		return
+	var mat := visual.material_override as StandardMaterial3D
+	if mat != null:
+		mat.albedo_color = tint
