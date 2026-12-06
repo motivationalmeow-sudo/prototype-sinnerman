@@ -56,6 +56,13 @@ func _ready() -> void:
 	_armed = start_armed
 
 
+static func knock_scale(state: SwordState) -> float:
+	## A bare hand still lands, and shoves harder: with no blade to finish with,
+	## buying room IS the move, so it has to be worth pressing. 1.7 rather than
+	## 2.0 or more: it stays a shove and never becomes a weapon.
+	return 1.0 if armed_now(state) else 1.7
+
+
 static func hit_frame(state: SwordState, armed_frame: int) -> int:
 	## Which drawn frame connects, for the art set this state uses.
 	return armed_frame if armed_now(state) else BARE_HIT_FRAME

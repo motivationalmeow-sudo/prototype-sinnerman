@@ -99,8 +99,12 @@ func _ready() -> void:
 	# The sword is the only toggle in the game, so its state is announced rather
 	# than left to a HUD indicator nobody would find: show_message() already owns
 	# a timed line under the top bar.
+	# The readout is permanent; the message is only the confirmation of a press.
+	hud.set_weapon(player.sword.is_armed())
 	player.sword.changed.connect(
-		func(_armed: bool) -> void: hud.show_message(player.sword.state_text(), 2.2))
+		func(armed: bool) -> void:
+			hud.set_weapon(armed)
+			hud.show_message(player.sword.state_text(), 2.2))
 	# Pressing the key when it is already in that state is silent otherwise, and
 	# silence reads as a dead control.
 	player.sword.refused.connect(
