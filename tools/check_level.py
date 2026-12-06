@@ -216,6 +216,33 @@ def main() -> int:
             f"level is {length:.0f} m ({length / cam_width:.1f} screens); "
             f"the design asks for at least 9 screens (~45 s of running)")
 
+    # No invisible wall may stand inside the corridor.
+    #
+    # A rail is a SolidBody3D on the solid layer with `visible_block = false`:
+    # a wall you cannot see and cannot pass. One sat at x=58.2 from when the
+    # level was five screens long, and when it grew to fourteen the wall stayed
+    # put - in the middle of the running lane, with nothing in the game able to
+    # remove it. The player simply stopped and could not go on. Every check was
+    # green, because it is a perfectly legal node in a perfectly legal place.
+    #
+    # A rail is only ever allowed OUTSIDE the first and last floor.
+    rails = _level_scene().rails()
+    if not rails:
+        problems.append("no end rails: the player can walk off both ends")
+    for cx, half_w in rails:
+        lo, hi = cx - half_w, cx + half_w
+        if lo < solids[0][0] - 0.5 or hi > solids[-1][1] + 0.5:
+            continue
+        nearest = min(solids, key=lambda s_: min(abs(lo - s_[0]), abs(hi - s_[1])))
+        problems.append(
+            f"an invisible wall stands at x={cx:.1f} INSIDE the corridor "
+            f"(floors run {solids[0][0]:.1f}..{solids[-1][1]:.1f}) - it blocks "
+            f"the running lane near x={nearest[0]:.1f} and nothing removes it. "
+            f"End rails belong past the last floor.")
+        break
+    else:
+        print(f"  {len(rails)} end rails, both outside the corridor")
+
     for t in tight:
         print(f"  note: {t}")
     if problems:

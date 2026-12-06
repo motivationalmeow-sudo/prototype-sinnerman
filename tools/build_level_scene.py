@@ -176,8 +176,20 @@ def build(data: dict) -> str:
         parts.append(f'tint = {colour(r, g, b)}')
         parts.append('')
 
-    # The two end rails. Invisible: they stop the rail being seen, not walked off.
-    for i, cx in enumerate((-2.2, 58.2)):
+    # The two end rails. Invisible: they stop the level being fallen off the
+    # ends, and nothing else.
+    #
+    # The far rail used to sit at x=58.2, which was the end of the corridor when
+    # it was five screens long. The level grew to fourteen screens and the rail
+    # did not move with it, so an invisible 8 m wall stood in the running lane
+    # at the START of the third screen and nothing in the game ever removed it.
+    # The player could not get past it, and no gate noticed: it is a legal node
+    # with a legal size in a legal place.
+    #
+    # Derived from the floors now, so growing the level can never strand a wall
+    # in the middle of it again.
+    last_x1 = max(end for _x0, end, _top in spans)
+    for i, cx in enumerate((-2.2, last_x1 + 2.2)):
         parts.append(f'[node name="Rail{i}" parent="Floors" instance=ExtResource("2")]')
         parts.append(f'position = Vector3({num(cx)}, 1.5, {num(PLAY_Z)})')
         parts.append('visible_block = false')

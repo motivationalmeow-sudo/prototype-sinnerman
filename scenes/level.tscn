@@ -276,7 +276,7 @@ visible_block = false
 size = Vector3(0.6, 8, 1.2)
 
 [node name="Rail1" parent="Floors" instance=ExtResource("2")]
-position = Vector3(58.2, 1.5, 0.45)
+position = Vector3(172.2, 1.5, 0.45)
 visible_block = false
 size = Vector3(0.6, 8, 1.2)
 
