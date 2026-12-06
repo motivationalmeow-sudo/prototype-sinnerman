@@ -69,6 +69,15 @@ const SPRITE_BASE_Y := 0.79
 ## six-frame swing at the authored rate.
 const ATTACK_FALLBACK_SECONDS: float = 0.15
 
+## Where the run clip takes over, as a fraction of the gap between the walk
+## pace and full speed. Derived from walk_speed_scale rather than typed in, so
+## the band cannot end up under the walk pace - which is the failure that makes
+## a walking character play the run clip forever.
+const RUN_BAND_UP := 0.60
+## The same, on the way back down, so the switch has hysteresis and cannot
+## flicker. Lower than RUN_BAND_UP on purpose.
+const RUN_BAND_DOWN := 0.30
+
 # Hand-drawn character animation (optional). When empty the placeholder
 # player.png billboard is used, so the game always runs. When you have frames,
 # run tools/import_character_frames.py and paste the printed json path into the
@@ -124,9 +133,15 @@ const VERB_KEYS: Dictionary = {
 ## How quickly he stops. Higher than the acceleration: letting go should feel
 ## decisive, starting should feel like effort.
 @export var ground_deceleration: float = 26.0
-## Pace while the walk key is held, as a fraction of move_speed. Slow enough to
-## read as a walk and to watch the floor go by, without becoming a puzzle.
-@export var walk_speed_scale: float = 0.45
+## The pace he moves at when nothing asks him to hurry, as a fraction of
+## move_speed. Walking is the DEFAULT; the run key is the exception.
+##
+## 0.70 is 3.08 m/s: a shade faster than a normal hound (2.85) and slower than
+## a swift one (3.48). That is the point of the flip - the default pace no
+## longer escapes anything, so hurrying is a decision rather than a state you
+## are permanently in.
+@export var walk_speed_scale: float = 0.70
+
 @export var dash_speed: float = 13.5
 @export var dash_duration: float = 0.18
 @export var dash_cooldown: float = 1.1
@@ -941,9 +956,14 @@ func _physics_process(delta: float) -> void:
 		# of every press - the walk/run ratio was ALWAYS 1.0, the run clip won
 		# every time, and the walk sheet was dead art on disk. Nothing in the
 		# game could ever be slower than full tilt.
-		# The walk key is a PACE, not a second speed. Sheathing still multiplies
-		# what the walk is a fraction OF, so the sword trade-out survives it.
-		if _walk_held():
+		# Walking is the default and the run key is the exception.
+		#
+		# The run key is a PACE, not a second speed: it removes the walk
+		# discount rather than adding a bonus, so `move_speed` stays the top
+		# pace and every gap, hound and gate in the game keeps the numbers it
+		# was tuned against. Sheathing still multiplies whatever pace is in
+		# effect, so the sword trade-out survives the flip.
+		if not _run_held():
 			speed *= walk_speed_scale
 		var wanted_speed: float = input_dir.x * speed * control
 		_steer_speed = absf(wanted_speed)
@@ -1231,13 +1251,18 @@ func _movement_anim(speed: float) -> String:
 	var ratio: float = speed / maxf(0.001, move_speed)
 	if ratio <= 0.06:
 		return ""
-	# The run band used to start at 62%, and nothing ever moved slower than
-	# 100% - so the walk sheet never played once. The band is wide now
-	# (0.06 .. 0.78) because acceleration is what fills it: a stick held part
-	# way, or the first quarter second of a key press, sits in the walk.
-	var threshold: float = 0.78
+	# The band is measured from the WALK pace, not from full speed.
+	#
+	# Hardcoding 0.62 here is how this broke the first time: the walk happened
+	# to sit at 100% of move_speed, well above the threshold, so the run clip
+	# played always and the walk sheet could never be reached. Walking is now
+	# the default, so a fixed number would have to be rewritten every time the
+	# pace moves. Anything below the walk pace is a walk; the run takes over a
+	# little above it.
+	var threshold: float = walk_speed_scale \
+		+ RUN_BAND_UP * (1.0 - walk_speed_scale)
 	if _current_anim == _run_anim:
-		threshold = 0.66
+		threshold = walk_speed_scale + RUN_BAND_DOWN * (1.0 - walk_speed_scale)
 	if ratio >= threshold and not _run_anim.is_empty():
 		return _run_anim
 	if not _walk_anim.is_empty():
@@ -1334,15 +1359,15 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 	sprite.rotation.z = _lean
 
 
-func _walk_held() -> bool:
-	## The walk key: a PACE, held, not a toggle.
+func _run_held() -> bool:
+	## The run key: a PACE, held, not a toggle. Walking is what he does by
+	## default; this asks him to hurry.
 	##
 	## It is deliberately not a verb. A verb in VERB_KEYS is a one-shot with a
-	## cooldown and an animation window; this has neither, it just asks for less
-	## speed, so it lives beside the action map rather than inside it. Idle at
-	## the same time as moving is fine - holding it while standing still does
-	## nothing at all, which is what a pace key should do.
-	return KeyBindings.pressed("walk", [KEY_CTRL])
+	## cooldown and an animation window; this has neither, it just asks for more
+	## speed, so it lives beside the action map rather than inside it. Holding
+	## it while standing still does nothing, which is what a pace key should do.
+	return KeyBindings.pressed("run", [KEY_CTRL])
 
 
 func _just_pressed(action: String, fallback_key: Key = KEY_NONE) -> bool:
