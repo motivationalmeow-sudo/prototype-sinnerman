@@ -58,13 +58,31 @@ moves, four animations, one screen:
 Aim is your facing, not the cursor. In profile there is no ground plane to
 raycast onto, so dash, leap and smite all go the way he is looking.
 
-**The smite reads by a burst, not by the drawing.** The attack sheet is drawn
-front-on — shoulders square to the camera, both arms out symmetrically — so
-mirroring it for "facing left" changes nothing; the pose has no direction to
-mirror. The strike is carried by a `SmiteArc` particle burst emitted along
-`_attack_facing`, fired at the start of the swing so the flash and the knockback
-are the same event. `tools/check_smite.py` holds that together. Redrawing the
-sheet in profile would still be the better fix.
+**The smite is now carried by the drawing.** The swing sheet is hand-drawn in
+profile — six frames: two of wind-up, the arc, two of follow-through, then the
+recover. It is the first batch of the real character art to be imported, and it
+is drawn facing **right**, like every other strip, so `_set_facing()` mirrors it
+when he turns.
+
+Three numbers had to move with it, and `tools/check_smite.py` now holds all
+three:
+
+- **The strike lands on frame 3**, where the blade actually sweeps — not at a
+  fixed 42% of the clip, which was tuned against the old 13-frame placeholder
+  and landed a full frame late on this one.
+- **The spark fires with the strike**, not on the button press. With the swing
+  on screen, a flash at the top of the wind-up reads as two separate events a
+  third of a second apart. The `SmiteArc` burst stays, but it is now the moment
+  of contact rather than a stand-in for direction.
+- **The drawn reach matches the hitbox.** Measured off the strip, the blade
+  reaches 1.80 m and `attack_reach` is 1.9 m — close enough that the tip lands
+  on a hound standing at exactly the edge of range. The gate fails if the two
+  ever describe different weapons.
+
+The importer pins one scale for every batch, so the swing was imported with
+`--scale-from idle.json` at 13 fps: six frames at 13 fps is 0.46 s, matching the
+0.45 s attack cooldown, so the swing finishes just as the next one becomes
+available.
 
 Walk and run swap by themselves from actual speed (run engages at 62% of
 top speed, drops below 52%); hit and death play on their own. The four
@@ -260,7 +278,8 @@ python3 tools/check_strips.py       # strip art vs frame counts and cells
 python3 tools/check_bindings.py     # no key triggers two verbs; one keyboard owner
 python3 tools/check_facing.py       # he turns round when he walks the other way
 python3 tools/check_audio.py        # no sound is missing, unused or unconnected
-python3 tools/check_smite.py        # the strike is visible and follows the swing
+python3 tools/check_smite.py        # the strike lands on the drawn frame, and
+                                    # the blade reaches as far as the hitbox
 python3 tools/check_level_scene.py  # the level scene is still completable
 python3 tools/check_jump.py         # the jump actually leaves the ground
 python3 tools/check_waves.py        # the wave curve rises, peaks last, fits the arc

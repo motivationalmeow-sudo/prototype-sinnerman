@@ -21,6 +21,13 @@ This gate enforces:
      that only fires when the action map is empty.
   3. `_unhandled_input()` handles mouse buttons only, so the keyboard has
      exactly one owner.
+  4. No verb inherits another verb's timing. `_pending_window` is the "stretch
+     this one-shot clip to N seconds" request that `_retime()` sets for the
+     leap, the brace and the dash, and it is consumed by whichever reaction
+     plays next. The attack never set one, so it silently inherited the last
+     verb's: leap (0.55 s) then swing inside that window and the 0.46 s swing
+     played at 0.55 s; brace first and it played at 0.6 s. Every verb that
+     plays a reaction must therefore say what its own window is.
 
     python3 tools/check_bindings.py
 
@@ -72,6 +79,28 @@ def registered_bindings(main_text: str,
         for action, key in verb_keys.items():
             out[action] = [key]
     return out
+
+
+def check_no_inherited_window(player_src: str) -> list[str]:
+    """Each verb that plays a reaction must set or clear _pending_window."""
+    problems: list[str] = []
+    code = strip_comments(player_src)
+    verbs = ("try_attack", "try_leap", "try_dash", "try_brace")
+    for name in verbs:
+        m = re.search(rf"func {name}\(\)[\s\S]*?\n\n\n", code)
+        if m is None:
+            continue
+        body = m.group(0)
+        plays = "_play_reaction(" in body
+        if not plays:
+            continue
+        owns = "_retime(" in body or "_pending_window = 0.0" in body
+        if not owns:
+            problems.append(
+                f"player.gd: {name}() plays a reaction but does not declare a "
+                f"window - it will inherit _pending_window from whichever verb "
+                f"ran before it and play at that verb's speed")
+    return problems
 
 
 def main() -> int:
@@ -155,6 +184,8 @@ def main() -> int:
                 "player.gd: _unhandled_input() binds physical keys "
                 f"({', '.join(sorted(set(key_hits)))}) on top of the InputMap; "
                 f"keyboard bindings must live only in main.gd _setup_input_map()")
+
+    problems.extend(check_no_inherited_window(player_text))
 
     print()
     if problems:

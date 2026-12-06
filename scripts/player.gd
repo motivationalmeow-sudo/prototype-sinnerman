@@ -46,6 +46,9 @@ const FALL_LINE_Y := -4.0
 # Centre height of the billboard (Sprite3D is centred, so half its world
 # height: 184 px * 0.0086 m/px / 2).
 const SPRITE_BASE_Y := 0.79
+## Fallback delay before a swing lands when no sheet is loaded: frame 3 of a
+## six-frame swing at the authored rate.
+const ATTACK_FALLBACK_SECONDS: float = 0.15
 
 # Hand-drawn character animation (optional). When empty the placeholder
 # player.png billboard is used, so the game always runs. When you have frames,
@@ -120,6 +123,7 @@ const VERB_KEYS: Dictionary = {
 @export var brace_absorb_hits: int = 1
 
 # --- Attack (attack sheet): smite the hounds back --------------------------
+
 ## A sword is shorter than the old smite, so it has to be used at a range
 ## where the hound can bite back. That is the tension the fight is built on.
 @export var attack_reach: float = 1.9
@@ -129,6 +133,12 @@ const VERB_KEYS: Dictionary = {
 @export var attack_stun_time: float = 0.55
 ## Damage per swing. Two swings kill a default hound.
 @export var attack_damage: int = 1
+## Where inside the swing the blade connects, as a fraction of the clip.
+## Frame 3 of 6 - the big arc - begins at (3-1)/6. If the swing sheet is
+## redrawn with a different frame count, or the arc moves to a different frame,
+## this is the one number to change, and check_smite.py reads the strip's own
+## metadata to make sure it still points at a real frame.
+@export var attack_hit_frame: int = 3
 
 var current_hp: int = 3
 var active: bool = false
@@ -150,6 +160,13 @@ var _brace_cooldown_left: float = 0.0
 var _attack_cooldown_left: float = 0.0
 var _attack_hits_left: int = 0
 var _attack_facing: Vector3 = Vector3.RIGHT
+## A swing is in flight and has not reached its strike frame yet, so the spark
+## still has to fire.
+var _smite_pending: bool = false
+## Seconds until the strike lands when there is no swing clip to watch.
+var _attack_fallback_left: float = 0.0
+## Where inside the swing the blade connects, derived from the loaded strip.
+var _strike_window: float = 0.3333
 ## The direction he is facing: -1.0 left, +1.0 right. Every animation is drawn
 ## facing RIGHT, so this is the one place that decides which way the billboard
 ## is mirrored; nothing else writes `sprite.flip_h`.
@@ -227,10 +244,22 @@ func _setup_character() -> void:
 		return
 	# One-shot clips clear the reaction lock themselves.
 	char_player.animation_finished.connect(_on_animation_finished)
+	_refresh_strike_window()
 	_reference_ink_px = _standing_ink_px()
 	_current_anim = _idle_anim
 	_apply_clip(_idle_anim)
 	char_player.play_looping(_idle_anim)
+
+
+func _refresh_strike_window() -> void:
+	## Keep the strike frame honest against whatever strip is actually loaded.
+	## With 6 drawn frames, frame 3 starts at 2/6 of the clip; current_progress()
+	## divides by (frames - 1), so convert rather than assume.
+	var c: CharacterClip = char_player.clip(_attack_anim)
+	if c == null or c.frame_count <= 1:
+		return
+	var frame: int = clampi(attack_hit_frame - 1, 0, c.frame_count - 1)
+	_strike_window = float(frame) / float(c.frame_count - 1)
 
 
 func _clip_or_empty(_path: String, clip_name: String) -> String:
@@ -243,23 +272,35 @@ func _clip_or_empty(_path: String, clip_name: String) -> String:
 
 
 func _standing_ink_px() -> float:
-	## Ink height (in cell pixels) of the character standing upright, shared as
-	## the size reference by every animation.
+	## On-screen height, in reference pixels, of the character STANDING UP.
 	##
-	## Only TIGHT (ink-anchored) batches count. A staged or canvas batch spans
-	## whatever the motion needs - a death fall is taller than the character, a
-	## jump is taller still - so using them as the reference would shrink him.
-	var tallest: float = 0.0
-	for clip_name in [_idle_anim, _run_anim, _walk_anim, _attack_anim, _hit_anim]:
+	## This is the single number every clip's pixel_size is derived from, so it
+	## decides the character's size in the world. It must therefore be measured
+	## from a clip that shows him standing - never from the tallest clip in the
+	## directory.
+	##
+	## It used to take the MAXIMUM across idle/run/walk/attack/hit. That was safe
+	## only while those five happened to be the same height. The moment the
+	## hand-drawn sword swing arrived it was not: the sheet's ink includes the
+	## swing arc, which is taller than the figure, so the "standing height" grew
+	## by 12% and EVERY animation - idle, walk, run - shrank by the same amount.
+	## The character changed size the first time he attacked, permanently.
+	##
+	## Idle first, then walk, then run: all three are frame-wide in-place poses
+	## of the whole figure. A staged or canvas-anchored batch is skipped, because
+	## its cell spans whatever the motion needs.
+	for clip_name in [_idle_anim, _walk_anim, _run_anim]:
 		var c: CharacterClip = char_player.clip(clip_name)
 		if c == null or c.anchor != "ink":
 			continue
-		tallest = maxf(tallest, float(c.ink_height_px) * c.importer_scale)
-	if tallest <= 0.0:
-		var death: CharacterClip = char_player.clip(_death_anim)
-		if death != null:
-			tallest = float(death.ink_height_px) * death.importer_scale
-	return maxf(1.0, tallest)
+		var ink: float = float(c.ink_height_px) * c.importer_scale
+		if ink > 0.0:
+			return ink
+	# Nothing upright is on disk: fall back to whatever the death sheet measures.
+	var death: CharacterClip = char_player.clip(_death_anim)
+	if death != null:
+		return maxf(1.0, float(death.ink_height_px) * death.importer_scale)
+	return 1.0
 
 
 func _apply_clip(clip_name: String) -> void:
@@ -297,20 +338,24 @@ func _set_facing(direction: float) -> void:
 
 
 func _play_smite_arc() -> void:
-	## The visible swing.
+	## The visible swing, layered on top of the drawing.
 	##
-	## The attack sheet is drawn front-on: shoulders square to the camera, both
-	## arms out symmetrically. Mirroring it for direction achieves nothing,
-	## because the pose has no direction to mirror - so the *strike* is carried by
-	## a burst travelling the way he is facing instead of by the drawing. Fire it
-	## at the start of the swing, where the hit windows are, so the flash and the
-	## knockback are the same event.
+	## The hand-drawn sheet now carries the motion: he winds up, the blade sweeps
+	## a full arc, then he follows through and recovers. The burst is no longer
+	## a substitute for direction (it was, while the sheet was drawn front-on and
+	## was therefore unmirrorable) - it is the spark of the blade meeting
+	## something, so it stays short and sides with the arc rather than becoming a
+	## second animation fighting the first.
+	##
+	## Fire it with the strike window, not at the top of the swing: the flash
+	## should land on the frame the blade is out, or the weapon and the impact
+	## read as two different events.
 	if smite_arc == null:
 		return
 	var dir: float = _attack_facing.x
 	# Sit the burst just in front of the hand, pointing the way he swings. The box
 	# extents are authored in the scene, so they are not restated here.
-	smite_arc.position.x = 0.45 * dir
+	smite_arc.position.x = 0.65 * dir
 	smite_arc.direction = Vector3(dir, 0.0, 0.0)
 	smite_arc.restart()
 	smite_arc.emitting = true
@@ -373,12 +418,36 @@ func try_attack() -> void:
 	# ONE hit window, at the frame the blade actually sweeps through. Two made
 	# the swing feel mushy: a second chance inside the same press rewards
 	# mashing instead of timing.
-	_attack_hits_left = 1
+	#
+	# With no swing sheet on disk the window has nothing to advance it, so fall
+	# back to a plain timer at the same moment in the swing. Otherwise a missing
+	# or mis-scaled PNG does not merely look wrong - it silently removes the
+	# game's only offensive verb, and the player reports "the sword does nothing"
+	# for a reason nobody finds in the script.
+	if _attack_anim.is_empty():
+		_attack_hits_left = 0
+		_attack_fallback_left = ATTACK_FALLBACK_SECONDS
+	else:
+		_attack_hits_left = 1
+		_attack_fallback_left = 0.0
+	# The swing plays at its drawn rate - 6 frames at 13 fps is 0.46 s, which
+	# matches the 0.45 s cooldown, so the blade is ready as the recovery ends.
+	#
+	# _pending_window is the "stretch this one-shot to N seconds" request that
+	# _retime() sets for the leap, the brace and the dash. It is consumed by the
+	# NEXT reaction played, whatever that is - and the attack used to leave it
+	# alone. So leaping (a 0.55 s window) and then swinging inside that window
+	# stretched the 0.46 s swing to 0.55 s, and bracing first stretched it to
+	# 0.6 s. The swing changed speed depending on what he did a moment earlier.
+	# A swing is a swing: clear the request.
+	_pending_window = 0.0
 	# Swing toward the cursor, and freeze that direction for the whole swing:
 	# the hit windows must not wander if the mouse drifts mid-animation.
 	_attack_facing = Vector3(_aim_direction(), 0.0, 0.0)
 	_set_facing(_attack_facing.x)
-	_play_smite_arc()
+	# The sheet now shows the swing, so the spark belongs on the frame the blade
+	# connects rather than at the top of the wind-up - see _apply_attack_hit.
+	_smite_pending = true
 	_play_reaction(_attack_anim)
 
 
@@ -504,7 +573,9 @@ func reset_player(spawn_position: Vector3) -> void:
 	_brace_cooldown_left = 0.0
 	_attack_cooldown_left = 0.0
 	_attack_hits_left = 0
+	_attack_fallback_left = 0.0
 	_attack_facing = Vector3.RIGHT
+	_smite_pending = false
 	_invuln_time_left = spawn_grace_time
 	_knockback = Vector3.ZERO
 	_squash = 1.0
@@ -767,16 +838,28 @@ func _physics_process(delta: float) -> void:
 		# The AnimationPlayer advances the frames; only the presentation (lean,
 		# cadence, stride bob) is left for the gait pass.
 		_update_gait(planar_speed, delta)
-	# Two strike windows land mid-swing (frames ~5 and ~9 of 13).
+	# The strike lands once, on the frame the blade sweeps through - see
+	# attack_hit_frame, which is measured against the loaded strip.
 	if _attack_hits_left > 0 and _current_anim == _attack_anim:
 		# Read the frame the AnimationPlayer is actually showing; the strike
 		# windows are fractions of this clip.
 		var progress: float = char_player.current_progress(_attack_anim)
-		# One window, at the middle of the swing, where the blade is out.
-		var window: float = 0.42
+		# One window, on the frame the blade actually sweeps through.
+		#
+		# This is read from the drawn art, not chosen: the hand-drawn swing is
+		# six frames - wind up, wind up, THE ARC, follow through, follow
+		# through, recover - so the arc is frame 3 of 6 and the strike lands when
+		# playback enters it. A fixed 0.42 was tuned against the old 13-frame
+		# placeholder strip and landed a full frame late on this one.
+		var window: float = _strike_window
 		if progress >= window:
 			_attack_hits_left -= 1
-			_apply_attack_hit()
+			_strike()
+	elif _attack_fallback_left > 0.0:
+		# No sheet: land the blow on a timer at the same point in the swing.
+		_attack_fallback_left -= delta
+		if _attack_fallback_left <= 0.0:
+			_strike()
 	elif sprite != null:
 		# Placeholder art only: squash/stretch + a slight hop while dashing.
 		var s: float = lerpf(1.0, _squash, 0.8)
@@ -901,6 +984,14 @@ func _movement_anim(speed: float) -> String:
 	if not _walk_anim.is_empty():
 		return _walk_anim
 	return _run_anim
+
+
+func _strike() -> void:
+	## The moment the blade connects: the burst and the hit are one event.
+	_apply_attack_hit()
+	if _smite_pending:
+		_smite_pending = false
+		_play_smite_arc()
 
 
 func _apply_attack_hit() -> void:

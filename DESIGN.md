@@ -198,19 +198,19 @@ just asserted here.
 
 ## Roadmap (in order)
 
-1. **The sword art.** The `attack` sheet is drawn front-on, so the swing is
-   currently carried by a particle burst rather than by the pose. When a
-   profile swing sheet exists (frame count, fps, and whether it is drawn
-   facing right all need confirming), it drops straight into the existing
-   `AnimationPlayer` with no code change.
+1. **The rest of the art.** The sword swing is in: six hand-drawn profile
+   frames, imported at the shared scale, with the strike landing on the arc
+   (frame 3 of 6) and the drawn reach matched to the hitbox. The remaining
+   batches — idle, run, jump, hit, death and the rest — follow the same path,
+   and `check_strips.py` now refuses a batch that would resize the character.
 2. **What is behind the gate.** Deliberately undefined. The slice ends when
    the gate opens; that is the right place to stop and decide whether floor 2
    is a new corridor, a boss, or a run summary.
 3. **Length.** Walking dominates the 2.5–3 minutes, not fighting. If the slice
    should hold attention for longer, more hounds per room is the cheaper lever
    than more corridor.
-5. **Sprite art:** paint over the generated PNGs (or import your own)
-   (keep polygons as shadows/fallbacks).
+5. **Sprite art:** the hand-drawn sheets replace the generated placeholders as
+   they arrive, one batch at a time (the generated PNGs stay as fallbacks).
 6. **Soundtrack:** a simple loop (drums + piano stab, nod to the song)
    via generated audio or imported tracks.
 7. **Meta-progression:** unlockable dash upgrade / extra heart

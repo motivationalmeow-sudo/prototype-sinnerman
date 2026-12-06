@@ -31,6 +31,7 @@ Exit code 1 on any mismatch.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -73,6 +74,57 @@ def key_times(frames: int, fps: float) -> list[float]:
         else:
             keys.append(t)
     return keys
+
+
+def check_standing_reference(metas: list[dict]) -> list[str]:
+    """The character must be ONE size, in every animation, forever.
+
+    Every clip's pixel_size comes from one number: the ink height of the
+    STANDING figure, read at runtime by player.gd::_standing_ink_px().
+
+    It used to be computed as the MAXIMUM ink height across
+    idle/run/walk/attack/hit, which is only harmless while those five happen to
+    be the same height. The hand-drawn sword swing broke that: its ink includes
+    the swing arc, so the "standing height" jumped to 273 px, and every
+    animation - idle, walk, run - shrank by 12%. The character changed size the
+    first time he attacked, and stayed changed.
+
+    So the check is about the reference itself, not about measuring a body
+    inside a picture full of swords: the runtime must take its size from a
+    STANDING clip, and must not compute a maximum across the directory.
+
+    An earlier version of this gate also tried to prove idle/walk/run were all
+    the same pixel height. They are not, and should not be - a run cycle leans,
+    a walk bobs, and the figure is genuinely shorter in both. A gate that
+    measures the wrong thing is worse than no gate, so that half was cut.
+    """
+    problems: list[str] = []
+    player = (ROOT / "scripts" / "player.gd").read_text()
+    body = re.search(r"func _standing_ink_px\(\)[\s\S]*?\n\n\n", player)
+    if body is None:
+        return ["player.gd: no _standing_ink_px(), so clip size has no source"]
+    code = "\n".join(ln.split("#", 1)[0] for ln in body.group(0).split("\n"))
+    loop = re.search(r"for clip_name in \[([^\]]*)\]", code)
+    if loop is None:
+        problems.append("player.gd: _standing_ink_px() does not iterate clips")
+    else:
+        names = [n.strip().strip('"') for n in loop.group(1).split(",") if n.strip()]
+        standing = {"_idle_anim", "_walk_anim", "_run_anim"}
+        crossed = [n for n in names if n.endswith("_anim") and n not in standing]
+        if crossed:
+            problems.append(
+                f"player.gd: _standing_ink_px() measures {crossed}. Those are "
+                f"not standing poses - the attack sheet contains the sword arc "
+                f"and the death sheet lies down - so including them changes the "
+                f"reference size and rescales the whole character")
+        if not names or names[0] != "_idle_anim":
+            problems.append("player.gd: the size reference should start from "
+                            "_idle_anim, the pose that defines 'standing'")
+    if re.search(r"maxf\(\s*tallest", code):
+        problems.append("player.gd: _standing_ink_px() still takes a maximum "
+                        "across clips - that is the shape of the bug")
+
+    return problems
 
 
 def main() -> int:
@@ -153,6 +205,14 @@ def main() -> int:
         problems.append(
             "character_player.gd: expected pin_to_window() for stretching a "
             "one-shot clip to a gameplay window")
+
+    loaded = []
+    for mf in meta_files:
+        try:
+            loaded.append(json.loads(mf.read_text()))
+        except json.JSONDecodeError:
+            problems.append(f"{mf.name}: not valid JSON")
+    problems.extend(check_standing_reference(loaded))
 
     if problems:
         for line in problems:
