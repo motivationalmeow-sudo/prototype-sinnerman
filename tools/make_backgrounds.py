@@ -25,9 +25,14 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "textures" / "backgrounds"
 
-W = 4608          # 4 screens at 1152 px, one continuous plate
+## 12 screens at 1152 px = 13824 px, one continuous plate. PIL's default
+## decompression-bomb guard rejects anything over ~89 Mpx, and 13824x648 is only
+## 9 Mpx, so no guard needs lifting.
+W = 13824
+SCREENS_PER_ZONE = 3
+ZONE_WIDTH = 1152 * SCREENS_PER_ZONE
 H_FAR = 648       # matches the game's 16:9 frame
-H_MID = 324       # lower half only: the midground never reaches the sky
+H_MID = 968       # matches a 200x14 m quad at the same pixel density as the far plate
 SCREEN = 1152
 
 FONT_DIR = Path("/usr/share/fonts/truetype/dejavu")
@@ -142,26 +147,27 @@ ZONES = (
 
 
 def build_zone(zone: dict, rng: random.Random) -> Image.Image:
-    """One screen of backdrop, drawn in its own local coordinates."""
-    img = vertical_gradient((SCREEN, H_FAR), *zone["sky"]).convert("RGBA")
+    """One three-screen zone of backdrop, drawn in its own local coordinates."""
+    W_ = ZONE_WIDTH
+    img = vertical_gradient((W_, H_FAR), *zone["sky"]).convert("RGBA")
     d = ImageDraw.Draw(img)
 
-    stars(d, rng, SCREEN, int(H_FAR * 0.62), zone["stars"])
+    stars(d, rng, W_, int(H_FAR * 0.62), zone["stars"])
 
     if zone["moon"]:
-        mx, my = SCREEN * 0.26, H_FAR * 0.24
+        mx, my = W_ * 0.18, H_FAR * 0.24
         glow(img, mx, my, 200, zone["glow"], 24)
         d = ImageDraw.Draw(img)
         d.ellipse([mx - 30, my - 30, mx + 30, my + 30], fill=(228, 236, 251, 255))
         # cloud band across the moon, so it is not a bare circle
-        veil = Image.new("RGBA", (SCREEN, H_FAR), (0, 0, 0, 0))
+        veil = Image.new("RGBA", (W_, H_FAR), (0, 0, 0, 0))
         vd = ImageDraw.Draw(veil)
         vd.ellipse([mx - 210, my + 4, mx + 150, my + 46], fill=(30, 40, 64, 120))
         img.alpha_composite(veil.filter(ImageFilter.GaussianBlur(10)))
         d = ImageDraw.Draw(img)
 
     # Horizon glow: the zone's identity colour, low and wide.
-    glow(img, SCREEN * 0.5, H_FAR * 0.74, 360, zone["glow"], 30)
+    glow(img, W_ * 0.5, H_FAR * 0.74, 420, zone["glow"], 30)
     d = ImageDraw.Draw(img)
 
     # Four ridge layers, far to near, each darker: cheap atmospheric depth.
@@ -173,15 +179,15 @@ def build_zone(zone: dict, rng: random.Random) -> Image.Image:
     )
     rims = []
     for (base, amp, rough, colour, dim) in layers:
-        pts = ridge(rng, SCREEN, int(H_FAR * base), amp, rough)
+        pts = ridge(rng, W_, int(H_FAR * base), amp, rough)
         shade = tuple(int(c * dim) for c in colour)
-        d.polygon(pts + [(SCREEN, H_FAR), (0, H_FAR)], fill=(*shade, 255))
+        d.polygon(pts + [(W_, H_FAR), (0, H_FAR)], fill=(*shade, 255))
         rims.append(pts)
 
     # Architecture, standing on the third ridge so it sits in the scene.
     if zone["name"] in ("RUINS", "PORTAL"):
         base_y = int(H_FAR * 0.78)
-        for k in range(6):
+        for k in range(18):
             ax = 60 + k * 185 + rng.randint(-34, 34)
             w = rng.randint(34, 62)
             top = base_y - rng.randint(90, 220)
@@ -195,7 +201,7 @@ def build_zone(zone: dict, rng: random.Random) -> Image.Image:
                           fill=(*zone["near"], 255))
 
     # Rim light along the nearest ridge only: one highlight, not a halo on all.
-    rim = Image.new("RGBA", (SCREEN, H_FAR), (0, 0, 0, 0))
+    rim = Image.new("RGBA", (W_, H_FAR), (0, 0, 0, 0))
     ImageDraw.Draw(rim).line(rims[-1], fill=(*zone["rim"], 210), width=2)
     img.alpha_composite(rim.filter(ImageFilter.GaussianBlur(1.0)))
     return img
@@ -206,18 +212,18 @@ def build_far_plate() -> Image.Image:
     fade = 150                     # px of crossfade on each zone boundary
 
     for index, zone in enumerate(ZONES):
-        x0 = index * SCREEN
+        x0 = index * ZONE_WIDTH
         tile = build_zone(zone, random.Random(1000 + index))
 
         # Build a mask that fades this zone out at any edge shared with a
         # neighbour, so the four palettes dissolve into each other instead of
         # butting up against a hard line at every screen boundary.
-        alpha = np.full((H_FAR, SCREEN), 255, dtype=np.uint8)
+        alpha = np.full((H_FAR, ZONE_WIDTH), 255, dtype=np.uint8)
         ramp = np.linspace(0, 255, fade)
         if index > 0:
             alpha[:, :fade] = np.tile(ramp, (H_FAR, 1))
         if index < len(ZONES) - 1:
-            alpha[:, SCREEN - fade:] = np.tile(ramp[::-1], (H_FAR, 1))
+            alpha[:, ZONE_WIDTH - fade:] = np.tile(ramp[::-1], (H_FAR, 1))
         tile.putalpha(Image.fromarray(alpha, "L"))
         plate.alpha_composite(tile, (x0, 0))
 
@@ -235,34 +241,45 @@ def build_far_plate() -> Image.Image:
 
 
 # ---------------------------------------------------------------- mid plate
-def build_mid_plate() -> Image.Image:
+def build_mid_plate() -> Image.Image:  # noqa: C901
     """Cave mouth silhouettes close behind the play plane. Transparent above."""
     plate = Image.new("RGBA", (W, H_MID), (0, 0, 0, 0))
     d = ImageDraw.Draw(plate)
     rng = random.Random(77)
 
     # Floor band the silhouettes stand on.
-    d.rectangle([0, H_MID - 46, W, H_MID], fill=(7, 9, 15, 255))
+    base_band = int(H_MID * 0.16)
+    d.rectangle([0, H_MID - base_band, W, H_MID], fill=(7, 9, 15, 255))
 
-    x = -40
-    while x < W + 40:
-        w = rng.randint(70, 210)
-        h = rng.randint(70, 250)
-        top = H_MID - 46 - h
-        jitter = [(x + rng.randint(-7, 7), top + rng.randint(0, 16)) for _ in range(3)]
-        d.polygon([(x, H_MID - 40)] + jitter +
-                  [(x + w, H_MID - 40 - rng.randint(0, 22))],
-                  fill=(6, 8, 13, 255))
-        # rim light on the left edge of each silhouette
-        d.line([(x + 3, H_MID - 40), (x + 3, top + rng.randint(6, 20))],
-               fill=(38, 46, 66, 200), width=2)
-        x += w + rng.randint(18, 90)
+    # Masses, not spikes: a silhouette needs to be at least as wide as it is
+    # tall or the strip reads as a row of teeth. Widths scale with the plate
+    # height so this stays true if H_MID changes again.
+    x = -60
+    while x < W + 60:
+        w = rng.randint(int(H_MID * 0.40), int(H_MID * 1.35))
+        h = rng.randint(int(H_MID * 0.20), int(H_MID * 0.62))
+        top = H_MID - base_band - h
+        # a broken, stepped top rather than a clean triangle
+        ridge_pts = [(x, H_MID - base_band)]
+        steps = 4
+        for i in range(steps):
+            seg = w / steps
+            face_x = x + seg * (i + 0.5)
+            face_y = top + rng.randint(0, int(h * 0.22))
+            ridge_pts.append((face_x, face_y))
+            ridge_pts.append((x + seg * (i + 1), face_y + rng.randint(0, 26)))
+        ridge_pts.append((x + w, H_MID - base_band))
+        d.polygon(ridge_pts, fill=(6, 8, 13, 255))
+        # rim light down the left edge, the only thing separating it from the sky
+        d.line([(x + 2, H_MID - base_band), (x + 2, top + rng.randint(6, 30))],
+               fill=(38, 46, 66, 190), width=3)
+        x += w + rng.randint(int(H_MID * 0.05), int(H_MID * 0.22))
 
     # Faint haze pooling at the base so it meets the shelf softly.
     haze = Image.new("RGBA", (W, H_MID), (0, 0, 0, 0))
     hd = ImageDraw.Draw(haze)
-    for i in range(40):
-        hd.rectangle([0, H_MID - 90 + i, W, H_MID - 90 + i + 1],
+    for i in range(60):
+        hd.rectangle([0, H_MID - int(H_MID * 0.28) + i, W, H_MID - int(H_MID * 0.28) + i + 1],
                      fill=(60, 82, 124, 2))
     plate.alpha_composite(haze.filter(ImageFilter.GaussianBlur(6)))
 

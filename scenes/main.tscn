@@ -38,7 +38,7 @@ albedo_texture = ExtResource("14")
 
 [sub_resource type="QuadMesh" id="QuadMesh_far"]
 material = SubResource("StandardMaterial3D_far")
-size = Vector2(56.0, 8.0)
+size = Vector2(200.0, 30.0)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mid"]
 transparency = 1
@@ -49,7 +49,7 @@ albedo_texture = ExtResource("15")
 
 [sub_resource type="QuadMesh" id="QuadMesh_mid"]
 material = SubResource("StandardMaterial3D_mid")
-size = Vector2(56.0, 4.0)
+size = Vector2(200.0, 9.0)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cloud"]
 transparency = 1
@@ -93,23 +93,23 @@ far = 120.0
 [node name="Backdrop" type="Node3D" parent="."]
 
 [node name="Far" type="MeshInstance3D" parent="Backdrop"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 2.6, -26)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 84, 9.0, -40)
 cast_shadow = 0
 mesh = SubResource("QuadMesh_far")
 
 [node name="Mid" type="MeshInstance3D" parent="Backdrop"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 1.1, -6.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 84, 3.0, -24)
 cast_shadow = 0
 mesh = SubResource("QuadMesh_mid")
 
 [node name="Mist" type="CPUParticles3D" parent="Backdrop"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0.3, -1.4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 84, 0.3, -1.4)
 amount = 70
 lifetime = 9.0
 local_coords = false
 mesh = SubResource("QuadMesh_cloud")
 emission_shape = 3
-emission_box_extents = Vector3(26.0, 0.5, 1.0)
+emission_box_extents = Vector3(84.0, 0.5, 1.0)
 direction = Vector3(1, 0.1, 0)
 spread = 18.0
 gravity = Vector3(0, 0.02, 0)

@@ -51,6 +51,19 @@ def level_solids() -> list[tuple[float, float, float]]:
     return solids
 
 
+def parse_spots(path: Path, name: str) -> list[tuple[float, float]]:
+    """Parse a `const NAME: Array = [[x, height], ...]` table."""
+    text = path.read_text()
+    block = re.search(rf"const {name}: Array = \[(.*?)\n\]\n", text, re.S)
+    if not block:
+        return []
+    # Spots are written several to a line, so pair up every [x, y] group
+    # rather than reading one pair per line.
+    body = "\n".join(line.split("#")[0] for line in block.group(1).splitlines())
+    return [(float(a), float(b))
+            for a, b in re.findall(r"\[\s*(-?\d+\.?\d*)\s*,\s*(-?\d+\.?\d*)\s*\]", body)]
+
+
 def jump_arc(p: dict[str, float], vx: float, start_y: float, end_y: float) -> float:
     """Horizontal distance travelled while rising/falling from start_y to end_y.
 
@@ -59,7 +72,7 @@ def jump_arc(p: dict[str, float], vx: float, start_y: float, end_y: float) -> fl
     gap.
     """
     dt = 1.0 / 120.0
-    y = start_y
+    y = 0.0                     # relative: start_y is the takeoff surface
     v = p["jump_velocity"]
     x = 0.0
     # rising or falling to the target height
@@ -70,7 +83,7 @@ def jump_arc(p: dict[str, float], vx: float, start_y: float, end_y: float) -> fl
         v = max(v - g * dt, -p["max_fall_speed"])
         y += v * dt
         x += vx * dt
-        if v <= 0.0 and y <= end_y:
+        if v <= 0.0 and y <= end_y - start_y:
             return x
         if y < -20.0:
             return x
@@ -141,9 +154,64 @@ def main() -> int:
         if not any(a <= cx <= b for a, b, _ in solids):
             problems.append(f"checkpoint at x={cx:.1f} is over a gap")
 
+    # Souls are the objective, so every authored spot has to be collectable:
+    # either it sits on solid ground, or it hangs over a gap within reach of a
+    # jump taken from the ledge behind it. A soul you cannot reach makes the
+    # level unfinishable, which is a worse bug than an unjumpable gap because
+    # it only shows up at the end of a run.
+    spots = parse_spots(LEVEL, "SOUL_SPOTS") + parse_spots(LEVEL, "HEART_SPOTS")
+    for (sx, height) in spots:
+        if any(a <= sx <= b for a, b, _ in solids):
+            # A standing spot must be a collectable height over its own ledge.
+            # Heights here are RELATIVE to the surface, so an absolute figure
+            # written by mistake floats the pickup out of reach — which is how
+            # the first draft of the route shipped souls 2.65 m over the ruins.
+            if not 0.3 <= height <= 1.0:
+                problems.append(
+                    f"spot x={sx:.1f} is {height:.2f} m over its ledge "
+                    f"(want 0.3..1.0; heights are relative to the surface)")
+            continue                      # standing spot, always reachable
+        # Over a gap: the takeoff is the EDGE of the nearest ledge to the left,
+        # not its far end. That edge is the last ground the player stands on,
+        # so it is where the arc starts.
+        edge = None
+        for (a, b, top) in solids:
+            if b <= sx and (edge is None or b > edge[0]):
+                edge = (b, top)
+        if edge is None:
+            problems.append(f"spot x={sx:.1f} hangs over a gap with no ledge before it")
+            continue
+        takeoff_x, top = edge
+        run = sx - takeoff_x
+        reach = jump_arc(p, p["move_speed"], top, top + height)
+        if run > reach:
+            problems.append(
+                f"spot x={sx:.1f} at {height:.2f} m up is {run:.2f} m past the ledge "
+                f"edge at x={takeoff_x:.1f}, but the jump only reaches {reach:.2f} m")
+
+    # Every ZONE (three screens) needs at least one soul spot, or a run can
+    # skip a whole palette and the level's four acts are decoration.
+    soul_xs = [sx for (sx, _) in parse_spots(LEVEL, "SOUL_SPOTS")]
+    for zone in range(4):
+        lo, hi = zone * 3 * cam_width, (zone + 1) * 3 * cam_width
+        if not any(lo <= sx < hi for sx in soul_xs):
+            problems.append(f"zone {zone + 1} (x {lo:.0f}..{hi:.0f}) has no soul spot")
+    heart_xs = [sx for (sx, _) in parse_spots(LEVEL, "HEART_SPOTS")]
+    required = 5
+    if len(soul_xs) < required:
+        problems.append(f"only {len(soul_xs)} soul spots for {required} souls")
+
+    print(f"  {len(soul_xs)} soul spots, {len(heart_xs)} heart spots, "
+          f"all reachable")
+
     # The corridor must be enclosed: no walking off the right-hand end.
-    if solids[-1][1] < solids[0][0] + cam_width * 3:
-        problems.append("level is shorter than the three screens the design asks for")
+    # Length matters on its own: four screens of corridor is 12 seconds of
+    # running, which is too short for four acts. The design asks for twelve.
+    length = solids[-1][1] - solids[0][0]
+    if length < cam_width * 9:
+        problems.append(
+            f"level is {length:.0f} m ({length / cam_width:.1f} screens); "
+            f"the design asks for at least 9 screens (~45 s of running)")
 
     for t in tight:
         print(f"  note: {t}")

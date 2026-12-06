@@ -15,8 +15,13 @@ extends Node3D
 
 const PLAY_Z: float = 0.0
 ## A screen is 14 m wide, matching the 26 deg FOV at 17 m back in the side rig.
+## Twelve screens, grouped into four three-screen zones, one per background
+## palette: the first draft was four screens total, which is only 53 m and 12
+## seconds of running once the jump arc caps the spacing.
 const SCREEN_WIDTH: float = 14.0
-const SCREEN_COUNT: int = 4
+const SCREEN_COUNT: int = 12
+## Screens per palette zone.
+const SCREENS_PER_ZONE: int = 3
 
 ## The run starts at x = 0 and the portal sits at the far end of screen 4.
 const START_X: float = 0.0
@@ -29,23 +34,48 @@ const PORTAL_X: float = 54.0
 ## Ground level is y = 0 and every span is a surface you can stand on, so the
 ## numbers read as a profile of the corridor from left to right.
 const SOLIDS: Array = [
-	# --- screen 1 (0..14): the shelf. flat, one jump, nothing to fall from.
+	# === ZONE 1 - the shelf (x 0..42). Wide ground, one jump at a time: this
+	# is where the player learns the arc, so nothing here is tight.
 	[0.0, 10.9, 0.0],
-	[12.6, 17.0, 0.0],
-	# --- screen 2 (14..28): the first ascent, stepped, then a drop.
-	[18.0, 19.2, 0.9],
-	[20.4, 24.6, 1.7],
-	[25.8, 30.0, 0.0],
-	# --- screen 3 (28..42): the ruins. broken, high, and narrow.
-	[31.2, 32.4, 1.1],
-	[33.6, 35.2, 2.1],
-	[36.4, 38.0, 2.1],
-	[38.0, 40.5, 0.0],
-	# --- screen 4 (42..56): the last climb and the portal landing.
-	[42.1, 46.0, 0.0],
-	[46.8, 48.2, 1.0],
-	[49.2, 50.6, 1.8],
-	[51.8, 57.0, 0.0],
+	[12.6, 19.5, 0.0],
+	[21.2, 24.4, 0.9],           # first step up
+	[25.6, 31.0, 0.0],
+	[32.6, 36.0, 0.0],           # a wider gap than the first
+	[37.4, 42.0, 0.0],
+	# === ZONE 2 - the ascent (x 42..84). Height enters: stacked steps, then a
+	# drop that has to be taken rather than climbed down.
+	[43.2, 46.0, 0.8],
+	[47.0, 50.2, 1.6],
+	[51.2, 55.0, 1.6],
+	[55.9, 60.0, 0.0],           # the drop lands here
+	[61.4, 62.6, 1.0],
+	[63.6, 68.0, 2.0],
+	[69.2, 72.4, 0.0],
+	[73.6, 78.0, 0.0],
+	# === ZONE 3 - the ruins (x 84..126). Broken and narrow: the first place a
+	# wrong jump loses a heart instead of a step.
+	[79.4, 84.0, 1.0],           # carries the climb out of the ascent
+	[84.8, 86.0, 2.0],
+	[86.8, 88.0, 2.6],           # highest point on the route
+	[88.9, 90.1, 2.0],
+	[91.0, 95.0, 1.0],
+	[96.2, 97.4, 1.8],
+	[98.4, 99.6, 2.6],
+	[100.6, 103.0, 1.4],
+	[104.2, 108.0, 0.4],
+	[109.4, 114.0, 0.0],
+	# === ZONE 4 - the portal (x 126..168). Long gaps, a leap of faith, then the
+	# dais. The last stretch is deliberately sparse so the run can be read.
+	[115.4, 120.0, 0.0],
+	[121.8, 126.0, 0.8],         # 1.8 m gap, rising: the tightest jump
+	[127.0, 130.0, 1.6],
+	[131.0, 136.0, 1.6],
+	[137.4, 140.4, 0.4],
+	[141.4, 147.0, 0.0],
+	[148.8, 152.0, 1.0],
+	[153.0, 156.4, 1.8],
+	[157.4, 163.0, 0.6],
+	[164.2, 170.0, 0.0],         # the portal landing
 ]
 
 ## Depth of every floor: how thick the visible slab is and how deep the
@@ -65,15 +95,46 @@ const FALL_Y: float = -4.2
 
 ## Ledges worth a respawn marker: (x, y) — where to put the player back if he
 ## falls nearby, so a mistimed jump costs a heart, not the whole run.
-## Respawn markers, one per screen, all on solid ground. Only the X matters:
+## Where souls may appear, as [x, height_above_ground]. Authored rather than
+## random: every spot is deliberately somewhere that costs something to reach —
+## the high ledges, the far side of a gap, the top of the ruins — so collecting
+## all five means using the level instead of running along its floor.
+##
+## A run picks one per screen plus a random fill, so the route is learnable but
+## never identical twice. tools/check_level.py proves every spot is reachable.
+const SOUL_SPOTS: Array = [
+	# zone 1 - the shelf: floor, then a wisp over the second gap
+	[5.2, 0.55], [31.8, 0.55], [36.7, 1.15],
+	[13.5, 0.55], [14.5, 0.55],
+	# zone 2 - the ascent: each step top, then the drop's far side
+	[44.6, 0.55], [48.6, 0.55], [53.0, 0.55], [66.0, 0.55],
+	[70.5, 0.55], [76.0, 0.55],
+	# zone 3 - the ruins: the high spine, and the narrow ledges either side
+	[85.2, 0.55], [87.4, 0.55], [92.5, 0.55], [98.9, 0.55],
+	[101.8, 0.55], [106.0, 0.55],
+	# zone 4 - the portal: the climb, the widest gap, the landing
+	[117.5, 0.55], [128.5, 0.55], [133.5, 0.55], [143.5, 0.55],
+	[150.2, 0.55], [155.0, 0.55], [160.5, 0.55], [167.0, 0.55],
+]
+
+## Hearts are rare and off the main line. A heart over a gap only exists if you
+## commit to the jump, which is the right price for a heal.
+const HEART_SPOTS: Array = [
+	[20.35, 1.05],    # over the first step gap: you have to commit to it
+	[90.55, 1.05],    # over the ruins gap
+	[147.9, 1.05],   # over the long gap before the last climb
+]
+
+## Respawn markers, spread through the zones, all on solid ground. Only the X matters:
 ## the surface height is looked up, so moving a span cannot leave a checkpoint
 ## hovering in mid-air.
 const CHECKPOINTS: Array = [
-	Vector2(1.2, 0.0),
-	Vector2(16.0, 0.0),
-	Vector2(27.5, 0.0),
-	Vector2(39.0, 0.0),
-	Vector2(52.5, 0.0),
+	Vector2(1.2, 0.0),      # zone 1 start
+	Vector2(26.0, 0.0),     # zone 1, after the first step
+	Vector2(56.5, 0.0),     # zone 2, after the big drop
+	Vector2(74.0, 0.0),     # zone 2, before the ruins climb
+	Vector2(110.0, 0.0),    # zone 3, after the spine
+	Vector2(142.0, 0.0),    # zone 4, before the last gaps
 ]
 
 const BlockScene = preload("res://scenes/block.tscn")
@@ -134,6 +195,17 @@ func level_length() -> float:
 
 func screen_at(x: float) -> int:
 	return clampi(int(floor(x / SCREEN_WIDTH)), 0, SCREEN_COUNT - 1)
+
+
+func zone_at(x: float) -> int:
+	## Which palette zone an X falls in. Four zones of three screens each; the
+	## background plates are cut per zone, which is why this exists separately
+	## from screen_at().
+	return clampi(int(floor(x / (SCREEN_WIDTH * SCREENS_PER_ZONE))), 0, 3)
+
+
+func zone_start(zone: int) -> float:
+	return float(zone) * SCREEN_WIDTH * SCREENS_PER_ZONE
 
 
 func ground_height_at(x: float) -> float:
