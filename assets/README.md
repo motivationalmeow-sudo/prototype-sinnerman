@@ -143,8 +143,17 @@ as a low burst and its authored length already matches the dash window; roll is
 kept for a tumble variant. Either way the sheet is retimed to `dash_duration`,
 so the animation and the i-frames end together.
 | slide | 5 | 28 → retimed | **dash (default)**; authored 0.179 s vs the 0.18 s dash, so retiming is negligible |
-| roll | 7 | 24 → retimed | dash (alternative, `dash_style = Roll`); compressed from 0.29 s |
+| roll | 7 | 24 → retimed | dash (alternative, `dash_style = Roll`); **armed**. A full tumble: crouch, pitch forward, tuck, curled ball, uncurl. Drawn 0.292 s compressed into the 0.18 s dash window (1.6x) |
 | run | 8 | 16 (loop) | moving fast; 0.5 s cycle, frames 4 and 8 are drawn airborne; playback rate follows ground speed (0.35–1.25×) so the feet do not skate |
+
+**A tumble is the one clip where the cell cannot be centred on the feet.** Mid
+roll he is a ball, so "under the feet" means under the contact patch, and the
+contact patch travels as he turns over. `body_offset` is measured from the
+lowest six rows for exactly that reason: it finds the ground contact, which is
+what must not slide, rather than the feet, which during a roll are not on the
+ground at all. Verified per frame: every one of the seven seats on the ground
+row, and the contact stays within ~6 px of the cell centre except frame 6, where
+he deliberately extends an arm.
 
 Every sheet is drawn facing **right** and is mirrored by the billboard when he
 walks the other way. The flinch once carried a comment saying it was drawn
