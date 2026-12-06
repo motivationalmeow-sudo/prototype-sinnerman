@@ -181,6 +181,15 @@ def check_block_scope(path: Path) -> list[str]:
         for name, _typ in declared_in_line(line):
             scoped.setdefault(name, []).append((i, end, ind))
 
+    # Signals are declared at the top of the file and referenced by name when
+    # emitted (`hit.emit()`), which looks exactly like a block-local `var hit`
+    # read out of scope. Collect them so they are not reported as escapes.
+    signal_names = set()
+    for line in lines:
+        match = re.match(r"\s*signal\s+(\w+)", line)
+        if match:
+            signal_names.add(match.group(1))
+
     for i, line in enumerate(lines):
         stripped_line = line.strip()
         if not stripped_line:
@@ -194,7 +203,7 @@ def check_block_scope(path: Path) -> list[str]:
         own = {n for n, _t in declared_in_line(line)}
         for match in re.finditer(r"\b([A-Za-z_]\w*)\b", line):
             name = match.group(1)
-            if name in own or name not in scoped:
+            if name in own or name not in scoped or name in signal_names:
                 continue
             # `loaded.anim_name` is a property OF `loaded`. Only a bare
             # identifier is a read of the local.
@@ -352,6 +361,74 @@ def check_static_arg_types(path: Path, index: dict) -> list[str]:
     return problems
 
 
+def check_double_connect(path: Path) -> list[str]:
+    """Connecting to an @onready node must be guarded.
+
+    `_setup_character()` runs again on every sword swap. It connected
+    `animation_finished` unconditionally, and the AnimationPlayer is the SAME
+    object across a reload - only its library is replaced - so the second call
+    logged "Signal 'animation_finished' is already connected" and returned
+    ERR_INVALID_PARAMETER, once per press of X.
+
+    The distinction that matters is whether the FUNCTION can run twice on the
+    same live object:
+
+      * `_ready()` runs once per instantiation, so connecting to the scene's own
+        @onready nodes there is safe - a new instance has no connections.
+      * A helper like `_setup_character()` is called again from a signal handler
+        (the sword swap), on the same instance, where those @onready nodes are
+        the SAME objects. Unconditional connects there fail on the second call.
+
+    So only connects inside re-runnable helpers are reported, and only when the
+    owner is an @onready member.
+    """
+    problems: list[str] = []
+    code = strip_comments_and_strings(path.read_text())
+    lines = code.split("\n")
+
+    # Objects that outlive the call: @onready members and class-level nodes.
+    persistent = {}
+    for line in lines:
+        match = re.match(r"@onready\s+var\s+(\w+)\s*:\s*([\w]+)", line)
+        if match:
+            persistent[match.group(1)] = match.group(2)
+        # A member assigned from a $NodePath also outlives every call.
+        match = re.match(r"var\s+(\w+)\s*(?::\s*\w+)?\s*=\s*\$", line)
+        if match:
+            persistent.setdefault(match.group(1), "")
+
+    # Which function each line belongs to, and whether that function is a
+    # one-shot (_ready/_init) or a re-runnable helper.
+    runs_once = {"_ready", "_init", "_enter_tree", "_exit_tree"}
+    current = ""
+    owner_of: dict[int, str] = {}
+    for i, line in enumerate(lines):
+        fn = re.match(r"func\s+(\w+)", line)
+        if fn:
+            current = fn.group(1)
+        owner_of[i] = current
+
+    for i, line in enumerate(lines):
+        if owner_of.get(i, "") in runs_once:
+            continue
+        # The OBJECT is what precedes `<signal>.connect(`, not the signal.
+        match = re.search(r"([\w]+)\.(\w+)\.connect\(\s*([\w.]+)", line)
+        if not match:
+            continue
+        owner, target = match.group(1), match.group(3)
+        if owner not in persistent:
+            continue  # a node created in this function: safe by construction
+        window = "\n".join(lines[max(0, i - 4):i + 1])
+        if "is_connected" in window and target.split(".")[-1] in window:
+            continue
+        problems.append(
+            f"{path.name}:{i + 1}: '{owner}.connect({target})' is not guarded by "
+            f"is_connected(), and '{owner}' is an @onready node that outlives "
+            f"this call - a second run reports 'already connected' and the "
+            f"engine refuses it")
+    return problems
+
+
 def main() -> int:
     index = load_index()
     problems: list[str] = []
@@ -360,6 +437,7 @@ def main() -> int:
         problems += check_member_on_primitive(path)
         problems += check_reserved_virtuals(path)
         problems += check_static_arg_types(path, index)
+        problems += check_double_connect(path)
 
     print()
     if problems:

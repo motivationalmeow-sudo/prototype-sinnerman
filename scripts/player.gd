@@ -16,6 +16,8 @@ signal health_changed(current: int, maximum: int)
 ## The sinnerman vaulted over a hound (it is now staggered).
 signal vaulted
 ## An attack swing connected with a hound.
+## Emitted once per distinct thing that blocks him, with the collider's name.
+signal blocked(what: String, at: Vector3)
 signal smote
 signal brace_absorbed
 signal dashed
@@ -166,6 +168,9 @@ var _brace_cooldown_left: float = 0.0
 var _attack_cooldown_left: float = 0.0
 var _attack_hits_left: int = 0
 var _attack_facing: Vector3 = Vector3.RIGHT
+## Rate limit and de-duplicate the "what stopped me" reports.
+var _blocker_cooldown: float = 0.0
+var _blocker_seen: Dictionary = {}
 ## A swing is in flight and has not reached its strike frame yet, so the spark
 ## still has to fire.
 var _smite_pending: bool = false
@@ -254,8 +259,13 @@ func _setup_character() -> void:
 	_resolve_clips()
 	if not loaded or _idle_anim.is_empty():
 		return
-	# One-shot clips clear the reaction lock themselves.
-	char_player.animation_finished.connect(_on_animation_finished)
+	# One-shot clips clear the reaction lock themselves. Guarded because this
+	# function runs again on every sword swap: the AnimationPlayer is the SAME
+	# object after a reload (only its library is replaced), so the second
+	# connect reported "already connected to the given callable" and returned
+	# ERR_INVALID_PARAMETER every time the player pressed X.
+	if not char_player.animation_finished.is_connected(_on_animation_finished):
+		char_player.animation_finished.connect(_on_animation_finished)
 	if sword != null and not sword.changed.is_connected(_on_sword_changed):
 		sword.changed.connect(_on_sword_changed)
 	_refresh_strike_window()
@@ -905,6 +915,14 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
+	# Say what stopped him, on screen, when he stalls.
+	#
+	# Two rounds of "I can't move further" were answered by reading the level
+	# data and guessing, and both guesses were wrong. The engine already knows
+	# the answer - the collider's name - and the player can see the screen, so
+	# the cheapest fix is to stop guessing and print it where it happens.
+	_report_blocker(delta)
+
 	_track_fall(delta)
 
 	# Keep him on the play plane, and inside the corridor's two ends.
@@ -1028,6 +1046,33 @@ func _tick_blink(delta: float) -> void:
 	_invuln_time_left -= delta
 	_blink_time += delta
 	_set_sprite_alpha(0.4 if fmod(_blink_time, 0.16) < 0.08 else 1.0)
+
+
+func _report_blocker(delta: float) -> void:
+	## If he is trying to move, is not moving, and something is against him,
+	## name it. Rate-limited so a wall does not print sixty times a second, and
+	## printed only once per collider so the log stays readable.
+	if _blocker_cooldown > 0.0:
+		_blocker_cooldown -= delta
+		return
+	var want: float = absf(velocity.x)
+	if want < 0.5:
+		return
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		var body := hit.get_collider() as Node3D
+		if body == null or body == self:
+			continue
+		var key: String = body.name
+		if _blocker_seen.get(key, false):
+			continue
+		_blocker_seen[key] = true
+		_blocker_cooldown = 1.5
+		print("[blocked] %s at x=%.2f y=%.2f  (layers %d)" % [
+			key, body.global_position.x, body.global_position.y,
+			body.collision_layer if body is CollisionObject3D else -1])
+		blocked.emit(key, body.global_position)
+		return
 
 
 func _fall(delta: float) -> void:

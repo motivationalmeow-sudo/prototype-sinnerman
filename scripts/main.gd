@@ -113,6 +113,12 @@ func _ready() -> void:
 	player.dashed.connect(func() -> void: audio.play("dash"))
 	player.vaulted.connect(_on_vaulted)
 	player.smote.connect(_on_smote)
+	# A wall the player cannot see and cannot name is unanswerable: two rounds
+	# of "I can't move further" were diagnosed by reading level data and guessing,
+	# and both guesses were wrong. The engine knows the collider's name, so it
+	# goes on screen where the player already is.
+	player.blocked.connect(func(what: String, at: Vector3) -> void:
+		hud.show_message("Blocked by %s at x=%.1f" % [what, at.x], 4.0))
 	player.brace_absorbed.connect(_on_brace_absorbed)
 	player.hit.connect(_on_player_hit)
 	player.jumped.connect(func() -> void: audio.play("jump"))
