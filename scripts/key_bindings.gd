@@ -53,12 +53,22 @@ static func horizontal() -> Vector2:
 	## `normalize(1, -1).x = 0.707`, so he lost 29% of his speed in the air while
 	## A+W on the ground still ran at full speed. Normalising a 1-D value is
 	## always wrong, so there is nothing left to normalise.
+	# `get_action_strength`, not is_action_pressed: a stick or a trigger has a
+	# range, and flattening it to 0 or 1 means there is no such thing as walking
+	# slowly. On a keyboard the strength is still exactly 0 or 1, so the
+	# digital behaviour is unchanged.
 	var dir := Vector2.ZERO
-	if pressed("move_left", [KEY_A, KEY_LEFT]):
+	if InputMap.has_action("move_left"):
+		dir.x -= Input.get_action_strength("move_left")
+	elif Input.is_physical_key_pressed(KEY_A) \
+			or Input.is_physical_key_pressed(KEY_LEFT):
 		dir.x -= 1.0
-	if pressed("move_right", [KEY_D, KEY_RIGHT]):
+	if InputMap.has_action("move_right"):
+		dir.x += Input.get_action_strength("move_right")
+	elif Input.is_physical_key_pressed(KEY_D) \
+			or Input.is_physical_key_pressed(KEY_RIGHT):
 		dir.x += 1.0
-	return dir
+	return dir.clamp(Vector2(-1.0, 0.0), Vector2(1.0, 0.0))
 
 
 static func remember_held(verbs: Dictionary, seen: Dictionary) -> void:
