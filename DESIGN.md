@@ -150,11 +150,18 @@ just asserted here.
 
 ## Controls & feel
 
-- A/D or arrows move; Space jumps; Shift or left click dashes; E or right
-  click leaps; Q braces; F swings the sword. R restarts.
+- A/D or arrows move; Space jumps; E leaps; **right click rolls**, and Shift is
+  the same roll on the keyboard; **left click swings**, F does the same; **the
+  mouse wheel draws or sheathes the sword**, X does the same; **hold Q to
+  guard**. R restarts.
 - **Aim is his facing, not the cursor.** In profile there is no ground plane to
   raycast onto, so every verb goes the way he is looking.
-- Dash = speed burst + i-frames (you slip *past* hounds, not through damage).
+- **The roll and the dash are one verb.** `dash_style` is Roll: 15.5 m/s for
+  0.2 s = 3.10 m, 3.5x the running pace, with i-frames through the whole
+  window. You slip *past* hounds, not through damage.
+- **The guard is held, and it breaks.** Hold Q: he plants, shuffles at 45% pace,
+  and the first bite costs nothing but ends the guard and starts a 2.2 s
+  cooldown. A guard is a saved heart, not a stance to live in.
 - Knockback + blink on hit, so damage reads clearly.
 - Hounds wobble and separate, so they feel like a pack, not a blob.
 - **Every hound telegraphs**: a crouch and flaring eyes for 0.45 s before the

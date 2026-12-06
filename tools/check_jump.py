@@ -267,27 +267,50 @@ def main() -> int:
     print("check_jump: the jump actually leaves the ground")
 
     # ---- reaction lock ownership -------------------------------------------
-    # A pose held on a gameplay window (brace pins a 0.29 s roll to a 0.6 s
-    # guard) must not release the reaction lock when the drawing ends, or the
-    # gait switches to idle mid-guard, blanks the clip and loses the pose.
-    # Window timers (brace) must release it when the window itself ends.
+    # A pose stretched to fill a gameplay window (the guard stretches the drawn
+    # flinch to fill its whole duration) must not release the reaction lock when
+    # the DRAWING ends, or the gait switches to idle mid-guard, blanks the clip
+    # and loses the pose. The window owns the lock and must release it.
+    #
+    # The guard is held, so the flag that owns the lock is `_brace_held`, not
+    # the `_brace_left` countdown: the countdown reaching zero is one of three
+    # ways the guard ends (release, a spent charge, the clock), and all three
+    # go through _lower_brace(). Checking for the countdown watched a variable
+    # that no longer decides.
     finished = re.search(r"func _on_animation_finished[\s\S]*?\n\n\n", text)
     if finished is None:
         print("check_jump: FAIL - cannot find _on_animation_finished")
         return 1
     body = finished.group(0)
     clears = re.search(r"_reaction_playing = false", body)
-    guarded = re.search(r"if _brace_left > 0\.0:\s*\n\s*return", body)
+    guarded = re.search(r"if _brace_held:\s*\n\s*return", body)
     if clears and not guarded:
         print("check_jump: FAIL - _on_animation_finished releases the reaction "
               "lock unconditionally; a window-pinned pose will be cut short")
         return 1
-    if not re.search(r"_brace_left <= 0\.0:[\s\S]{0,200}_reaction_playing = false",
-                     text):
-        print("check_jump: FAIL - the brace window never releases the reaction "
-              "lock, so he would stay locked after the guard ends")
+    lower = re.search(r"func _lower_brace\(\)[\s\S]*?\n\n\n", text)
+    if lower is None or "_reaction_playing = false" not in lower.group(0):
+        print("check_jump: FAIL - nothing releases the reaction lock when the "
+              "guard ends, so he would stay locked after it drops")
         return 1
-    print("check_jump: the brace window owns and releases its reaction lock")
+    # Every way out of the guard must go through _lower_brace(), which also
+    # releases the lock and starts the cooldown. A path that clears the flag on
+    # its own leaks both. reset_player() is the one legitimate exception: it
+    # clears the whole state table, so it is not "dropping" a guard.
+    owners = []
+    for name in ("_lower_brace", "reset_player"):
+        m = re.search(rf"func {name}\([^)]*\)[\s\S]*?\n\n\n", text)
+        if m is not None and "_brace_held = false" in m.group(0):
+            owners.append(name)
+    strays = re.findall(r"_brace_held = false", text)
+    print(f"check_jump: {len(strays)} place(s) clear _brace_held "
+          f"({', '.join(owners) or 'none found'})")
+    if "_lower_brace" not in owners or len(strays) != len(owners):
+        print("check_jump: FAIL - the guard can be dropped outside "
+              "_lower_brace(); it must only end there (and in reset_player), "
+              "which releases the reaction lock and starts the cooldown")
+        return 1
+    print("check_jump: the guard window owns and releases its reaction lock")
 
     band = check_walk_band()
     for problem in band:
