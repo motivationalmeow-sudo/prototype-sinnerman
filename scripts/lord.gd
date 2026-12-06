@@ -35,10 +35,10 @@ signal defeated
 ## Fired when phase three calls its hounds, so the world can shake.
 signal summoned
 
-## Total health. Fourteen swings is roughly thirty-five seconds of committed
-## fighting at the pace the four rooms taught, which is long enough to matter
-## and short enough that a run does not become a siege.
-const MAX_HP: int = 14
+## Total health. EIGHT, not fourteen. Fourteen was a seven-times step over a
+## hound (which dies in two hits) with no ramp between them, and it was barely
+## half the problem - see the reach note below.
+const MAX_HP: int = 8
 
 ## The phase boundaries, as fractions of MAX_HP still standing. Descending, so
 ## the first entry is the hardest.
@@ -50,13 +50,18 @@ const SPAWN_OFFSET_X: float = -7.0
 
 const HOUND_SCENE = preload("res://scenes/enemy.tscn")
 
+## How long a swing leaves him reeling. HALF a hound's 0.55 s, because at full
+## length he spends the whole fight stunned: the player's swing cadence is
+## 0.45 s, so being stunned for longer than one cadence per hit means he never
+## gets a turn, and a boss that never gets a turn is a punching bag - while the
+## player, who only gets hit once, feels every single one of those.
+const STUN_PER_HIT: float = 0.28
+
 var _phase: int = 3
 var _swings_taken: int = 0
 var _charge_left: float = 0.0
 var _charge_dir: float = 1.0
 var _summoned: bool = false
-
-@onready var _shape: CollisionShape3D = $CollisionShape3D
 
 
 func health_fraction() -> float:
@@ -78,9 +83,19 @@ func _ready() -> void:
 	# Bigger tell than a hound: the player has to be able to see it across the
 	# arena, and he is more than twice a hound's size.
 	windup_time = 0.62
-	catch_distance = 1.9
-	lunge_range = 3.6
-	bite_cooldown = 1.5
+	# REACH: THE WHOLE DIFFICULTY PROBLEM.
+	#
+	# The player's sword reaches 1.9 m. The hound's bite lands at
+	# catch_distance * 1.6 = 3.0 m. At those numbers the player must be inside
+	# the boss's threat range to deal any damage at all and can never do it
+	# safely - the fight is not hard, it is arithmetically unwinnable without
+	# trades. He now lands at 1.9 * 1.6 = 3.0 m only when he COMMITS to the
+	# bite, and starts one at 2.6 m: just inside a swing's reach, so the player
+	# who steps in and swings gets a hit and must step out before the lunge.
+	catch_distance = 1.15
+	lunge_range = 2.6
+	# Slower bites than a hound, so the recovery window is real.
+	bite_cooldown = 2.0
 	if sprite != null:
 		sprite.flip_h = true
 		sprite.modulate = Color(0.72, 0.62, 1.0, 1.0)
@@ -94,8 +109,12 @@ func _set_phase(phase: int) -> void:
 	if phase == _phase and _swings_taken > 0:
 		return
 	_phase = phase
-	bite_cooldown = [1.5, 1.15, 0.9][3 - phase]
-	windup_time = [0.62, 0.52, 0.44][3 - phase]
+	# Phase 3 is the readable one. Phase 1 does NOT shorten the windup any
+	# further: once he is under a second of tell, the fight stops being about
+	# reading him and becomes a coin flip, which is the opposite of what the
+	# four rooms taught.
+	bite_cooldown = [2.0, 1.7, 1.45][3 - phase]
+	windup_time = [0.62, 0.60, 0.58][3 - phase]
 	# The body grows a little with each phase. It is the cheapest possible tell
 	# that the fight changed, and it is honest: he really is closer to you.
 	var bulk: float = [1.0, 1.12, 1.26][3 - phase]
@@ -112,11 +131,13 @@ func _set_phase(phase: int) -> void:
 
 
 func hurt(damage: int, from_x: float, _knockback: float,
-		stun_seconds: float = -1.0) -> bool:
+		_stun_seconds: float = -1.0) -> bool:
 	## He takes damage like a hound but is not knocked back: a boss that slides
 	## across the room is a boss whose telegraphs are cancelled by mashing. The
-	## hit still cancels his windup, so interrupting him is the reward.
-	var killed: bool = super.hurt(damage, from_x, 0.0, stun_seconds)
+	## hit still cancels his windup, so interrupting him is the reward - and he
+	## is stunned for a SHORTER time than a hound, so interrupting him buys a
+	## step out of his reach rather than a free combo.
+	var killed: bool = super.hurt(damage, from_x, 0.0, STUN_PER_HIT)
 	if killed:
 		defeated.emit()
 		return true
@@ -187,11 +208,18 @@ func _tick_summon() -> void:
 
 
 func _summon() -> void:
+	## The hounds arrive BEHIND him, not on top of the player.
+	##
+	## 2.6 m either side of the boss put one of them inside the player's guard
+	## on the frame it spawned - no windup, no approach, a bite from nowhere at
+	## the exact moment the fight was already hardest. They now come in from
+	## behind him, 5.5 m out, so the player sees them coming and the phase
+	## reads as "he called reinforcements" rather than "you were ambushed".
 	for side in [-1.0, 1.0]:
 		var hound := HOUND_SCENE.instantiate() as Enemy
 		if hound == null:
 			continue
-		hound.position = global_position + Vector3(side * 2.6, 0.0, 0.0)
+		hound.position = global_position + Vector3(side * 5.5, 0.0, 0.0)
 		hound.target = target
 		get_parent().add_child(hound)
 	summoned.emit()
