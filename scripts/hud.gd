@@ -295,6 +295,24 @@ func _make_panel(title: String, body: String, button_text: String, is_start: boo
 	# Width is capped, height is not: the box is 500 wide and as tall as its
 	# copy, so no amount of text can push the button off the screen.
 	panel.custom_minimum_size = Vector2(500, 0)
+	# The panel's own background. Without this override it falls back to the
+	# theme's box and the text sits on the game with no contrast at all.
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.06, 0.14, 0.95)
+	style.border_color = Color(0.4, 0.6, 0.9, 1.0)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 24.0
+	style.content_margin_right = 24.0
+	style.content_margin_top = 20.0
+	style.content_margin_bottom = 20.0
+	panel.add_theme_stylebox_override("panel", style)
+	# The panel MUST be parented to the centring wrapper. It was created,
+	# styled and populated with a title, a body and a button - and then never
+	# added to the tree, so it was never drawn and no button on it could be
+	# pressed. A line-splice ate this call along with the style block above,
+	# and the follow-up replace that should have restored it matched nothing.
+	centre.add_child(panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 10)
