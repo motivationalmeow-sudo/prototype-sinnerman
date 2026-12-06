@@ -31,7 +31,9 @@ signal fell_out_of_level
 ## this is a side-scroller seen in profile. Y is free (gravity).
 const CORRIDOR_MIN_X := -1.5
 const CORRIDOR_MAX_X := 57.5
-const PLAY_Z := 0.0
+## Matches Level.PLAY_Z: the front edge of the slab, so the receding floor
+## never draws over the character.
+const PLAY_Z := 0.45
 ## Depth drift is not gameplay in a side view, but a tiny amount of give stops
 ## the body feeling welded to a rail if a collider nudges it.
 const Z_SNAP_RATE := 14.0

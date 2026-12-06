@@ -15,8 +15,8 @@ enum State { MENU, PLAYING, WIN, DEAD }
 
 
 ## The corridor. X is the level: four screens of 14 m, so about 56 m of run.
-const PLAYER_SPAWN := Vector3(1.2, 0.1, 0.0)
-const PORTAL_POSITION := Vector3(167.0, 0.0, 0.0)
+const PLAYER_SPAWN := Vector3(1.2, 0.1, 0.45)
+const PORTAL_POSITION := Vector3(167.0, 0.0, 0.45)
 ## Souls and hounds are placed along the corridor, never inside a floor.
 const RUN_START_X := 0.5
 const RUN_END_X := 163.0
@@ -149,8 +149,10 @@ func start_run() -> void:
 	_place_portal()
 	player.reset_player(PLAYER_SPAWN)
 
-	_spawn_rocks()
+	# Souls first: rubble avoids their halos, and it can only avoid pickups that
+	# already exist. Swapping these two lines silently disables that rule.
 	_spawn_souls()
+	_spawn_rocks()
 	for i in initial_enemies:
 		_spawn_enemy()
 
@@ -279,12 +281,27 @@ func _spawn_rocks() -> void:
 	## all of them sit ON a solid span, never over a gap.
 	var placed: Array[float] = []
 	for i in rock_count:
-		var x: float = _random_corridor_x(placed, 3.2)
+		var x: float = -1.0
+		var rock_y: float = 0.0
+		# A dark rock inside a soul's halo turns cyan and reads as a glowing box
+		# floating beside the player, so rubble keeps clear of the pickups. Draw
+		# again rather than skip, or a cluster of souls could leave the corridor
+		# empty of rubble.
+		for attempt in 6:
+			var candidate: float = _random_corridor_x(placed, 3.2)
+			if candidate < 0.0:
+				break
+			var candidate_y: float = level.ground_height_at(candidate) - 0.35
+			if not level.decor_clear_of_light(candidate, candidate_y + 0.35, -0.6):
+				continue
+			x = candidate
+			rock_y = candidate_y
+			break
 		if x < 0.0:
 			continue
 		placed.append(x)
 		var rock := RockScene.instantiate() as Rock
-		rock.position = Vector3(x, level.ground_height_at(x) - 0.35, -1.6)
+		rock.position = Vector3(x, rock_y, -0.6)
 		# Rocks are StaticBody3D on the solid layer: in a side-scroller a
 		# billboard standing in the running lane would be an invisible wall.
 		# Pushed back and told not to block, they are set dressing instead.
@@ -334,7 +351,7 @@ func _place_pickup(kind: Pickup.Kind, spot: Array) -> void:
 	## passes — no second set of coordinates to keep in sync with the level.
 	var x: float = float(spot[0])
 	var y: float = level.ground_height_at(x) + float(spot[1])
-	_spawn_pickup(kind, Vector3(x, y, 0.0))
+	_spawn_pickup(kind, Vector3(x, y, 0.45))
 
 
 func _spawn_pickup(kind: Pickup.Kind, pos: Vector3) -> void:
@@ -392,8 +409,8 @@ func _safe_enemy_spawn() -> Vector3:
 			continue
 		if not level.is_solid_at(x):
 			continue
-		return Vector3(x, level.ground_height_at(x) + 0.1, 0.0)
-	return Vector3(RUN_END_X, level.ground_height_at(RUN_END_X) + 0.1, 0.0)
+		return Vector3(x, level.ground_height_at(x) + 0.1, 0.45)
+	return Vector3(RUN_END_X, level.ground_height_at(RUN_END_X) + 0.1, 0.45)
 
 
 func _random_edge_position() -> Vector3:
@@ -402,7 +419,7 @@ func _random_edge_position() -> Vector3:
 	var x: float = _random_corridor_x([], 1.0)
 	if x < 0.0:
 		x = RUN_START_X
-	return Vector3(x, level.ground_height_at(x) + 0.1, 0.0)
+	return Vector3(x, level.ground_height_at(x) + 0.1, 0.45)
 
 
 func _freeze_enemies() -> void:

@@ -100,9 +100,12 @@ func sprite_texture() -> Texture2D:
 
 func sprite_offset_y(pixel_size: float) -> float:
 	## Height of the sprite's origin above the ground, so the feet land on the
-	## shelf. Sprite3D is centred on its origin, so a cell of height H whose
-	## ground sits G rows from the top must be shifted up by
-	## (H/2 - (H - G)) * pixel_size = (G - H/2) * pixel_size.
+	## shelf. Sprite3D is CENTRED on its origin: cell rows 0..H map to
+	## +H/2 .. -H/2 around it, so the ground row G sits at (H/2 - G) from the
+	## origin. Putting that at world y = 0 means the origin goes (G - H/2) up.
+	##
+	## Verified per sheet: this keeps every one of the nine ground rows exactly
+	## at y = 0. Do not "fix" the sign without checking that again.
 	return (ground_row_px - cell_height * 0.5) * pixel_size
 
 
