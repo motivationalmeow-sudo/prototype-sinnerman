@@ -255,7 +255,13 @@ func _build_top_bar() -> void:
 func _build_boss_bar() -> void:
 	## Top centre, above everything, wider than any player meter so it never
 	## reads as one of his own resources.
+	# _make_label() PARENTS the label, which is why the first version threw
+	# "Can't add child to 'HUD', already has a parent 'HUD'" on its next
+	# add_child() and aborted the rest of this builder - the bar's code was all
+	# present and the bar never appeared. Take the label out of the tree and
+	# parent it here instead, so this function alone decides what it adds.
 	_boss_caption = _make_label("", 18, Vector2(376, 8), Color(0.85, 0.75, 1.0))
+	remove_child(_boss_caption)
 	_boss_caption.size = Vector2(400, 24)
 	_boss_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_boss_caption)

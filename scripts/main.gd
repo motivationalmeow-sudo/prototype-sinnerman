@@ -457,12 +457,19 @@ func _summon_lord() -> void:
 	# He arrives at the far end of the gate arena, on the floor the level
 	# authored - not at a hardcoded height.
 	var spawn_x: float = PORTAL_POSITION.x + Lord.SPAWN_OFFSET_X
-	lord.global_position = Vector3(
+	# ADD FIRST, THEN PLACE. `global_position` is derived from the parent's
+	# transform, so setting it on a node that is not in the tree is a no-op:
+	# the engine logs "!is_inside_tree()" and returns Transform3D(), and he
+	# then appears wherever the scene's own origin is - hard against the player,
+	# which is why the boss met you already inside his own bite range.
+	lord.position = Vector3(
 		spawn_x, level.ground_height_at(spawn_x) + 0.05, Level.PLAY_Z)
 	lord.target = player
 	lord.defeated.connect(_on_lord_defeated)
 	lord.summoned.connect(_on_lord_summoned)
-	lord.died.connect(_on_hound_killed)
+	# NOT connected to _on_hound_killed: the Lord is not a soul payout. His death
+	# pays out a soul AND opens the gate, and 14 hp at a soul a kill made the
+	# purse grow fastest for the one fight that is the point of the run.
 	enemies_node.add_child(lord)
 	hud.set_boss(true, "THE LORD")
 	portal.set_closed()
