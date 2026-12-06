@@ -1073,8 +1073,10 @@ func _report_blocker(delta: float) -> void:
 	if want < 0.5:
 		return
 	for i in get_slide_collision_count():
-		var hit := get_slide_collision(i)
-		var body := hit.get_collider() as Node3D
+		# NOT `hit`: that is a signal on this class, and a local of the same name
+		# shadows it - SHADOWED_VARIABLE, on every reload.
+		var touch := get_slide_collision(i)
+		var body := touch.get_collider() as Node3D
 		if body == null or body == self:
 			continue
 		var key: String = body.name
