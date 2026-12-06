@@ -418,6 +418,14 @@ every floor was shapeless until the game ran — and Godot said so once per bloc
 and `level.gd` reads the collision shape rather than the export, so if the two
 ever disagree the thing that actually collides wins.
 
+Both sub-resources are declared `resource_local_to_scene = true`, and that is
+load-bearing rather than tidiness. Godot hands every instance of a
+`PackedScene` the **same** sub-resource object unless it is local to the scene,
+so a block's `size` setter was writing to the one `BoxShape3D` all 36 floors
+held — the level collapsed into 36 copies of whichever block loaded last, the
+player fell through the world and the first step killed him. `check_level_scene.py`
+now fails if any per-instance geometry in `block.tscn` is shared.
+
 Because the layout is now editable by hand, `tools/check_level_scene.py` proves
 it still describes a completable corridor: every floor has a width, the corridor
 reaches the portal, no gap exceeds the jump reach, every pickup marker hangs

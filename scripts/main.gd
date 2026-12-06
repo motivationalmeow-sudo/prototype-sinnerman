@@ -182,10 +182,14 @@ func _on_fell_out_of_level() -> void:
 	## checkpoint. Permadeath is for the hounds.
 	if state != State.PLAYING:
 		return
+	# A fall is not a bite, so it must not borrow the hounds' line. This handler
+	# runs BEFORE `hit` is emitted (below), and hud.show_message keeps the last
+	# thing it was told - so the old order printed "The hounds got you!" on a
+	# death that had nothing to do with them.
+	hud.show_message("Down you go.", 1.4)
 	audio.play("hit")
 	if camera_rig != null:
 		camera_rig.add_shake(0.6)
-	hud.show_message("Down you go.", 1.4)
 	player.fall_damage(FALL_DAMAGE)
 	if player.current_hp <= 0:
 		return                      # died() already ended the run

@@ -109,6 +109,7 @@ def main() -> int:
                             f"(x 126..168) has no respawn behind it")
 
     problems.extend(check_block_scene())
+    problems.extend(check_shared_resources())
     problems.extend(check_no_shapeless_bodies())
 
     print(f"level scene: {len(spans)} floors, x {first_x:.1f} .. {last_x:.1f}")
@@ -215,6 +216,49 @@ def check_no_shapeless_bodies() -> list[str]:
                     f"CollisionShape3D - the editor reports it as shapeless "
                     f"and it cannot collide")
     return problems
+
+def check_shared_resources() -> list[str]:
+    """A block that resizes shared resources resizes EVERY block.
+
+    Godot hands every instance of a PackedScene the same sub-resource object
+    unless it is marked `resource_local_to_scene`. So when block.gd's `size`
+    setter wrote to its BoxShape3D, it was writing to the one shape all 36
+    floors held: the level ended up as 36 copies of whichever block loaded last.
+
+    That shipped. Every floor became the rail's 8 m tall wall, the player fell
+    through the world on the first step and died with "The hounds got you!" -
+    and no static check noticed, because every node and property was valid and
+    each block individually looked correct in the editor.
+    """
+    problems: list[str] = []
+    if not BLOCK_SCENE.exists():
+        return [f"{BLOCK_SCENE.relative_to(ROOT)} is missing"]
+    text = BLOCK_SCENE.read_text()
+
+    # Per-instance geometry/materials must not be shared.
+    for m in re.finditer(r'\[sub_resource type="(\w+)" id="([^"]+)"\]\n([^\[]*)',
+                         text):
+        kind, ident, body = m.group(1), m.group(2), m.group(3)
+        if kind not in ("BoxShape3D", "BoxMesh", "StandardMaterial3D",
+                        "CapsuleShape3D", "SphereShape3D", "CylinderShape3D"):
+            continue
+        if "resource_local_to_scene = true" not in body:
+            problems.append(
+                f"block.tscn: sub-resource {ident} ({kind}) is not "
+                f"resource_local_to_scene - all 36 floors share one object, so "
+                f"resizing any block resizes the whole level")
+
+    # And a script that resizes a resource must not be resizing a SHARED one.
+    # (The resource_local_to_scene check above is the real fix; this just names
+    #  the consequence when someone removes it.)
+    if BLOCK_GD.exists() and problems:
+        body = re.sub(r"(?m)(?<!\\)#.*$", "", BLOCK_GD.read_text())
+        if ".size = " in body:
+            problems.append(
+                "block.gd writes to that resource's `size` on every resize, so "
+                "one shared object means one block resizes all of them")
+    return problems
+
 
 if __name__ == "__main__":
     sys.exit(main())
