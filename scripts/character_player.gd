@@ -30,14 +30,15 @@ const DEFAULT_DIR := "res://assets/sprites/character"
 ## Every clip is registered under this library, so names are plainly "run".
 const LIBRARY := ""
 
-# Animation-loop and track enums, as documented integers. Spelled out here
-# rather than as `Animation.LOOP_*` so the calls stay valid even if the named
-# enum types are not exposed to GDScript.
-const LOOP_NONE: int = 0
-const LOOP_LINEAR: int = 1
-const TYPE_VALUE: int = 2
-const INTERPOLATION_NEAREST: int = 0
-const UPDATE_DISCRETE: int = 1
+# Animation enums, by their documented names. These were hand-copied integers
+# once, and `TYPE_VALUE` was guessed as 2 - which is TYPE_ROTATION_3D, so every
+# clip keyed a rotation track and the engine rejected it with
+# "Condition t->type != TYPE_VALUE is true". Named constants cannot drift.
+const LOOP_NONE: int = Animation.LOOP_NONE
+const LOOP_LINEAR: int = Animation.LOOP_LINEAR
+const TYPE_VALUE: int = Animation.TYPE_VALUE
+const INTERPOLATION_NEAREST: int = Animation.INTERPOLATION_NEAREST
+const UPDATE_DISCRETE: int = Animation.UPDATE_DISCRETE
 
 ## Clips by animation name (`run`, `jump`, ...), for the presentation numbers.
 var clips: Dictionary = {}
@@ -174,9 +175,7 @@ func _rescale(anim_name: String, new_length: float) -> void:
 	var c := clip(anim_name)
 	if anim == null or c == null or c.frame_count <= 0:
 		return
-	# TYPE_VALUE is Animation.TYPE_VALUE; using the bare int keeps this working
-	# whether or not the Animation enums are exposed as a named type.
-	var track: int = anim.find_track(NodePath(_sprite_path + ":frame"), 2)
+	var track: int = anim.find_track(NodePath(_sprite_path + ":frame"), TYPE_VALUE)
 	if track < 0:
 		return
 	for i in c.frame_count:

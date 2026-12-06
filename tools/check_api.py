@@ -65,7 +65,8 @@ def load_index(path: Path) -> dict[str, dict]:
                    "methods": set(info["methods"]),
                    "members": set(info["members"]),
                    "signals": set(info["signals"]),
-                   "constants": set(info["constants"])}
+                   "constants": set(info["constants"]),
+                   "constant_values": dict(info.get("constant_values", {}))}
             for name, info in raw.items()}
 
 
@@ -90,6 +91,7 @@ def load_docs(docs: Path) -> dict[str, dict]:
                 "members": set(),
                 "signals": set(),
                 "constants": set(),
+            "constant_values": {},
             }
             # <methods>/<members>/<signals>/<constants> are container elements.
             for child in node:
@@ -99,6 +101,9 @@ def load_docs(docs: Path) -> dict[str, dict]:
                             "signals": "signals", "constants": "constants"}[tag]
                     for item in child:
                         info[kind].add(item.get("name", ""))
+                        if tag == "constants":
+                            info.setdefault("constant_values", {})[
+                                item.get("name", "")] = item.get("value")
                 elif tag in ("method", "member", "signal", "constant"):
                     info[tag + "s"].add(child.get("name", ""))
             classes[name] = info
@@ -258,6 +263,106 @@ def check_member_access(path: Path, raw: str, classes: dict[str, dict],
             msgs.append(
                 f"{rel}:{line_no}: {var}.{member} - '{member}' is not a member of "
                 f"{type_name} (declared for '{var}')")
+
+
+def check_enum_constants(path: Path, raw: str, classes: dict[str, dict],
+                         msgs: list[str]) -> None:
+    """`EngineClass.CONSTANT` must be a real constant of that class.
+
+    `Animation.TYPE_VALUE` is fine; so is any name in the index. This exists
+    because a hand-copied integer constant (`TYPE_VALUE = 2`, which is actually
+    TYPE_ROTATION_3D) type-checked, linted, and only failed inside the engine at
+    runtime with "Condition t->type != TYPE_VALUE is true".
+    """
+    rel = path.relative_to(ROOT)
+    for line_no, line in enumerate(strip_script(raw).split("\n"), 1):
+        for m in re.finditer(r"(?<![\w.$])([A-Z]\w*)\.([A-Z][A-Z0-9_]*)\b", line):
+            cls, const = m.group(1), m.group(2)
+            if cls in BUILTIN_TYPES or cls not in classes:
+                continue
+            if not has(classes, cls, "constants", const):
+                msgs.append(f"{rel}:{line_no}: {cls}.{const} is not a constant of {cls}")
+
+
+# An int literal handed to an engine call that expects an enum is almost always
+# a guessed enum value. Four such guesses shipped and one broke at runtime.
+ENUM_PARAMS = {
+    ("Animation", "add_track"): {0},
+    ("Animation", "find_track"): {1},
+    ("Animation", "track_set_interpolation_type"): {1},
+    ("Animation", "value_track_set_update_mode"): {1},
+}
+def _call_arguments(line: str, start: int) -> list[str]:
+    """Split the argument list of a call whose '(' is at `start`.
+
+    Parenthesis-matched, because a plain regex stops at the first ')' and so
+    mis-splits `find_track(NodePath(x + ":frame"), 2)`.
+    """
+    depth, i, n = 0, start, len(line)
+    args: list[str] = []
+    current: list[str] = []
+    in_string = False
+    while i < n:
+        ch = line[i]
+        if ch == '"':
+            in_string = not in_string
+        if not in_string:
+            if ch == "(":
+                depth += 1
+                if depth == 1:
+                    i += 1
+                    continue
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    args.append("".join(current))
+                    break
+            elif ch == "," and depth == 1:
+                args.append("".join(current))
+                current = []
+                i += 1
+                continue
+        current.append(ch)
+        i += 1
+    return [a.strip() for a in args if a.strip()]
+
+
+def check_enum_literals(path: Path, raw: str, classes: dict[str, dict],
+                        by_class: dict[str, str], msgs: list[str]) -> None:
+    """Reject a bare integer where an engine call expects an enum.
+
+    Locals built as `var anim := Animation.new()` are resolved so the check
+    knows which class the call belongs to.
+    """
+    rel = path.relative_to(ROOT)
+    text = strip_script(raw)
+    typed: dict[str, str] = {}
+    for m in re.finditer(r"var\s+([A-Za-z_]\w*)\s*(?::\s*([A-Za-z_]\w*))?\s*"
+                         r":?=\s*([A-Za-z_]\w*)\.new\(", text):
+        name, declared, built = m.groups()
+        cls = declared or built
+        if cls in classes:
+            typed[name] = cls
+    if not typed:
+        return
+    for line_no, line in enumerate(text.split("\n"), 1):
+        for m in re.finditer(r"(?<![\w.])([a-z_]\w*)\.([a-z_]\w*)\s*\(", line):
+            var, meth = m.group(1), m.group(2)
+            cls = typed.get(var)
+            if cls is None:
+                continue
+            positions = ENUM_PARAMS.get((cls, meth))
+            if not positions:
+                continue
+            args = _call_arguments(line, m.end() - 1)
+            for pos in positions:
+                if pos >= len(args):
+                    continue
+                if re.fullmatch(r"-?\d+", args[pos]):
+                    msgs.append(
+                        f"{rel}:{line_no}: {var}.{meth}() argument {pos + 1} is the "
+                        f"bare integer {args[pos]}; use a named engine constant "
+                        f"(a guessed enum value fails only at runtime)")
 
 
 def check_script(path: Path, classes: dict[str, dict], by_class: dict[str, str],
@@ -431,6 +536,8 @@ def main() -> int:
     for path in sorted((ROOT / "scripts").glob("*.gd")):
         check_script(path, classes, by_class, msgs)
         check_member_access(path, path.read_text(), classes, msgs)
+        check_enum_constants(path, path.read_text(), classes, msgs)
+        check_enum_literals(path, path.read_text(), classes, by_class, msgs)
     check_scenes(classes, msgs)
 
     if msgs:
