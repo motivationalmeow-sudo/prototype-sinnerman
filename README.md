@@ -215,6 +215,13 @@ python3 tools/preview_level.py      # writes preview/level_screens.png
 godot --headless --path . --script tools/smoke_animation.gd
 ```
 
+`check_api.py` also rejects a **bare integer where an engine call expects an
+enum**, and validates `ClassName.CONSTANT` against the class reference. Both
+exist because a hand-copied constant passed every check and then failed inside
+the engine: `TYPE_VALUE` was set to `2`, which is actually `TYPE_ROTATION_3D`,
+so every clip keyed a rotation track and Godot rejected it at runtime with
+`Condition "t->type != TYPE_VALUE" is true`. Named engine constants cannot drift.
+
 `check_api.py` also resolves **member access on a typed variable** against the
 class reference, walking the inheritance chain. That is the check that catches
 the class of error which broke the editor once: a variable was changed from an
