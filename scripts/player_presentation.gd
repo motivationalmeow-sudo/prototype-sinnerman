@@ -43,6 +43,12 @@ func bind(playback_node: CharacterPlayer, sprite_node: Sprite3D,
 	playback = playback_node
 	sprite = sprite_node
 	clip_name = clip_name_source
+	# The drawn character is exempt from the world's dark grade. The billboards
+	# are lit by the same environment as the stone, so a moodier scene would dim
+	# him with it - and the silhouette is the one thing that has to be read at a
+	# glance. Keyed off the sprite the caller just handed us, so it needs no new
+	# call site in player.gd, which is at its line cap.
+	SpriteTint.set_key_lift(sprite)
 
 
 func set_rest_y(y: float) -> void:
@@ -54,6 +60,16 @@ func set_animated(animated: bool) -> void:
 	## True once a real clip is on the sprite. The bob below is PLACEHOLDER art
 	## for a character with no sheets at all, and it must not run when there are.
 	_animated = animated
+
+
+func lift_out_of_grade() -> void:
+	## The drawn character is exempt from the world's dark grade.
+	##
+	## The billboards are lit by the same environment as the stone, so a moodier
+	## scene would dim the character with it - and the silhouette is the one
+	## thing that has to be read at a glance. Lives here rather than in
+	## player.gd because this is the object that owns the sprite.
+	SpriteTint.set_key_lift(sprite)
 
 
 func play_locomotion(clip: String) -> void:

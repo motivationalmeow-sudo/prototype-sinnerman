@@ -85,6 +85,7 @@ func _ready() -> void:
 	_speed = base_speed * speed_multiplier * randf_range(0.85, 1.15)
 	_wobble_phase = randf_range(0.0, TAU)
 	if sprite != null:
+		SpriteTint.set_key_lift(sprite)
 		sprite.flip_h = _mirrored
 	if eyes != null:
 		eyes.light_color = eye_color
@@ -368,7 +369,11 @@ func _physics_process(delta: float) -> void:
 		var t: float = 1.0 - (_windup_left / maxf(0.001, windup_time))
 		var pulse: float = 0.5 + 0.5 * sin(t * 26.0)
 		sprite.scale = Vector3(1.0 + t * 0.22, 1.0 - t * 0.30, 1.0)
-		sprite.modulate = Color(1.0, 1.0 - t * 0.35, 1.0 - t * 0.35, 1.0)
+		# Built through the lift, not from white: the hound is exempt from the
+		# dark grade, so a flash written as Color(1, ...) would be DARKER than
+		# its own resting sprite and would read as a shadow, not a warning.
+		sprite.modulate = SpriteTint.lift(
+			Color(1.0, 1.0 - t * 0.35, 1.0 - t * 0.35, 1.0))
 		if eyes != null:
 			eyes.light_energy = 1.4 + t * 3.0 + pulse * 0.8
 	elif eyes != null and not dead:
