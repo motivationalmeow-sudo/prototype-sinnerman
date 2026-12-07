@@ -22,6 +22,11 @@ on:
 jobs:
   gates:
     runs-on: ubuntu-latest
+    # The publish step pushes the screenshots branch. A default token is
+    # read-only, and the failure is a silent 403 - which is exactly what the
+    # first attempts looked like: "copied: 6 files" and no branch.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
