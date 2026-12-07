@@ -328,6 +328,15 @@ here.
 The authoring environment had no Godot binary, so twenty checks ship with
 the project:
 
+**CI runs the game.** `.github/workflows/gates.yml` runs everything below, then
+downloads Godot and actually executes the project: every script is parsed with
+`--check-only`, the engine is loaded and must log no warnings, and
+`tools/smoke_animation.gd` drives the AnimationPlayer for real. This exists
+because nothing in this repository had ever been executed - every defect found
+in one recent week was found by a human playing the game, and each would have
+failed that job in under a minute. The machine that writes the code cannot
+download Godot; GitHub's runners can.
+
 ```sh
 gdlint scripts/*.gd                 # GDScript parse + style
 python3 tools/validate_project.py   # structure: paths, load_steps, nodes
