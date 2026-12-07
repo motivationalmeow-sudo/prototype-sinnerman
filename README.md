@@ -337,6 +337,20 @@ in one recent week was found by a human playing the game, and each would have
 failed that job in under a minute. The machine that writes the code cannot
 download Godot; GitHub's runners can.
 
+**Screenshots are NOT in CI, deliberately.** `tools/shoot.gd` renders the real
+game to PNGs and works on real hardware in seconds:
+
+```sh
+godot --path . --script tools/shoot.gd -- --out res://preview/shots
+```
+
+It was wired into CI for one round and could not finish: a software Vulkan
+rasteriser needs more than five minutes for six frames with glow, fog and
+particles, so the step timed out on every run. The publish step then skipped,
+the screenshots branch kept its old contents, and **a stale image read as a
+fresh render for a whole round** - visual decisions were made against it. A
+check that cannot complete is not a check. Run it locally instead.
+
 ```sh
 gdlint scripts/*.gd                 # GDScript parse + style
 python3 tools/validate_project.py   # structure: paths, load_steps, nodes
