@@ -21,3 +21,6 @@ Thumbs.db
 # Python tooling
 __pycache__/
 *.pyc
+
+# Software preview renders (regenerate with tools/preview_render.py)
+preview/render/

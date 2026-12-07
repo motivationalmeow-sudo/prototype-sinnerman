@@ -351,6 +351,26 @@ the screenshots branch kept its old contents, and **a stale image read as a
 fresh render for a whole round** - visual decisions were made against it. A
 check that cannot complete is not a check. Run it locally instead.
 
+**A software preview exists, and it is not the game.** `tools/preview_render.py`
+projects the real scene files through the same camera class the gates use and
+shades them with the real ambient, sun and fill values:
+
+```sh
+python3 tools/preview_render.py          # six stops along the corridor
+python3 tools/preview_render.py --at 40  # one, at x = 40 m
+```
+
+It renders in under a second per frame, so a change can be looked at before it
+is committed rather than after. It invented no art and reads nothing it does
+not parse: level blocks, their tints and glow, the backdrop quads, the trim
+heights on each slab, and the real character frame.
+
+It is honest about what it cannot show - no shadows, no glow, no particles, no
+billboard lean - and it is not a substitute for `tools/shoot.gd` on hardware
+that can run Godot. `tools/check_backdrop.py` is the part of it that gates:
+that every backdrop quad draws its art at one pixel density in both directions,
+and that the layers cover every frame row below the level.
+
 ```sh
 gdlint scripts/*.gd                 # GDScript parse + style
 python3 tools/validate_project.py   # structure: paths, load_steps, nodes

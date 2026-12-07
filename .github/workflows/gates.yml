@@ -1,6 +1,6 @@
 name: gates
 
-# The 29 static gates read files. Nothing in this project has ever EXECUTED it.
+# The static gates read files; later steps execute the project.
 #
 # Every defect the user has reported in the last several rounds - a jump with no
 # release control, a walk cycle handed to the one-shot path, two shadowed
