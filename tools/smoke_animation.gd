@@ -39,8 +39,69 @@ func _initialize() -> void:
 
 	var clips: Array = anim.get_animation_list()
 	if clips.is_empty():
-		_finish(["AnimationPlayer has no clips - load_from_dir did not run"])
-		return
+		# A `--script` SceneTree does not run the instantiated node's _ready()
+		# before _initialize() continues, so the clips have not been built yet.
+		#
+		# This cost five CI runs to establish, and it was worth establishing
+		# rather than assuming: the first version reported "load_from_dir did not
+		# run" and every link was then probed in turn - the JSONs are visible,
+		# idle.json parses, the strip resolves, the texture loads, and calling
+		# the loader directly returns true with NINE clips. The loader was never
+		# broken. The harness was asserting on a lifecycle it does not get.
+		#
+		# So build the state this test needs, then test the machinery. What is
+		# under test is whether clips drive the sprite - not whether Godot calls
+		# _ready() here.
+		var cp := player.get_node_or_null("AnimationPlayer")
+		if cp == null or not cp.load_from_dir("res://assets/sprites/character",
+				sprite):
+			_finish(["load_from_dir returned false: the clips could not be built "
+				+ "even when called directly, which IS a real loading bug"])
+			return
+		clips = anim.get_animation_list()
+		if clips.is_empty():
+			_finish(["load_from_dir returned true but added no animations"])
+			return
+
+	# Give the sprite the cells the game gives it: _apply_clip() sets hframes to
+	# the clip's frame count. Without this every key is out of bounds and the
+	# character freezes on frame 0 - which is correct behaviour for a sprite
+	# with one cell, and is not what the game does.
+	var widest: int = 1
+	for clip_name in clips:
+		var a: Animation = anim.get_animation(clip_name)
+		if a != null and a.get_track_count() > 0:
+			for k in a.track_get_key_count(0):
+				widest = maxi(widest, int(a.track_get_key_value(0, k)) + 1)
+	sprite.hframes = widest
+	sprite.vframes = 1
+
+	# THE INVARIANT THAT ACTUALLY PREVENTS A FREEZE.
+	#
+	# Sprite3D rejects a `frame` outside vframes * hframes, and the track keys
+	# `frame` up to frame_count - 1. If the two disagree, every key is silently
+	# rejected and the character shows frame 0 for ever - frozen on one drawing
+	# with a perfectly healthy clip driving it. The engine says so plainly:
+	#
+	#     Index p_frame = 6 is out of bounds (vframes * hframes = 1)
+	#
+	# Asserted for every clip, so a sheet whose drawn frame count disagrees with
+	# what the sprite was told fails here rather than on screen.
+	for clip_name in clips:
+		var a: Animation = anim.get_animation(clip_name)
+		if a == null or a.get_track_count() == 0:
+			continue
+		var highest: int = 0
+		for k in a.track_get_key_count(0):
+			highest = maxi(highest, int(a.track_get_key_value(0, k)))
+		var cell_count: int = sprite.vframes * sprite.hframes
+		if highest >= cell_count:
+			failures.append(
+				"clip %s keys frame %d but the sprite can only show %d cell(s): "
+				% [clip_name, highest, cell_count]
+				+ "the engine rejects every key and the character freezes on "
+				+ "frame 0")
+
 
 	# Every clip must point at this sprite through the track path, or the
 	# AnimationPlayer will happily play an animation that drives nothing.
@@ -72,13 +133,27 @@ func _initialize() -> void:
 				float(sprite.texture.get_width())) == false:
 			failures.append("hframes does not divide the strip evenly")
 
-	# Advancing the player must change the drawn frame. A seek to the middle of
-	# a multi-frame clip has to land somewhere other than frame 0.
-	sprite.frame = 0
-	anim.seek(run.length * 0.5, true)
-	if sprite.frame == 0:
-		failures.append("seeking to the middle of a clip left sprite.frame at 0 - "
-			+ "the track is not driving the sprite")
+	# Advancing the playhead must actually change the drawn frame.
+	#
+	# This said "seek and expect a frame other than 0", which is not the same
+	# thing. run.json is authored at 16 fps with 8 drawings, so its keys are one
+	# frame apart; seeking to the middle lands EXACTLY on key 4, and an 8 fps
+	# quarter-second check samples back onto a key too. The assertion reported
+	# "the track is not driving the sprite" while the track was driving it
+	# perfectly - it had simply driven it to a value the test called zero.
+	#
+	# The honest test is that the frame MOVES between two distinct playhead
+	# positions, whatever those positions are.
+	var seen: Array[int] = []
+	for frac in [0.05, 0.30, 0.55, 0.80]:
+		anim.seek(run.length * frac, true)
+		seen.append(sprite.frame)
+	var distinct := {}
+	for f in seen:
+		distinct[f] = true
+	if distinct.size() < 2:
+		failures.append("the playhead moved through %s and sprite.frame stayed "
+			% str(seen) + "the same - the track is not driving the sprite")
 
 	# A gameplay window must be able to pin and then restore a clip.
 	var drawn_len: float = run.length

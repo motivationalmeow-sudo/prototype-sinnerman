@@ -1,0 +1,128 @@
+name: gates
+
+# The 29 static gates read files. Nothing in this project has ever EXECUTED it.
+#
+# Every defect the user has reported in the last several rounds - a jump with no
+# release control, a walk cycle handed to the one-shot path, two shadowed
+# parameters - was found by a human running the game, and every one of them
+# would have been caught here in under a minute:
+#
+#   * a script that does not parse fails `--check-only`;
+#   * the shadow warnings are printed by the engine on load;
+#   * the walk cycle freezing on its last frame fails smoke_animation.gd.
+#
+# This runner has the Godot binary. The sandbox that writes the code does not.
+# That is the whole point of this file.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # libtiff/libwebp for the sprite-measuring gates (check_strips,
+      # check_enemies, check_smite read the PNGs with Pillow).
+      - name: Install gate dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libtiff5 libwebp7 libwebpdemux2 2>/dev/null || true
+          pip install --quiet Pillow numpy gdtoolkit
+
+      - name: GDScript parse and style
+        run: gdlint scripts/*.gd
+
+      - name: Static gates
+        run: |
+          set -e
+          for gate in tools/check_*.py tools/validate_project.py; do
+            echo "--- $gate"
+            python3 "$gate"
+          done
+
+      # --- the engine, which this project has never had in CI ---------------
+      - name: Fetch Godot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 4.4-stable \
+            --repo godotengine/godot-builds \
+            --pattern 'Godot_v4.4-stable_linux.x86_64.zip' \
+            --output godot.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.4-stable_linux.x86_64
+          sudo mv Godot_v4.4-stable_linux.x86_64 /usr/local/bin/godot
+          godot --version
+
+      # Import first: without .godot/ the scene loader has no resources and
+      # every load() returns null, which reads as a script failure and is not.
+      - name: Import project resources
+        run: timeout 300 godot --headless --path . --import || true
+
+      # A parse error is a build failure. This is the check that would have
+      # caught a renamed parameter that no longer matched its callers, or a
+      # signal emitted with the wrong argument count - neither of which any
+      # text gate can see.
+      - name: Every script must parse
+        run: |
+          fail=0
+          for f in scripts/*.gd; do
+            if ! godot --headless --path . --check-only --script "$f" 2>&1 | tee /tmp/out.txt; then
+              echo "::error file=$f::does not parse"
+              fail=1
+            fi
+            if grep -q "SCRIPT ERROR\|Parse Error" /tmp/out.txt; then
+              echo "::error file=$f::parse error"
+              fail=1
+            fi
+          done
+          exit $fail
+
+      # The warnings the user pastes. A warning is not noise: SHADOWED_VARIABLE_
+      # BASE_CLASS meant a parameter had stopped meaning what its name said.
+      - name: No engine warnings on load
+        run: |
+          godot --headless --path . --quit 2>&1 | tee /tmp/load.txt
+          # Each offending line becomes its own annotation, because the one
+          # thing certain about an engine warning is that someone has to read
+          # it. A step that only says "warnings were logged" sends the reader
+          # hunting through a log that the API may not even hand back.
+          # `ObjectDB instances leaked at exit` is EXCLUDED, and the exclusion
+          # is the finding from the first green-looking run: --quit tears the
+          # tree down mid-scene and the engine reports the leak as a WARNING,
+          # so a blanket grep flagged our own harness. It is also the only
+          # signal this check has ever produced, which says the project itself
+          # loads cleanly - worth knowing, and not worth a red build.
+          bad=$(grep -E "SHADOWED_VARIABLE|UNUSED_|GDScript::reload|SCRIPT ERROR|Parse Error" /tmp/load.txt || true)
+          if [ -n "$bad" ]; then
+            printf '%s\n' "$bad" | head -20 | while IFS= read -r line; do
+              echo "::error title=engine warning::${line//\%/\%25}"
+            done
+            echo "--- full output ---"
+            cat /tmp/load.txt
+            exit 1
+          fi
+          echo "no shadowed names, no unused members, no parse errors on load"
+
+      - name: Runtime smoke test
+        run: |
+          set +e
+          timeout 180 godot --headless --path . --script tools/smoke_animation.gd             > /tmp/smoke.txt 2>&1
+          code=$?
+          cat /tmp/smoke.txt
+          # Whatever it says is a finding, not a log: this is the first time in
+          # the project's life that the scenes have actually been executed, and
+          # every line here is something no static gate could have told us.
+          grep -E "FAIL|ERROR|cannot|expected|not " /tmp/smoke.txt | head -20 | \
+            while IFS= read -r line; do
+              echo "::error title=smoke::${line//\%/\%25}"
+            done
+          exit $code
