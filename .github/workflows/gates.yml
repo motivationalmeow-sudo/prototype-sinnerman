@@ -140,9 +140,9 @@ jobs:
           # blocks every later push on the branch - which is exactly what
           # happened the first time this step existed. The smoke test below has
           # always had one; this step was written without it.
-          timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" \
-            godot --path . --rendering-driver vulkan --resolution 1280x720 \
-            --script tools/shoot.gd -- --out res://preview/shots --frames 10 \
+          timeout 300 xvfb-run -a -s "-screen 0 960x540x24" \
+            godot --path . --rendering-driver vulkan --resolution 960x540 \
+            --script tools/shoot.gd -- --out res://preview/shots --frames 2 \
             > /tmp/shoot.txt 2>&1
           code=$?
           cat /tmp/shoot.txt
@@ -190,7 +190,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$(ls -A preview/shots 2>/dev/null)" ]; then
-            echo "no shots to publish"; exit 0
+            echo "::error title=publish::no shots were produced, so the \
+screenshots branch is STALE - every image read from it is from an older commit"
+            exit 0
           fi
           echo "::notice::shots present: $(ls preview/shots | wc -l)"
           cd "$RUNNER_TEMP"
