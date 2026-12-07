@@ -190,8 +190,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$(ls -A preview/shots 2>/dev/null)" ]; then
-            echo "::error title=publish::no shots were produced, so the \
-screenshots branch is STALE - every image read from it is from an older commit"
+            echo "::error title=publish::no shots produced - the screenshots branch is STALE"
             exit 0
           fi
           echo "::notice::shots present: $(ls preview/shots | wc -l)"
