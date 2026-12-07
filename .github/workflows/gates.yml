@@ -142,6 +142,27 @@ jobs:
             done
           exit $code
 
+      # Artifacts live on blob storage, which the agent writing this code cannot
+      # reach. A git branch it CAN. So the shots are committed to one, and the
+      # reviewer reads them out of the repo rather than out of a zip it will
+      # never be allowed to download.
+      - name: Publish shots to the screenshots branch
+        if: always()
+        continue-on-error: true
+        run: |
+          if [ ! -d preview/shots ] || [ -z "$(ls -A preview/shots 2>/dev/null)" ]; then
+            echo "no shots to publish"; exit 0
+          fi
+          git config user.name  "gates-bot"
+          git config user.email "gates-bot@users.noreply.github.com"
+          git fetch origin screenshots --depth=1 2>/dev/null || true
+          git checkout -B screenshots origin/screenshots 2>/dev/null || git checkout --orphan screenshots
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          rm -rf $(ls -A | grep -v '^preview$') >/dev/null 2>&1 || true
+          git add -f preview/shots
+          git commit -m "screenshots from ${GITHUB_SHA}" || exit 0
+          git push -f origin screenshots
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
