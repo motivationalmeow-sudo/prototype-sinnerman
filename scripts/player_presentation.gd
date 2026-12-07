@@ -56,7 +56,7 @@ func set_animated(animated: bool) -> void:
 	_animated = animated
 
 
-func play_locomotion(name: String) -> void:
+func play_locomotion(clip: String) -> void:
 	## A gait LOOPS. It is the opposite call to play_airborne(), and this line is
 	## where that difference lives: walk, run and idle are drawn to repeat, and
 	## handing them to the one-shot path plays the cycle once and then freezes
@@ -66,7 +66,7 @@ func play_locomotion(name: String) -> void:
 	##
 	## The loop mode itself is the ARTIST'S, read from the sheet's JSON by
 	## character_player. This only has to reach it.
-	if name.is_empty():
+	if clip.is_empty():
 		return
 	# A gait always starts at its DRAWN rate. A one-shot pins speed_scale to
 	# stretch itself over a gameplay window, and the guard is the extreme case:
@@ -82,16 +82,16 @@ func play_locomotion(name: String) -> void:
 	#
 	# Only on a real change: this is called every frame for the same clip, and
 	# resetting a clip _update_gait() is currently scaling would fight it.
-	if name != _last_locomotion:
-		_last_locomotion = name
-		playback.reset_timing(name)
-	playback.play_looping(name)
+	if clip != _last_locomotion:
+		_last_locomotion = clip
+		playback.reset_timing(clip)
+	playback.play_looping(clip)
 
 
-func play_airborne(name: String) -> void:
+func play_airborne(clip: String) -> void:
 	## One-shot, then hold. `speed_scale` belongs to the AnimationPlayer, not the
 	## clip, so the reset matters: without it a jump after a dash runs at 1.45x.
-	if name.is_empty():
+	if clip.is_empty():
 		return
 	# Reset BEFORE playing, and only once. It was called twice - before and
 	# after play_once_and_hold() - and the second call is what actually took:
@@ -99,8 +99,8 @@ func play_airborne(name: String) -> void:
 	# affects a running animation, so a reset placed after it is overwritten by
 	# nothing at all, while a reset placed before it is undone by the window.
 	# One call, immediately before playback, is the whole rule.
-	playback.reset_timing(name)
-	playback.play_once_and_hold(name)
+	playback.reset_timing(clip)
+	playback.play_once_and_hold(clip)
 
 
 func apply_squash(squash: float, dashing: bool) -> void:

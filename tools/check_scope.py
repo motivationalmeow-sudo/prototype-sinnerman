@@ -452,6 +452,78 @@ def check_shadowed_signal(path: Path) -> list[str]:
     return problems
 
 
+## Members that a `name` parameter may not reuse. Read from the API reference
+## rather than listed here, so the rule keeps up with the engine.
+_API: dict[str, dict] | None = None
+
+
+def api_members(base: str) -> set[str]:
+    """Every member and signal a class inherits, walked up its real chain."""
+    global _API
+    if _API is None:
+        path = ROOT / "tools" / "godot_api_4_7.json"
+        _API = json.loads(path.read_text()) if path.exists() else {}
+    names: set[str] = set()
+    seen: set[str] = set()
+    current: str | None = base
+    while current and current in _API and current not in seen:
+        seen.add(current)
+        entry = _API[current]
+        names.update(entry.get("members", []))
+        names.update(entry.get("signals", []))
+        current = entry.get("inherit")
+    return names
+
+
+def check_shadowed_base_class(path: Path) -> list[str]:
+    """A parameter or local named after a member of the base class.
+
+    `func _play_locomotion(name: String)` warns on every reload:
+    SHADOWED_VARIABLE_BASE_CLASS, because `name` is a property of `Node`. The
+    engine is telling you the name is taken - and worse, inside that function
+    the identifier no longer means the node's name, so a later `name` read
+    silently gets the argument instead.
+
+    This shipped. The parameters were `clip_name` until a split-out round
+    renamed them for brevity, and the rename traded a clear name for a warning
+    on two lines. A gate that never asks the question cannot notice.
+
+    Only the ancestors count: a member declared ON the class itself is a
+    shadowed variable the compiler no longer accepts at all.
+    """
+    problems: list[str] = []
+    raw = path.read_text()
+    code = strip_comments_and_strings(raw)
+    m = re.search(r"^\s*extends\s+([A-Za-z_]\w*)", raw, re.M)
+    if m is None:
+        return problems
+    taken = api_members(m.group(1))
+    if not taken:
+        return problems
+    # Skip the header docstrings' worth of false hits by matching parameters and
+    # locals only, and by ignoring the idiomatic `_`-prefixed unused form.
+    for i, line in enumerate(code.split("\n")):
+        hit = None
+        pm = re.search(r"func\s+\w+\s*\(([^)]*)\)", line)
+        if pm is not None:
+            for param in pm.group(1).split(","):
+                pm_name = param.split(":")[0].strip()
+                if pm_name in taken:
+                    hit = pm_name
+                    break
+        if hit is None:
+            vm = re.search(r"\bvar\s+([A-Za-z_]\w*)\s*(?::|:?=)", line)
+            if vm is not None and vm.group(1) in taken:
+                hit = vm.group(1)
+        if hit is not None:
+            problems.append(
+                f"{path.name}:{i + 1}: '{hit}' is a member of "
+                f"'{m.group(1)}', so this name shadows it and the engine warns "
+                f"SHADOWED_VARIABLE_BASE_CLASS on every reload - pick a name "
+                f"that says what the value IS, not what kind of thing it is")
+    return problems
+
+
 def check_format_on_concat(path: Path) -> list[str]:
     """`"a" + "b" % args` applies the format to the LAST string only.
 
@@ -495,6 +567,7 @@ def main() -> int:
         problems += check_static_arg_types(path, index)
         problems += check_double_connect(path)
         problems += check_shadowed_signal(path)
+        problems += check_shadowed_base_class(path)
         problems += check_format_on_concat(path)
 
     print()

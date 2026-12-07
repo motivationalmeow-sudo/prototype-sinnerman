@@ -1302,23 +1302,23 @@ func _update_locomotion_anim(planar_speed: float) -> void:
 		_play_locomotion(wanted)
 
 
-func _play_locomotion(name: String) -> void:
+func _play_locomotion(clip: String) -> void:
 	## Bookkeeping stays here; the playback moved to PlayerPresentation.
-	if name.is_empty():
+	if clip.is_empty():
 		return
-	_current_anim = name
-	_apply_clip(name)
-	_presentation.play_locomotion(name)
+	_current_anim = clip
+	_apply_clip(clip)
+	_presentation.play_locomotion(clip)
 
 
-func _play_airborne(name: String) -> void:
+func _play_airborne(clip: String) -> void:
 	## One-shot, then hold - the jump sheet may not wrap. The reset-timing rule
 	## and the reasoning behind it live in PlayerPresentation.play_airborne().
-	if name.is_empty():
+	if clip.is_empty():
 		return
-	_current_anim = name
-	_apply_clip(name)
-	_presentation.play_airborne(name)
+	_current_anim = clip
+	_apply_clip(clip)
+	_presentation.play_airborne(clip)
 
 
 func _movement_anim(speed: float) -> String:
