@@ -142,27 +142,6 @@ jobs:
             done
           exit $code
 
-      # Artifacts live on blob storage, which the agent writing this code cannot
-      # reach. A git branch it CAN. So the shots are committed to one, and the
-      # reviewer reads them out of the repo rather than out of a zip it will
-      # never be allowed to download.
-      - name: Publish shots to the screenshots branch
-        if: always()
-        continue-on-error: true
-        run: |
-          if [ ! -d preview/shots ] || [ -z "$(ls -A preview/shots 2>/dev/null)" ]; then
-            echo "no shots to publish"; exit 0
-          fi
-          git config user.name  "gates-bot"
-          git config user.email "gates-bot@users.noreply.github.com"
-          git fetch origin screenshots --depth=1 2>/dev/null || true
-          git checkout -B screenshots origin/screenshots 2>/dev/null || git checkout --orphan screenshots
-          git rm -rf --cached . >/dev/null 2>&1 || true
-          rm -rf $(ls -A | grep -v '^preview$') >/dev/null 2>&1 || true
-          git add -f preview/shots
-          git commit -m "screenshots from ${GITHUB_SHA}" || exit 0
-          git push -f origin screenshots
-
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -173,7 +152,8 @@ jobs:
       - name: Runtime smoke test
         run: |
           set +e
-          timeout 180 godot --headless --path . --script tools/smoke_animation.gd             > /tmp/smoke.txt 2>&1
+          timeout 180 godot --headless --path . --script tools/smoke_animation.gd \
+            > /tmp/smoke.txt 2>&1
           code=$?
           cat /tmp/smoke.txt
           # Whatever it says is a finding, not a log: this is the first time in
@@ -184,3 +164,34 @@ jobs:
               echo "::error title=smoke::${line//\%/\%25}"
             done
           exit $code
+
+      # Artifacts live on blob storage, which the agent that writes this code
+      # cannot reach - only github.com is on its allowlist. A git branch it CAN
+      # read, so the shots are published to one.
+      #
+      # This runs in a temp clone, not in the workspace, and it runs LAST. The
+      # first version checked out an orphan branch in place and deleted the
+      # tracked files to do it, which took out tools/smoke_animation.gd before
+      # the smoke test could load it.
+      - name: Publish shots to the screenshots branch
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(ls -A preview/shots 2>/dev/null)" ]; then
+            echo "no shots to publish"; exit 0
+          fi
+          cd "$RUNNER_TEMP"
+          git clone --quiet "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" pub
+          cd pub
+          git checkout --quiet --orphan screenshots
+          git rm -rf --quiet . || true
+          mkdir -p preview/shots
+          cp -r "$GITHUB_WORKSPACE"/preview/shots/. preview/shots/
+          git add -f preview/shots
+          git -c user.name=gates-bot \
+              -c user.email=gates-bot@users.noreply.github.com \
+              commit --quiet -m "screenshots from ${GITHUB_SHA}"
+          git push --force --quiet origin screenshots
+          echo "published:"; ls -la preview/shots
