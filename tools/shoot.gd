@@ -63,6 +63,13 @@ func _initialize() -> void:
 		return
 	# The windows in this project are 1280x720; the HUD scales from there.
 	DisplayServer.window_set_size(Vector2i(1280, 720))
+	# The start panel covers most of the screen, and it is the one thing the
+	# player has already seen. Start the run, or every shot is a shot of the menu.
+	if _main.has_method("start_run"):
+		_main.call("start_run")
+	else:
+		_fail.append("main.tscn has no start_run(), so the shots would all be "
+			+ "of the menu")
 	_advance()
 
 
