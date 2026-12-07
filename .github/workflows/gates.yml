@@ -142,7 +142,7 @@ jobs:
           # always had one; this step was written without it.
           timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" \
             godot --path . --rendering-driver vulkan --resolution 1280x720 \
-            --script tools/shoot.gd -- --out res://preview/shots \
+            --script tools/shoot.gd -- --out res://preview/shots --frames 10 \
             > /tmp/shoot.txt 2>&1
           code=$?
           cat /tmp/shoot.txt
