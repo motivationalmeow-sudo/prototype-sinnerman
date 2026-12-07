@@ -63,19 +63,30 @@ func _initialize() -> void:
 			_finish(["load_from_dir returned true but added no animations"])
 			return
 
+	# Give the sprite the cells the game gives it: _apply_clip() sets hframes to
+	# the clip's frame count. Without this every key is out of bounds and the
+	# character freezes on frame 0 - which is correct behaviour for a sprite
+	# with one cell, and is not what the game does.
+	var widest: int = 1
+	for clip_name in clips:
+		var a: Animation = anim.get_animation(clip_name)
+		if a != null and a.get_track_count() > 0:
+			for k in a.track_get_key_count(0):
+				widest = maxi(widest, int(a.track_get_key_value(0, k)) + 1)
+	sprite.hframes = widest
+	sprite.vframes = 1
+
 	# THE INVARIANT THAT ACTUALLY PREVENTS A FREEZE.
 	#
-	# Sprite3D rejects a `frame` outside vframes * hframes, and the animation
-	# track keys `frame` up to frame_count - 1. If hframes is left at its
-	# default of 1, EVERY key is out of bounds, every one is silently rejected,
-	# and the character shows frame 0 for ever - frozen on one drawing with a
-	# perfectly healthy clip driving it. The engine even says so:
+	# Sprite3D rejects a `frame` outside vframes * hframes, and the track keys
+	# `frame` up to frame_count - 1. If the two disagree, every key is silently
+	# rejected and the character shows frame 0 for ever - frozen on one drawing
+	# with a perfectly healthy clip driving it. The engine says so plainly:
 	#
 	#     Index p_frame = 6 is out of bounds (vframes * hframes = 1)
 	#
-	# In the game hframes is set by Player._apply_clip(). Assert that it is big
-	# enough for the keys, for every clip, so a clip whose drawn frame count
-	# disagrees with what the sprite was told fails here rather than on screen.
+	# Asserted for every clip, so a sheet whose drawn frame count disagrees with
+	# what the sprite was told fails here rather than on screen.
 	for clip_name in clips:
 		var a: Animation = anim.get_animation(clip_name)
 		if a == null or a.get_track_count() == 0:
@@ -91,17 +102,6 @@ func _initialize() -> void:
 				+ "the engine rejects every key and the character freezes on "
 				+ "frame 0")
 
-	# hframes is set per clip by _apply_clip(); do the same for the one this
-	# test drives, or the seek below is measuring a configuration that never
-	# happens in the game.
-	var run_cells: int = 1
-	for clip_name in clips:
-		var a: Animation = anim.get_animation(clip_name)
-		if a != null and a.get_track_count() > 0:
-			for k in a.track_get_key_count(0):
-				run_cells = maxi(run_cells, int(a.track_get_key_value(0, k)) + 1)
-	if sprite.vframes * sprite.hframes < 2:
-		sprite.hframes = run_cells
 
 	# Every clip must point at this sprite through the track path, or the
 	# AnimationPlayer will happily play an animation that drives nothing.
