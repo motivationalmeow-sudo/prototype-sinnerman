@@ -59,6 +59,22 @@ func _initialize() -> void:
 				% [jsons.size(), dir_path, ", ".join(jsons)])
 			why.append("FileAccess on idle.json: %s"
 				% str(FileAccess.file_exists(dir_path + "/idle.json")))
+		# Walk the REAL load path link by link: json parses, strip resolves,
+		# texture loads. One of these is where it stops, and naming it is the
+		# difference between a finding and a complaint.
+		var json_path := dir_path + "/idle.json"
+		if FileAccess.file_exists(json_path):
+			var raw: String = FileAccess.get_file_as_string(json_path)
+			var parsed: Variant = JSON.parse_string(raw)
+			why.append("idle.json parses to %s" % type_string(typeof(parsed)))
+			if typeof(parsed) == TYPE_DICTIONARY:
+				var strip_name: String = str((parsed as Dictionary).get("strip", ""))
+				var strip_path := dir_path.path_join(strip_name)
+				why.append("strip_path %s exists=%s usable=%s"
+					% [strip_path, str(ResourceLoader.exists(strip_path)),
+						str(ResourceLoader.exists(strip_path, "Texture2D"))])
+				var tex: Texture2D = load(strip_path) as Texture2D
+				why.append("load(strip_path) as Texture2D -> %s" % str(tex))
 		why.append("player script: %s" % str(player.get_script()))
 		_finish(why)
 		return
