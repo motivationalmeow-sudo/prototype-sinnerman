@@ -39,6 +39,7 @@ var _wait: int = 0
 var _main: Node = null
 var _player: Node3D = null
 var _written: int = 0
+var _started: bool = false
 var _fail: PackedStringArray = []
 
 
@@ -65,12 +66,10 @@ func _initialize() -> void:
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	# The start panel covers most of the screen, and it is the one thing the
 	# player has already seen. Start the run, or every shot is a shot of the menu.
-	if _main.has_method("start_run"):
-		_main.call("start_run")
-	else:
-		_fail.append("main.tscn has no start_run(), so the shots would all be "
-			+ "of the menu")
-	_advance()
+	# start_run() is called on the FIRST frame, not here. Called straight after
+	# add_child() it runs before Main._ready() has finished setting up, the
+	# panel is shown afterwards, and every shot is a shot of the menu - which is
+	# exactly what happened the first time this shipped.
 
 
 func _advance() -> void:
@@ -87,6 +86,14 @@ func _advance() -> void:
 func _process(_delta: float) -> bool:
 	if _main == null:
 		return true
+	if not _started:
+		_started = true
+		if _main.has_method("start_run"):
+			_main.call("start_run")
+		else:
+			_fail.append("main.tscn has no start_run(), so the shots would all "
+				+ "be of the menu")
+		return false
 	if _shot < 0 or _shot >= STOPS.size():
 		return true
 	_wait += 1
