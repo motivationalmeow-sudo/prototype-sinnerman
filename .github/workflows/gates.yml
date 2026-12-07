@@ -135,7 +135,12 @@ jobs:
       - name: Screenshots
         run: |
           set +e
-          xvfb-run -a -s "-screen 0 1280x720x24" \
+          # `timeout` is not decoration. Without it a Godot that never reaches
+          # quit() holds the job for the six-hour maximum, and a hung workflow
+          # blocks every later push on the branch - which is exactly what
+          # happened the first time this step existed. The smoke test below has
+          # always had one; this step was written without it.
+          timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" \
             godot --path . --rendering-driver vulkan --resolution 1280x720 \
             --script tools/shoot.gd -- --out res://preview/shots \
             > /tmp/shoot.txt 2>&1
