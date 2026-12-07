@@ -23,6 +23,18 @@ extends StaticBody3D
 ## This script now only keeps the two nodes in step with `size`. Every level
 ## block overrides that one export.
 
+## Height of the lit band across the top of every block, in metres.
+##
+## A plain BoxMesh at this scale has no readable edge: one flat face of one
+## colour, lit evenly, so a platform reads as a rectangle rather than as
+## something with a thickness you could stand on. The lip is a separate thin
+## slab in an unshaded pale material, sitting on the top face, and the
+## underside is a band of near-black below. Two edges and a body to sit
+## between them is what makes a box read as stone.
+const LIP_HEIGHT: float = 0.05
+const UNDER_HEIGHT: float = 0.16
+
+
 @export var size: Vector3 = Vector3(4.0, 1.2, 1.2):
 	set(value):
 		size = value
@@ -82,7 +94,7 @@ func _mesh_box() -> BoxMesh:
 
 
 func _apply_size() -> void:
-	## Resize both the collider and the visible slab from the one `size`.
+	## Resize the collider and every visible part from the one `size`.
 	## Guarded so it is safe to call before the children exist.
 	var shape := _shape_box()
 	if shape != null:
@@ -93,6 +105,33 @@ func _apply_size() -> void:
 	var visual := get_node_or_null("Visual") as Node3D
 	if visual != null:
 		visual.position = Vector3(0.0, 0.0, visual_offset_z)
+	_apply_trim(visual)
+
+
+func _apply_trim(visual: Node3D) -> void:
+	## Keep the lit lip and the dark underside on this block's own top and
+	## bottom faces. They are children of Visual, so they move with the tint
+	## offset, but their HEIGHT comes from `size` and must follow it: a 1.6 m
+	## pillar and a 1.2 m floor are the same scene with a different export.
+	if visual == null:
+		return
+	# Resolved from the block, not from `visual`. A lookup made on a child node
+	# reads as root-relative to validate_project.py, and a path only the engine
+	# can resolve is a path no gate is able to check.
+	var lip := get_node_or_null("Visual/Lip") as MeshInstance3D
+	if lip != null:
+		var lip_mesh := lip.mesh as BoxMesh
+		if lip_mesh != null:
+			lip_mesh.size = Vector3(size.x, LIP_HEIGHT, visual_size_z)
+		# Sunk half its own height into the top face, so it reads as a
+		# highlight on the edge rather than a separate slab resting on it.
+		lip.position = Vector3(0.0, size.y * 0.5 - LIP_HEIGHT * 0.5, 0.0)
+	var under := get_node_or_null("Visual/Under") as MeshInstance3D
+	if under != null:
+		var under_mesh := under.mesh as BoxMesh
+		if under_mesh != null:
+			under_mesh.size = Vector3(size.x, UNDER_HEIGHT, visual_size_z)
+		under.position = Vector3(0.0, -size.y * 0.5 + UNDER_HEIGHT * 0.5, 0.0)
 
 
 func _apply_visibility() -> void:
