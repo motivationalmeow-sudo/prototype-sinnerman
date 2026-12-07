@@ -88,19 +88,31 @@ func _process(_delta: float) -> bool:
 		return true
 	if not _started:
 		_started = true
+		# Call start_run() and then SAY what happened, because three previous
+		# attempts at dismissing the overlay all guessed and all failed
+		# silently. Under a `--script` SceneTree the call is not guaranteed to
+		# reach the end - the run does file I/O and spawns pickups - and a
+		# partial call leaves the panel up with no error anyone can see.
+		var hud := _main.get_node_or_null("HUD")
+		print("shoot: HUD node = %s, has hide_panels = %s"
+			% [str(hud), str(hud != null and hud.has_method("hide_panels"))])
 		if _main.has_method("start_run"):
 			_main.call("start_run")
-			# start_run() under a `--script` SceneTree may not reach its own
-			# hud.hide_panels(): the menu run does file I/O on user:// and spawns
-			# pickups, and a failure part-way aborts the call with the panel
-			# still up. The overlay is not what these shots are for, so it is
-			# dismissed again explicitly rather than trusted.
-			var hud := _main.get_node_or_null("HUD")
-			if hud != null and hud.has_method("hide_panels"):
-				hud.call("hide_panels")
 		else:
-			_fail.append("main.tscn has no start_run(), so the shots would all "
-				+ "be of the menu")
+			_fail.append("main.tscn has no start_run()")
+		if hud != null:
+			var before: int = 0
+			for child in hud.get_children():
+				if child is Control and (child as Control).visible:
+					before += 1
+			if hud.has_method("hide_panels"):
+				hud.call("hide_panels")
+			var after: int = 0
+			for child in hud.get_children():
+				if child is Control and (child as Control).visible:
+					after += 1
+			print("shoot: visible HUD children %d -> %d after hide_panels()"
+				% [before, after])
 		return false
 	if _shot < 0 or _shot >= STOPS.size():
 		return true
