@@ -327,6 +327,11 @@ def backdrop(img: np.ndarray, view: View, fog: dict) -> None:
         dst += src * alpha
 
 
+def has_chasm() -> bool:
+    """Is the chasm wall present in scenes/main.tscn?"""
+    return '[node name="Chasm"' in MAIN.read_text()
+
+
 def chasm(img: np.ndarray, view: View) -> None:
     """The near wall below the corridor, continuing the mid plate's own rock.
 
@@ -341,8 +346,9 @@ def chasm(img: np.ndarray, view: View) -> None:
         return
     plate = np.array(Image.open(path).convert("RGBA"))
     ph, pw = plate.shape[0], plate.shape[1]
-    top_y, bot_y, z = -3.4525, -9.8475, -10.0
-    uv_scale_y = 0.4569  # uv1_scale.y on StandardMaterial3D_chasm
+    top_y, bot_y, z = -3.45, -10.0, -10.0
+    uv_scale_y = 0.1761   # uv1_scale.y on StandardMaterial3D_chasm
+    uv_offset_y = 0.6214  # uv1_offset.y
     top = view.project((view.focus_x, top_y, z))
     bot = view.project((view.focus_x, bot_y, z))
     if top is None or bot is None:
@@ -358,13 +364,14 @@ def chasm(img: np.ndarray, view: View) -> None:
     rows = np.arange(y0, y1)
     # Quad UV runs 1 at the top to 0 at the bottom, times uv1_scale.y.
     v = 1.0 - (rows - top[1]) / span
-    sy = np.clip(((1.0 - v * uv_scale_y) * ph).astype(np.int64), 0, ph - 1)
+    # v runs 1 at the quad top to 0 at its bottom; the offset is added
+    # BEFORE any flip, so the window is (v * scale + offset) down the image.
+    sy = np.clip(((v * uv_scale_y + uv_offset_y) * ph).astype(np.int64), 0, ph - 1)
     strip = plate[sy][:, sx]
-    alpha = (strip[:, :, 3].astype(np.float32) / 255.0)[:, :, None]
-    src = strip[:, :, :3].astype(np.float32) * 0.62
-    dst = img[y0:y1]
-    dst *= (1.0 - alpha)
-    dst += src * alpha
+    # Opaque, as the scene draws it: StandardMaterial3D_chasm sets no
+    # transparency and every row it samples is fully opaque. Alpha-blending here
+    # left a trail of sky through the wall and made its lower rows measure flat.
+    img[y0:y1] = strip[:, :, :3].astype(np.float32) * 0.62
 
 
 def sky(img: np.ndarray, fog: dict) -> None:
@@ -431,7 +438,10 @@ def render(focus_x: float, ground: float) -> Image.Image:
     fog = {"fog_color": env["fog_color"], "fog_density": env["fog_density"]}
     sky(img, fog)
     backdrop(img, view, fog)
-    chasm(img, view)
+    # Only if the scene actually has the wall. A preview that draws geometry the
+    # scene does not contain is worse than no preview: it hid the void.
+    if has_chasm():
+        chasm(img, view)
     items = blocks() + landmarks()
     # Painter's algorithm: furthest centroid first.
     items.sort(key=lambda it: -it["pos"][2])

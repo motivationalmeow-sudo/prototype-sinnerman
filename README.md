@@ -382,7 +382,24 @@ Both previews are approximations of an engine that cannot run here, and they
 say so. What they are good for is the decision that used to be made blind: a
 477 px wall of instructions, orphan words centred on their own line, a panel
 title 68 px wider than its own border. All three were visible in one render.
-`tools/check_panel_text.py` gates the last of them.
+`tools/check_panel_text.py` gates the last of them. `tools/preview_play.py`
+draws the first frame of real gameplay - the corridor, the HUD at its real
+coordinates, souls on their authored spots and a hound closing.
+
+```sh
+python3 tools/preview_play.py --at 9.6
+```
+
+These three are ways of LOOKING, and the distinction matters. A frame gate was
+written against these renders and then deleted: the preview draws unshaded quads
+and samples the backdrop one pixel row at a time, so the image is banded by the
+renderer rather than by the game. Every emptiness test built on it either fired
+on all of the frame or on none of it, and a gate that cannot fail is worse than
+no gate - it converts "nobody has checked" into "the machine says it is fine".
+
+The frame has to be judged by eye, here or on hardware. What IS gated is the
+geometry: the backdrop covers the frame, its art is isotropic, panel text fits
+its column, and the player is never drawn behind the floor.
 
 ```sh
 gdlint scripts/*.gd                 # GDScript parse + style

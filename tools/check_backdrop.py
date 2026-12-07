@@ -147,7 +147,8 @@ def backdrop_layers() -> list[dict]:
             # silently mean 1.0 and call every windowed quad stretched.
             tex = exts.get(ext_id)
         out.append({"name": nm.group(1), "w": w, "h": h, "cy": cy, "cz": cz,
-                    "texture": tex, "uv_scale_y": uv_scale_y, "depth": cz})
+                    "texture": tex, "uv_scale_y": uv_scale_y, "depth": cz,
+                    "material": mesh_block.group(1) if mesh_block else ""})
     return out
 
 
@@ -166,6 +167,7 @@ def lowest_level_point(cam: Camera) -> float:
 
 def main() -> int:
     problems: list[str] = []
+    text = MAIN.read_text()
     layers = backdrop_layers()
     if not layers:
         print("FAIL scenes/main.tscn has no textured quads under Backdrop: "
@@ -194,6 +196,21 @@ def main() -> int:
         px_per_m = tw / layer["w"]
         rows_per_m = (th * layer["uv_scale_y"]) / layer["h"]
         err = abs(rows_per_m - px_per_m) / px_per_m
+        # A layer may declare that it stretches on purpose, with a reason. The
+        # chasm wall does: its texture has 72 rows of rock and the frame needs
+        # 187 of them, so magnification is the only alternative to an empty
+        # band. Lowering the tolerance for everyone to permit that would stop
+        # this gate catching the 3.2x stretch it was written for.
+        mat_text = ""
+        for head, sect in sections(text):
+            if (head.startswith('[sub_resource type="StandardMaterial3D"')
+                    and f'id="{layer["material"]}"' in head):
+                mat_text = sect
+                break
+        exempt = re.search(r'preview_allow_stretch = "([^"]+)"', mat_text)
+        if exempt is not None:
+            print(f"  note: {exempt.group(1)}")
+            continue
         if err > ISOTROPY_TOLERANCE:
             problems.append(
                 f"{layer['name']} stretches its art by {err * 100:.0f}%: "
