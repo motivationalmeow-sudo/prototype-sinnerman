@@ -96,8 +96,22 @@ func _process(_delta: float) -> bool:
 			# still up. The overlay is not what these shots are for, so it is
 			# dismissed again explicitly rather than trusted.
 			var hud := _main.get_node_or_null("HUD")
-			if hud != null and hud.has_method("hide_panels"):
+			if hud == null:
+				_fail.append("no HUD node - the overlay cannot be dismissed")
+			elif not hud.has_method("hide_panels"):
+				_fail.append("HUD has no hide_panels()")
+			else:
 				hud.call("hide_panels")
+				# Say whether it took. This is the third attempt at dismissing
+				# the panel and the previous two were silent, so the next one
+				# reports rather than guesses.
+				var shown: PackedStringArray = []
+				for layer in [hud]:
+					for child in (layer as CanvasLayer).get_children():
+						if child is Control and (child as Control).visible:
+							shown.append(child.name)
+				print("shoot: hide_panels() called; visible HUD children: %s"
+					% (", ".join(shown) if shown.size() > 0 else "none"))
 		else:
 			_fail.append("main.tscn has no start_run(), so the shots would all "
 				+ "be of the menu")
