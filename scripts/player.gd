@@ -28,23 +28,15 @@ signal landed
 signal fell_out_of_level
 
 
-# Corridor bounds in metres.
+# Corridor bounds in metres. The right edge is past the last floor (170.0), so
+# the end rail - a real collider - is what stops him, and it is the only thing.
 #
-# These used to be -1.5 and 57.5, i.e. the length of the level when it was five
-# screens long. The corridor then grew to fourteen screens (0.0 .. 170.0) and
-# this clamp did not move with it, so `pos.x = clampf(pos.x, MIN, MAX)` slid the
-# player back to 57.5 every single frame once he passed it. He could walk to
-# about x=58 and no further - floor 9 - and nothing was in his way: the engine
-# was putting him back.
-#
-# That is why moving the rail did not help. The rail was one wall in the middle
-# of the level; this was a SECOND wall, and this one is in code, so no amount of
-# reading the scene would ever have found it. Together they are the answer to
-# "I can not move further", and the reason the on-screen blocker report stayed
-# silent: nothing collided with him.
-#
-# The right edge is now well past the last floor (170.0), so the end rail -
-# a real collider - is what stops him, and it is the only thing that does.
+# These were once -1.5 and 57.5, the length of a five-screen level, and the
+# clamp did not move when the corridor grew to fourteen. `pos.x = clampf(...)`
+# then slid him back to 57.5 every frame: he stalled at x=58 with nothing in his
+# way and an empty blocker report, because the wall was arithmetic, not
+# geometry. Moving the rail could not help - there were two walls, and one was
+# in code.
 const CORRIDOR_MIN_X := -2.0
 const CORRIDOR_MAX_X := 176.0
 ## Read from the level, never restated. This was a second copy of 0.45 that
@@ -76,6 +68,11 @@ const RUN_BAND_UP := 0.60
 ## The same, on the way back down, so the switch has hysteresis and cannot
 ## flicker. Lower than RUN_BAND_UP on purpose.
 const RUN_BAND_DOWN := 0.30
+## Airborne: the fraction of ground acceleration he can steer with, and how hard
+## letting go slows him. AIR_STEER_DRAG must stay well under ground_deceleration
+## or a jump is a commitment that cannot be adjusted. See _cut_short_jump().
+const AIR_CONTROL := 0.55
+const AIR_STEER_DRAG := 6.0
 
 # Hand-drawn character animation (optional). When empty the placeholder
 # player.png billboard is used, so the game always runs. When you have frames,
@@ -129,6 +126,15 @@ const VERB_KEYS: Dictionary = {
 @export var coyote_time: float = 0.10
 ## Jump buffering: a press just before landing still jumps on landing.
 @export var jump_buffer_time: float = 0.12
+## Release-height control, in METRES of remaining rise. Holding jump gives the
+## full arc; letting go caps whatever rise is left to this, so a tap is a low
+## hop and a held press is the 1.33 m leap.
+##
+## This was missing entirely: every press produced the identical arc, so the
+## jump was a fixed parabola the player rode rather than a move he made. The
+## cut is a CAP, never a stop - a jump that halts dead in mid-air reads as
+## hitting nothing - and the heavier fall gravity then lands him briskly.
+@export var jump_min_apex: float = 0.45
 @export var move_speed: float = 4.4
 ## How quickly he reaches full speed, in m/s per second. 16 means about a
 ## quarter-second to top pace, which is long enough to see the walk and short
@@ -228,9 +234,9 @@ var _brace_cooldown_left: float = 0.0
 var _attack_cooldown_left: float = 0.0
 var _attack_hits_left: int = 0
 var _attack_facing: Vector3 = Vector3.RIGHT
-## Rate limit and de-duplicate the "what stopped me" reports.
-var _blocker_cooldown: float = 0.0
-var _blocker_seen: Dictionary = {}
+## Rate limit and de-duplicate the "what stopped me" reports. Its own state now
+## lives with the reporting: see scripts/block_reporter.gd.
+var _blocker := BlockReporter.for_bounds(CORRIDOR_MIN_X, CORRIDOR_MAX_X)
 ## A swing is in flight and has not reached its strike frame yet, so the spark
 ## still has to fire.
 var _smite_pending: bool = false
@@ -245,6 +251,10 @@ var _facing: float = 1.0
 var _verb_held: Dictionary = {}
 var _coyote_left: float = 0.0
 var _jump_buffer_left: float = 0.0
+## A jump is in the air and the release has not been applied yet. Cleared on
+## release, on landing, or the moment he starts to fall - so holding jump can
+## never re-cut the arc on the way down.
+var _jump_rising: bool = false
 var _was_on_floor: bool = true
 var _fell: bool = false
 var _fall_report_y: float = 0.0
@@ -276,7 +286,6 @@ var _jump_anim: String = ""
 var _roll_anim: String = ""
 var _slide_anim: String = ""
 var _current_anim: String = ""
-var _moving: bool = false
 var _dying: bool = false
 ## The current reaction animation (hit / attack) is what the player should be
 ## looking at, so walk/idle must not stomp it until it finishes. This is driven
@@ -297,6 +306,9 @@ var _reference_ink_px: float = 0.0
 ## `_apply_clip()` and never recomputed. Recomputing it later is what made the
 ## character shrink the first time he attacked (see _standing_ink_px).
 var _reference_set: bool = false
+## The art half of the player: which drawing is on screen, and playing it.
+## Deliberately a bare `var` and not an @onready, so it exists before _ready.
+var _presentation := PlayerPresentation.new()
 
 @onready var sword: SwordState = $SwordState
 @onready var sprite: Sprite3D = $Sprite
@@ -341,6 +353,13 @@ func _setup_character() -> void:
 		_play_locomotion(_idle_anim)
 
 
+func _bind_presentation() -> void:
+	## Hand the art half what it needs to draw him. The clip name stays owned
+	## here, so it is passed as a reader rather than copied.
+	_presentation.bind(char_player, sprite, func() -> String: return _current_anim)
+	_presentation.jump_anim = _jump_anim
+
+
 func _refresh_strike_window() -> void:
 	## Keep the strike frame honest against whatever strip is actually loaded.
 	## With 6 drawn frames, frame 3 starts at 2/6 of the clip; current_progress()
@@ -373,6 +392,8 @@ func _resolve_clips() -> void:
 	_jump_anim = _clip_or_empty(jump_anim_path, "jump")
 	_roll_anim = _clip_or_empty(roll_anim_path, "roll")
 	_slide_anim = _clip_or_empty(slide_anim_path, "slide")
+	# The art half needs to know which sheet the air uses before it can play it.
+	_bind_presentation()
 
 
 func _standing_ink_px() -> float:
@@ -418,26 +439,23 @@ func _apply_clip(clip_name: String) -> void:
 	sprite.vframes = 1
 	sprite.region_enabled = false
 	# Size is settled once, from whichever clip loads first (idle, at startup),
-	# and then never recomputed: a clip that arrives later must not be able to
-	# change how big he is.
+	# and never recomputed: a late clip must not change how big he is.
 	if not _reference_set:
 		_reference_ink_px = _standing_ink_px()
 		_reference_set = _reference_ink_px > 0.0
-	# ONE reference for every clip. A batch drawn at a different zoom then
-	# simply renders at its own size - walk is drawn at 95% of idle's height and
-	# run at 83%, so they appear at 95% and 83%, which is what the drawist drew.
-	#
-	# Do NOT add a per-clip correction on top of this. Handing this call the
-	# clip's OWN height instead of the shared reference makes every clip render
-	# at exactly character_height - the zoom differences vanish and he pops
-	# between sizes at the walk/run threshold. There is no second correction;
-	# one reference is the whole rule.
+	# ONE reference for every clip: a batch drawn at a different zoom renders at
+	# its own size (walk is drawn at 95% of idle, run at 83%). Do NOT add a
+	# per-clip correction - passing this call the clip's OWN height makes every
+	# clip render at exactly character_height, the zoom differences vanish, and
+	# he pops between sizes at the walk/run threshold. One reference is the rule.
 	sprite.pixel_size = c.metres_per_pixel(character_height, _reference_ink_px)
-	# Cells differ per animation (and a canvas-anchored jump cell is much
-	# taller), so place the origin from the animation's own ground row instead
-	# of a fixed height. The offset also un-tilts the billboard: see
-	# CharacterClip.sprite_offset_y() for why the camera's pitch belongs in it.
+	# Cells differ per animation (a canvas-anchored jump cell is much taller), so
+	# place the origin from the animation's own ground row, never a fixed height.
+	# The offset also un-tilts the billboard: see CharacterClip.sprite_offset_y().
 	sprite.position.y = c.sprite_offset_y(sprite.pixel_size)
+	_presentation.set_rest_y(sprite.position.y)
+	# A real clip is on the sprite, so the placeholder bob must stand down.
+	_presentation.set_animated(_reference_set)
 	# Keep his feet on the node origin even when the cell is centred on a sword
 	# rather than on him (see CharacterClip.body_offset).
 	_apply_clip_offset_x(c)
@@ -723,11 +741,9 @@ func play_hit(from_position: Vector3) -> void:
 	## wind-up. So facing the attacker is the unmirrored draw when he is hit from
 	## the right, and it keeps the blade between him and the blow.
 	##
-	## Two things were wrong here before the hand-drawn flinch arrived:
-	##   * `_hit_anim == null` - it is a String, and a String is never null, so
-	##     the guard never fired and the function always ran;
-	##   * the comment claimed the art faced left (a copy of the hound's rule),
-	##     which would have mirrored the wrong way round if the guard ever worked.
+	## Two bugs lived here: `_hit_anim == null` never fired (a String is never
+	## null), and a comment claiming this art faced left - the hound's rule
+	## copied across - which would have mirrored it the wrong way round.
 	if _hit_anim.is_empty():
 		return
 	var push: Vector3 = global_position - from_position
@@ -799,6 +815,7 @@ func reset_player(spawn_position: Vector3) -> void:
 	_invuln_time_left = spawn_grace_time
 	_knockback = Vector3.ZERO
 	_squash = 1.0
+	_blocker.reset()
 	active = true
 	_dying = false
 	_reaction_playing = false
@@ -810,6 +827,10 @@ func reset_player(spawn_position: Vector3) -> void:
 	_fell = false
 	_coyote_left = coyote_time
 	_jump_buffer_left = 0.0
+	# A death or a restart mid-jump must not leave the release cut armed: the
+	# next jump would then be slashed to a hop on its very first frame, and it
+	# would look like the jump had randomly lost its height.
+	_jump_rising = false
 	_was_on_floor = true
 	_fall_report_y = spawn_position.y
 	velocity = Vector3.ZERO
@@ -992,9 +1013,8 @@ func _physics_process(delta: float) -> void:
 
 	_apply_vertical_physics(delta)
 
-	# Nothing is being asked for unless the movement branch below says so.
-	# Rolled forward every frame: a leap, a dash, a roll or a death must not
-	# leave last frame's pace behind for the gait to read.
+	# Nothing is being asked for unless the movement branch below says so, so a
+	# leap, dash, roll or death cannot leave last frame's pace for the gait.
 	_steer_speed = 0.0
 	if _leap_left > 0.0:
 		# Leap: the jump. Gravity still owns Y; we only drive X, so the arc is
@@ -1036,9 +1056,15 @@ func _physics_process(delta: float) -> void:
 		var wanted_speed: float = input_dir.x * speed * control
 		_steer_speed = absf(wanted_speed)
 		var accel: float = ground_acceleration if is_on_floor() \
-			else ground_acceleration * 0.55
+			else ground_acceleration * AIR_CONTROL
+		# Releasing a direction in the AIR must not brake like a plant on
+		# concrete: ground_deceleration is 26, nearly 3x the 8.8 he can
+		# accelerate at aloft, so letting go mid-jump stopped him dead and the
+		# jump had to be steered against the very physics that was carrying it.
+		# He keeps roughly his momentum and lands where the arc put him.
 		if absf(input_dir.x) < 0.05:
-			accel = ground_deceleration
+			accel = ground_deceleration if is_on_floor() \
+				else AIR_STEER_DRAG
 		# The shove REPLACES ground control. Added on top it fed back through
 		# move_toward every frame: one bite slid him 11 m, through two rooms.
 		var driven: float = move_toward(velocity.x, wanted_speed, accel * delta)
@@ -1058,13 +1084,12 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# Say what stopped him, on screen, when he stalls.
-	#
-	# Two rounds of "I can't move further" were answered by reading the level
-	# data and guessing, and both guesses were wrong. The engine already knows
-	# the answer - the collider's name - and the player can see the screen, so
-	# the cheapest fix is to stop guessing and print it where it happens.
-	_report_blocker(delta)
+	# Say what stopped him, on screen, when he stalls - after move_and_slide(),
+	# the only moment there is a collision to name. The reporter finds and
+	# rate-limits it; Player owns the signal, so Player is what emits it.
+	var said: Dictionary = _blocker.tick(delta, self)
+	if not said.is_empty():
+		blocked.emit(said["what"] as String, said["at"] as Vector3)
 
 	_track_fall(delta)
 
@@ -1078,7 +1103,6 @@ func _physics_process(delta: float) -> void:
 	# measured version lagged a frame and divided lean and cadence by the full
 	# pace, which is what "always running" looks like when the art is innocent.
 	var planar_speed: float = _steer_speed
-	_moving = planar_speed > 0.4
 	_update_locomotion_anim(planar_speed)
 
 	if not _current_anim.is_empty():
@@ -1102,17 +1126,10 @@ func _physics_process(delta: float) -> void:
 		_attack_fallback_left -= delta
 		if _attack_fallback_left <= 0.0:
 			_strike()
-	# PLACEHOLDER art only, and it must stay that way. The comment always said so
-	# and nothing checked: it wrote `sprite.position.y` from a hardcoded 0.79 m -
-	# the height of a sprite standing UPRIGHT - on every frame that was not a
-	# swing, re-planting his boots 0.22 m (19 px) below where _apply_clip() had
-	# just put them, 60 times a second. Four rounds of correcting the offset
-	# changed nothing on screen because this line overwrote the fix.
-	if sprite != null and _current_anim.is_empty():
-		var s: float = lerpf(1.0, _squash, 0.8)
-		sprite.scale = Vector3(s, 2.0 - s, 1.0)
-		var bob: float = sin(Time.get_ticks_msec() * 0.012) * 0.02
-		sprite.position.y += bob + (0.05 if _is_dashing else 0.0)
+	# Weight: the billboard squashes unevenly on landing and stretches into a
+	# dash. PLACEHOLDER art only - see PlayerPresentation.apply_squash() for the
+	# 19 px bug this block caused when it ran over a real clip.
+	_presentation.apply_squash(_squash, _is_dashing)
 
 	# Glow reacts to i-frames whether or not the character is animated.
 	if glow != null:
@@ -1151,8 +1168,35 @@ func _apply_vertical_physics(delta: float) -> void:
 		# A small downward bias keeps is_on_floor() true on flat ground instead
 		# of flickering between frames.
 		velocity.y = -0.1
+		_jump_rising = false
 	else:
+		_cut_short_jump()
 		_fall(delta)
+
+
+func _cut_short_jump() -> void:
+	## A tap is a low hop, a held press is a real jump.
+	##
+	## Only ever cuts the RISING half: once he is past the apex the arc is the
+	## fall's business, and re-applying a cut on the way down would brake him in
+	## mid-air for keeping the key down. `_jump_rising` is cleared the moment the
+	## cut is spent, so the arc is shaped exactly once per jump.
+	if not _jump_rising:
+		return
+	if velocity.y <= 0.0:
+		# Past the apex with the key still down: the arc is complete, and there
+		# is nothing left to shorten.
+		_jump_rising = false
+		return
+	if KeyBindings.pressed("jump", [KEY_SPACE]):
+		return
+	_jump_rising = false
+	# Expressed as a HEIGHT, not a velocity, so the number is a distance a person
+	# can picture - the same reason leap_distance and vault_range are metres.
+	# Inverted: the velocity that still climbs `jump_min_apex` is sqrt(2gh), and
+	# minf() means the cut can only ever shorten the rise, never lengthen it.
+	if velocity.y > sqrt(2.0 * gravity * jump_min_apex):
+		velocity.y = sqrt(2.0 * gravity * jump_min_apex)
 
 
 func _tick_timers(delta: float) -> void:
@@ -1189,47 +1233,6 @@ func _tick_blink(delta: float) -> void:
 	_set_sprite_alpha(0.4 if fmod(_blink_time, 0.16) < 0.08 else 1.0)
 
 
-func _report_blocker(delta: float) -> void:
-	## If he is trying to move, is not moving, and something is against him,
-	## name it. Rate-limited so a wall does not print sixty times a second, and
-	## printed only once per collider so the log stays readable.
-	if _blocker_cooldown > 0.0:
-		_blocker_cooldown -= delta
-		return
-	var want: float = absf(velocity.x)
-	if want < 0.5:
-		return
-	for i in get_slide_collision_count():
-		# NOT `hit`: that is a signal on this class, and a local of the same name
-		# shadows it - SHADOWED_VARIABLE, on every reload.
-		var touch := get_slide_collision(i)
-		var body := touch.get_collider() as Node3D
-		if body == null or body == self:
-			continue
-		var key: String = body.name
-		if _blocker_seen.get(key, false):
-			continue
-		_blocker_seen[key] = true
-		_blocker_cooldown = 1.5
-		print("[blocked] %s at x=%.2f y=%.2f  (layers %d)" % [
-			key, body.global_position.x, body.global_position.y,
-			body.collision_layer if body is CollisionObject3D else -1])
-		blocked.emit(key, body.global_position)
-		return
-	# Nothing touched him and he still could not move: the boundary clamp did
-	# it. That is worth saying out loud, because it is exactly the failure mode
-	# that produced two rounds of "I cannot move further" with an empty blocker
-	# report - a wall made of arithmetic, not geometry.
-	var clamped: bool = global_position.x >= CORRIDOR_MAX_X - 0.02 \
-		or global_position.x <= CORRIDOR_MIN_X + 0.02
-	if clamped and not _blocker_seen.get("corridor", false):
-		_blocker_seen["corridor"] = true
-		_blocker_cooldown = 1.5
-		print("[blocked] the corridor clamp at x=%.2f (player.gd)" % [
-			global_position.x])
-		blocked.emit("corridor bound", global_position)
-
-
 func _fall(delta: float) -> void:
 	## The descent, shared by both paths. Heavier on the way down: a floaty fall
 	## reads as low gravity, a snappy one as weight.
@@ -1256,11 +1259,15 @@ func _do_jump() -> void:
 	velocity.y = jump_velocity
 	_jump_buffer_left = 0.0
 	_coyote_left = 0.0
+	_jump_rising = true
 	jumped.emit()
 
 
 func _landed() -> void:
-	## A landing has weight: the billboard squashes briefly.
+	## A landing has weight: the billboard squashes briefly, and the squash is
+	## applied to the DRAWN character (see _apply_squash). The arc is over, so
+	## the release cut is disarmed too.
+	_jump_rising = false
 	_squash = 0.88
 	landed.emit()
 
@@ -1295,29 +1302,23 @@ func _update_locomotion_anim(planar_speed: float) -> void:
 		_play_locomotion(wanted)
 
 
-func _play_locomotion(clip_name: String) -> void:
-	if clip_name.is_empty():
+func _play_locomotion(name: String) -> void:
+	## Bookkeeping stays here; the playback moved to PlayerPresentation.
+	if name.is_empty():
 		return
-	_current_anim = clip_name
-	_apply_clip(clip_name)
-	char_player.play_looping(clip_name)
+	_current_anim = name
+	_apply_clip(name)
+	_presentation.play_locomotion(name)
 
 
-func _play_airborne(clip_name: String) -> void:
-	## One-shot, then hold. `speed_scale` belongs to the AnimationPlayer, not the
-	## clip, so the reset matters: without it a jump after a dash runs at 1.45x.
-	if clip_name.is_empty():
+func _play_airborne(name: String) -> void:
+	## One-shot, then hold - the jump sheet may not wrap. The reset-timing rule
+	## and the reasoning behind it live in PlayerPresentation.play_airborne().
+	if name.is_empty():
 		return
-	_current_anim = clip_name
-	_apply_clip(clip_name)
-	# Reset BEFORE playing, and only once. It was called twice - before and
-	# after play_once_and_hold() - and the second call is what actually took:
-	# `pin_to_window()` sets speed_scale AFTER play() because speed_scale only
-	# affects a running animation, so a reset placed after it is overwritten by
-	# nothing at all, while a reset placed before it is undone by the window.
-	# One call, immediately before playback, is the whole rule.
-	char_player.reset_timing(clip_name)
-	char_player.play_once_and_hold(clip_name)
+	_current_anim = name
+	_apply_clip(name)
+	_presentation.play_airborne(name)
 
 
 func _movement_anim(speed: float) -> String:

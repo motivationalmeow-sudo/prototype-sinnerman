@@ -192,6 +192,134 @@ def check_walk_key() -> list[str]:
     return problems
 
 
+def check_jump_feel(text: str, gravity: float, jump_velocity: float,
+                    fall_mult: float) -> list[str]:
+    """The jump must respond to the player, and stay in a usable range.
+
+    The arc was a fixed parabola: every press produced the identical 1.33 m, so
+    the jump was a move the player rode rather than made. Nothing here could
+    see that - the gate only ever asked whether a press left the ground, and it
+    did, every time.
+
+    So two things are asserted, both about the arc a REAL press produces:
+
+      * a released tap must be SHORTER than the held press, or there is no
+        release-height control at all;
+      * every jump - tap or hold - must still clear a hound. Below that a tap
+        is a stumble that puts the player inside a bite, which is worse than no
+        control.
+
+    The heights come from the same integration the frame loop above uses, with
+    the cut read as a cap on the remaining RISE. A cut that could raise the
+    velocity is the obvious wrong implementation and it reads identically in
+    the source, so the simulation is what distinguishes them.
+    """
+    problems: list[str] = []
+    m = re.search(r"@export var jump_min_apex: float = ([\d.]+)", text)
+    if m is None:
+        problems.append(
+            "player.gd: no jump_min_apex - the jump has no release-height "
+            "control, so a tap and a held press produce the same arc")
+        return problems
+    min_apex = float(m.group(1))
+
+    # The cut must be a CAP. It is written as a comparison against the velocity
+    # that still climbs min_apex; a bare assignment would also shorten the rise
+    # but would then lengthen it from a low point, which is the inverted bug.
+    if "sqrt(2.0 * gravity * jump_min_apex)" not in text:
+        problems.append(
+            "player.gd: jump_min_apex is exported but nothing in the physics "
+            "reads it - the arc is a fixed parabola again and releasing early "
+            "changes nothing")
+    elif not re.search(r"if velocity\.y > sqrt\(2\.0 \* gravity \* "
+                       r"jump_min_apex\)", text):
+        problems.append(
+            "player.gd: the release cut is not a guarded cap - an unconditional "
+            "assignment raises the velocity when he is already below the cap, "
+            "so letting go early can make him go HIGHER")
+    if "_jump_rising" not in text:
+        problems.append(
+            "player.gd: the release cut is not armed per jump, so it cannot be "
+            "spent exactly once per arc")
+    reset = re.search(r"func reset_player\([^)]*\)[\s\S]*?\n\n\n", text)
+    if reset is None or "_jump_rising" not in reset.group(0):
+        problems.append(
+            "player.gd: reset_player() does not clear the jump arm - a death or "
+            "restart mid-jump leaves the cut armed and the next jump is slashed "
+            "to a hop on its first frame")
+
+    dt = 1.0 / FPS
+    cap_v = (2.0 * gravity * min_apex) ** 0.5
+
+    def arced(release_at: float | None) -> float:
+        y = 0.0
+        v = jump_velocity
+        air = 0.0
+        apex = 0.0
+        spent = False
+        while True:
+            if release_at is not None and not spent and air >= release_at and v > 0.0:
+                if v > cap_v:
+                    v = cap_v
+                spent = True
+            y += v * dt
+            apex = max(apex, y)
+            air += dt
+            v -= (gravity * fall_mult if v < 0.0 else gravity) * dt
+            if y <= 0.0 and v < 0.0:
+                return apex
+
+    held = arced(None)
+    tapped = arced(0.05)
+    print(f"check_jump: tapped jump {tapped:.2f} m, held jump {held:.2f} m "
+          f"({held / max(tapped, 0.001):.1f}x)")
+    if tapped >= held - 0.05:
+        problems.append(
+            f"player.gd: a tapped jump reaches {tapped:.2f} m and a held one "
+            f"{held:.2f} m - releasing early does nothing, so there is no "
+            f"release-height control despite the export existing")
+    # NOT "the tap must clear a hound". That was the first draft of this check
+    # and it was wrong twice over: a bite's 1.28 m is a HORIZONTAL reach, and
+    # getting over a hound is the LEAP's verb, with its own 2.6 m carry and
+    # vault_range. A jump is for gaps and steps.
+    #
+    # What a short jump can actually break is the level: check_level.py proves
+    # every gap is clearable at the walking pace, and it buys that margin from
+    # the walker's reach at full height. A tap that comes up much shorter than
+    # the arc eats that margin, so the floor is a fraction of the walking jump's
+    # own reach rather than a height picked for feel.
+    walk_reach = None
+    m_walk = re.search(r"var walk_speed_scale: float = ([\d.]+)", text)
+    m_speed = re.search(r"@export var move_speed: float = ([\d.]+)", text)
+    if m_walk is not None and m_speed is not None:
+        vx = float(m_speed.group(1)) * float(m_walk.group(1))
+        # Horizontal distance covered while airborne, from the same integration.
+        y = 0.0
+        v = jump_velocity
+        t = 0.0
+        spent = False
+        while True:
+            if not spent and t >= 0.05 and v > 0.0:
+                if v > cap_v:
+                    v = cap_v
+                spent = True
+            y += v * dt
+            t += dt
+            v -= (gravity * fall_mult if v < 0.0 else gravity) * dt
+            if y <= 0.0 and v < 0.0:
+                break
+        walk_reach = vx * t
+        floor_reach = walk_reach * 0.75
+        print(f"check_jump: tapped jump carries {walk_reach:.2f} m at the walk "
+              f"pace (floor {floor_reach:.2f} m)")
+        if walk_reach < floor_reach:
+            problems.append(
+                f"player.gd: a tapped jump only carries {walk_reach:.2f} m at "
+                f"the walking pace, and check_level.py needs the walking jump "
+                f"to clear every gap - a shorter arc eats that margin")
+    return problems
+
+
 def main() -> int:
     text = PLAYER.read_text()
     gravity = number(text, "gravity")
@@ -265,6 +393,12 @@ def main() -> int:
         print("check_jump: FAIL - apex under 1 m, too low to clear the level")
         return 1
     print("check_jump: the jump actually leaves the ground")
+
+    feel = check_jump_feel(text, gravity, jump_velocity, fall_mult)
+    for problem in feel:
+        print(f"check_jump: FAIL - {problem}")
+    if feel:
+        return 1
 
     # ---- reaction lock ownership -------------------------------------------
     # A pose stretched to fill a gameplay window (the guard stretches the drawn

@@ -200,6 +200,8 @@ scripts/
   wave_director.gd       the four arenas, their waves, and the golden-ratio arc
   shrine.gd              the two altars between rooms: mend or sharpen
   player.gd              movement, mouse-aimed dash, i-frames, knockback
+  player_presentation.gd which drawing is on screen, and playing it
+  block_reporter.gd      names the collider that stopped him, on screen
   enemy.gd               chase AI, bite telegraph, hit points, death, billboard
   camera_rig.gd          framed diorama camera: drift, follow, shake
   rock.gd                per-rock random size/height/art/tint
@@ -467,6 +469,20 @@ result from the *previous* `move_and_slide`. The jump animation played and he
 never left the ground. This gate reads the floor-bias guard straight out of
 `player.gd` and runs the real constants through that branching order, so it
 fails if the guard loses its `and not jumped_now`.
+
+It also integrates the arc a **tapped** press and a **held** press produce, and
+fails if they are the same height — which is what shipped for many rounds: every
+press produced the identical 1.33 m, so the jump was a fixed parabola the player
+rode rather than a move he made. The cut is a *cap* on the remaining rise, and
+the check distinguishes a missing cut from an inverted one, because an
+unconditional assignment reads identically in the source and would make a tap
+go *higher*.
+
+> The first draft of that check asserted a tap must clear a hound's bite. That
+> was wrong twice: 1.28 m is a **horizontal** reach, and getting over a hound is
+> the **leap**'s verb (`leap_distance` 2.6 m, `vault_range`). What a short jump
+> can really break is the level — `check_level.py` buys its margin from the
+> walker's reach at full height — so the floor is a fraction of that reach.
 
 **`check_lighting.py`** — souls and hearts carry a 2.8 m `OmniLight3D`. Decor
 parked behind the lane turns cyan inside that range and reads as an unexplained

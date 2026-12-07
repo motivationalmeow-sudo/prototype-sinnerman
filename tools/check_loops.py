@@ -36,6 +36,12 @@ ROOT = Path(__file__).resolve().parent.parent
 SPRITES = ROOT / "assets" / "sprites"
 CHAR_PLAYER = ROOT / "scripts" / "character_player.gd"
 PLAYER = ROOT / "scripts" / "player.gd"
+## The playback half of the player moved out of player.gd (which is at its line
+## cap) into its own script. The rules below are about "which sheet is played
+## how", so they follow the code rather than pinning it to one filename: a gate
+## that forces a rule back into a file which cannot hold it is a gate that gets
+## worked around.
+PRESENTATION = ROOT / "scripts" / "player_presentation.gd"
 
 ## Sheets that are allowed to wrap. Everything else in the folders is one-shot,
 ## and that list comes from the art rather than from this file.
@@ -62,7 +68,7 @@ def main() -> int:
         return 1
 
     char = CHAR_PLAYER.read_text()
-    player = PLAYER.read_text()
+    player = PLAYER.read_text() + "\n" + PRESENTATION.read_text()
     loops = read_loops()
     problems: list[str] = []
 
@@ -122,23 +128,31 @@ def main() -> int:
     # The jump sheet must reach play_once_and_hold(). It goes via the helper
     # that also owns the "which sheet is current" bookkeeping, so the call is
     # checked where the sheet is chosen rather than where it is played.
-    if "_play_airborne" in player and "play_once_and_hold(clip_name)" in player:
-        airborne = re.search(r"func _play_airborne\([^)]*\)[\s\S]*?\n\n\n",
-                             player)
-        if airborne is None or "play_once_and_hold" not in airborne.group(0):
-            problems.append("player.gd: _play_airborne() does not call "
-                            "play_once_and_hold()")
-        # speed_scale belongs to the AnimationPlayer, not the clip: every
-        # one-shot verb sets it, so an airborne clip that does not reset it
-        # inherits the last verb's stretch. A jump after a dash ran at 1.45x.
-        elif "reset_timing" not in airborne.group(0):
-            problems.append(
-                "player.gd: _play_airborne() does not reset the clip's timing, "
-                "so an ordinary jump after a dash inherits the dash's "
-                "speed_scale and plays too fast")
-    else:
-        problems.append("player.gd: no _play_airborne() helper - a one-shot "
-                        "sheet played through play_looping() will loop")
+    # The sheet name is a parameter, and the methods now live on
+    # PlayerPresentation after the split, so neither the argument's name nor
+    # the function's location is part of the rule. What is asserted is that a
+    # one-shot helper exists and that it does BOTH of the things a one-shot
+    # needs: hold rather than wrap, and reset the inherited speed_scale.
+    airborne = re.search(r"func _play_airborne\([^)]*\)[\s\S]*?\n\n\n",
+                         player)
+    holder = re.search(r"func play_airborne\([^)]*\)[\s\S]*?\n\n\n",
+                       PRESENTATION.read_text())
+    body = (airborne.group(0) if airborne else "") \
+        + (holder.group(0) if holder else "")
+    if not body:
+        problems.append("no _play_airborne()/play_airborne() helper - a "
+                        "one-shot sheet played through play_looping() will loop")
+    elif "play_once_and_hold" not in body:
+        problems.append("the airborne helper does not call "
+                        "play_once_and_hold(), so the jump will wrap")
+    # speed_scale belongs to the AnimationPlayer, not the clip: every one-shot
+    # verb sets it, so an airborne clip that does not reset it inherits the last
+    # verb's stretch. A jump after a dash ran at 1.45x.
+    elif "reset_timing" not in body:
+        problems.append(
+            "the airborne helper does not reset the clip's timing, so an "
+            "ordinary jump after a dash inherits the dash's speed_scale and "
+            "plays too fast")
     if not re.search(r"_play_airborne\(_jump_anim\)", player):
         problems.append("player.gd: nothing plays the jump sheet through "
                         "_play_airborne(), so the jump will loop again")
