@@ -91,10 +91,20 @@ jobs:
       - name: No engine warnings on load
         run: |
           godot --headless --path . --quit 2>&1 | tee /tmp/load.txt
-          if grep -qE "SHADOWED_VARIABLE|UNUSED_|WARNING|GDScript::reload" /tmp/load.txt; then
-            echo "::error::the engine logged warnings on load - see above"
+          # Each offending line becomes its own annotation, because the one
+          # thing certain about an engine warning is that someone has to read
+          # it. A step that only says "warnings were logged" sends the reader
+          # hunting through a log that the API may not even hand back.
+          bad=$(grep -E "SHADOWED_VARIABLE|UNUSED_|WARNING|GDScript::reload" /tmp/load.txt || true)
+          if [ -n "$bad" ]; then
+            printf '%s\n' "$bad" | head -20 | while IFS= read -r line; do
+              echo "::error title=engine warning::${line//\%/\%25}"
+            done
+            echo "--- full output ---"
+            cat /tmp/load.txt
             exit 1
           fi
+          echo "no warnings on load"
 
       - name: Runtime smoke test
         run: timeout 180 godot --headless --path . --script tools/smoke_animation.gd
