@@ -39,59 +39,29 @@ func _initialize() -> void:
 
 	var clips: Array = anim.get_animation_list()
 	if clips.is_empty():
-		# Say WHY, not just that. This assertion fired the first time the
-		# project was ever executed (CI), and "load_from_dir did not run" is a
-		# guess dressed as a finding: the loader may have run and found nothing,
-		# which is a different bug with a different fix.
-		var why: PackedStringArray = []
-		why.append("AnimationPlayer has no clips")
-		var dir_path := "res://assets/sprites/character"
-		var dir := DirAccess.open(dir_path)
-		if dir == null:
-			why.append("DirAccess.open(%s) failed - res:// is not readable here"
-				% dir_path)
-		else:
-			var jsons: PackedStringArray = []
-			for f in dir.get_files():
-				if f.ends_with(".json"):
-					jsons.append(f)
-			why.append("%d .json files visible in %s: %s"
-				% [jsons.size(), dir_path, ", ".join(jsons)])
-			why.append("FileAccess on idle.json: %s"
-				% str(FileAccess.file_exists(dir_path + "/idle.json")))
-		# Walk the REAL load path link by link: json parses, strip resolves,
-		# texture loads. One of these is where it stops, and naming it is the
-		# difference between a finding and a complaint.
-		var json_path := dir_path + "/idle.json"
-		if FileAccess.file_exists(json_path):
-			var raw: String = FileAccess.get_file_as_string(json_path)
-			var parsed: Variant = JSON.parse_string(raw)
-			why.append("idle.json parses to %s" % type_string(typeof(parsed)))
-			if typeof(parsed) == TYPE_DICTIONARY:
-				var strip_name: String = str((parsed as Dictionary).get("strip", ""))
-				var strip_path := dir_path.path_join(strip_name)
-				why.append("strip_path %s exists=%s usable=%s"
-					% [strip_path, str(ResourceLoader.exists(strip_path)),
-						str(ResourceLoader.exists(strip_path, "Texture2D"))])
-				var tex: Texture2D = load(strip_path) as Texture2D
-				why.append("load(strip_path) as Texture2D -> %s" % str(tex))
-		# Did the wiring run, or did the loader fail? Call each one directly and
-		# let the engine answer, rather than inferring from the symptom.
-		var char_player := player.get_node_or_null("AnimationPlayer")
-		why.append("player script: %s" % str(player.get_script()))
-		why.append("library \"\" present before: %s"
-			% str(anim.has_animation_library("")))
-		if char_player != null:
-			var direct: bool = char_player.load_from_dir(
-				"res://assets/sprites/character", sprite)
-			why.append("direct load_from_dir -> %s, animations now %d"
-				% [str(direct), anim.get_animation_list().size()])
-			why.append("library \"\" present after: %s"
-				% str(anim.has_animation_library("")))
-		else:
-			why.append("no AnimationPlayer node named 'AnimationPlayer'")
-		_finish(why)
-		return
+		# A `--script` SceneTree does not run the instantiated node's _ready()
+		# before _initialize() continues, so the clips have not been built yet.
+		#
+		# This cost five CI runs to establish, and it was worth establishing
+		# rather than assuming: the first version reported "load_from_dir did not
+		# run" and every link was then probed in turn - the JSONs are visible,
+		# idle.json parses, the strip resolves, the texture loads, and calling
+		# the loader directly returns true with NINE clips. The loader was never
+		# broken. The harness was asserting on a lifecycle it does not get.
+		#
+		# So build the state this test needs, then test the machinery. What is
+		# under test is whether clips drive the sprite - not whether Godot calls
+		# _ready() here.
+		var cp := player.get_node_or_null("AnimationPlayer")
+		if cp == null or not cp.load_from_dir("res://assets/sprites/character",
+				sprite):
+			_finish(["load_from_dir returned false: the clips could not be built "
+				+ "even when called directly, which IS a real loading bug"])
+			return
+		clips = anim.get_animation_list()
+		if clips.is_empty():
+			_finish(["load_from_dir returned true but added no animations"])
+			return
 
 	# Every clip must point at this sprite through the track path, or the
 	# AnimationPlayer will happily play an animation that drives nothing.
