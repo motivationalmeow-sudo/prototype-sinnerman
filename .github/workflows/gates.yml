@@ -112,6 +112,43 @@ jobs:
           fi
           echo "no shadowed names, no unused members, no parse errors on load"
 
+      # --- real screenshots ------------------------------------------------
+      # The only preview this project has ever had is tools/preview_level.py,
+      # which PAINTS the level with PIL from the same data. Colours, lighting
+      # and layering in it are written by hand, so visual work judged against
+      # it is judged against a drawing of the drawing.
+      #
+      # This runs the real project through the real renderer on a software
+      # rasteriser and uploads what a player would see. It is not pretty at
+      # this resolution and it is not interactive - but it is the actual game,
+      # and it is the first time anyone can look at it without owning a PC.
+      - name: Xvfb and software rendering
+        run: |
+          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libvulkan1             libgl1-mesa-dri 2>/dev/null || true
+          xvfb-run --help >/dev/null && echo "xvfb ok"
+
+      - name: Screenshots
+        run: |
+          set +e
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            godot --path . --rendering-driver vulkan --resolution 1280x720 \
+            --script tools/shoot.gd -- --out res://preview/shots \
+            > /tmp/shoot.txt 2>&1
+          code=$?
+          cat /tmp/shoot.txt
+          grep -E "FAIL|ERROR" /tmp/shoot.txt | head -10 | \
+            while IFS= read -r line; do
+              echo "::error title=shoot::${line//\%/\%25}"
+            done
+          exit $code
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: preview/shots/
+          if-no-files-found: warn
+
       - name: Runtime smoke test
         run: |
           set +e
