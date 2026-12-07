@@ -334,6 +334,9 @@ python3 tools/validate_project.py   # structure: paths, load_steps, nodes
 python3 tools/check_api.py          # engine API: methods, properties, types,
                                     # int-vs-enum casts, and signals that are
                                     # emitted but connected to nothing
+python3 tools/check_scope.py        # shadowed names: a local or parameter
+                                    # reusing a member of a base class (this is
+                                    # the SHADOWED_VARIABLE_BASE_CLASS warning)
 python3 tools/check_level.py        # every gap is inside the jump arc
 python3 tools/check_lighting.py     # decor stays out of the pickups' halos
 python3 tools/check_visibility.py   # no floor drawn in front of the player
