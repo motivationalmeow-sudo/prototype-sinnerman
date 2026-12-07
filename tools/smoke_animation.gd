@@ -75,7 +75,21 @@ func _initialize() -> void:
 						str(ResourceLoader.exists(strip_path, "Texture2D"))])
 				var tex: Texture2D = load(strip_path) as Texture2D
 				why.append("load(strip_path) as Texture2D -> %s" % str(tex))
+		# Did the wiring run, or did the loader fail? Call each one directly and
+		# let the engine answer, rather than inferring from the symptom.
+		var char_player := player.get_node_or_null("AnimationPlayer")
 		why.append("player script: %s" % str(player.get_script()))
+		why.append("library \"\" present before: %s"
+			% str(anim.has_animation_library("")))
+		if char_player != null:
+			var direct: bool = char_player.load_from_dir(
+				"res://assets/sprites/character", sprite)
+			why.append("direct load_from_dir -> %s, animations now %d"
+				% [str(direct), anim.get_animation_list().size()])
+			why.append("library \"\" present after: %s"
+				% str(anim.has_animation_library("")))
+		else:
+			why.append("no AnimationPlayer node named 'AnimationPlayer'")
 		_finish(why)
 		return
 
