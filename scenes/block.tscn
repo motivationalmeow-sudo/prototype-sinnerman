@@ -1,4 +1,4 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/block.gd" id="1"]
 
@@ -17,6 +17,28 @@ metallic = 0.08
 roughness = 0.82
 vertex_color_use_as_albedo = false
 
+[sub_resource type="BoxMesh" id="BoxMesh_lip"]
+resource_local_to_scene = true
+size = Vector3(4, 0.05, 0.85)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lip"]
+resource_local_to_scene = true
+albedo_color = Color(0.62, 0.68, 0.82, 1)
+metallic = 0.0
+roughness = 0.45
+shading_mode = 0
+
+[sub_resource type="BoxMesh" id="BoxMesh_under"]
+resource_local_to_scene = true
+size = Vector3(4, 0.16, 0.85)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_under"]
+resource_local_to_scene = true
+albedo_color = Color(0.025, 0.03, 0.05, 1)
+metallic = 0.0
+roughness = 0.95
+shading_mode = 0
+
 [node name="Block" type="StaticBody3D"]
 collision_layer = 2
 collision_mask = 0
@@ -30,3 +52,15 @@ shape = SubResource("BoxShape3D_body")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.45)
 mesh = SubResource("BoxMesh_visible")
 material_override = SubResource("StandardMaterial3D_stone")
+
+[node name="Lip" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.575, 0)
+mesh = SubResource("BoxMesh_lip")
+material_override = SubResource("StandardMaterial3D_lip")
+cast_shadow = 0
+
+[node name="Under" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.52, 0)
+mesh = SubResource("BoxMesh_under")
+material_override = SubResource("StandardMaterial3D_under")
+cast_shadow = 0
