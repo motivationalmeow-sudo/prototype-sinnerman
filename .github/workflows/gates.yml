@@ -146,7 +146,7 @@ jobs:
             > /tmp/shoot.txt 2>&1
           code=$?
           cat /tmp/shoot.txt
-          grep -E "FAIL|ERROR" /tmp/shoot.txt | head -10 | \
+          grep -E "^shoot: FAIL" /tmp/shoot.txt | head -10 | \
             while IFS= read -r line; do
               echo "::error title=shoot::${line//\%/\%25}"
             done

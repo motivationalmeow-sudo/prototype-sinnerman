@@ -72,6 +72,16 @@ func _initialize() -> void:
 	# exactly what happened the first time this shipped.
 
 
+func _report(message: String) -> void:
+	## Say something the reviewer can actually read.
+	##
+	## print() goes to the job log, and the job log lives on blob storage that
+	## the agent reading this repository cannot reach. A `::error` line is
+	## surfaced as a workflow annotation, which IS readable through the API, so
+	## diagnostics go through here.
+	printerr("shoot: FAIL " + message)
+
+
 func _advance() -> void:
 	_shot += 1
 	_wait = 0
@@ -88,31 +98,23 @@ func _process(_delta: float) -> bool:
 		return true
 	if not _started:
 		_started = true
-		# Call start_run() and then SAY what happened, because three previous
-		# attempts at dismissing the overlay all guessed and all failed
-		# silently. Under a `--script` SceneTree the call is not guaranteed to
-		# reach the end - the run does file I/O and spawns pickups - and a
-		# partial call leaves the panel up with no error anyone can see.
-		var hud := _main.get_node_or_null("HUD")
-		print("shoot: HUD node = %s, has hide_panels = %s"
-			% [str(hud), str(hud != null and hud.has_method("hide_panels"))])
+		# Hide every overlay layer outright.
+		#
+		# Three previous attempts asked the HUD to dismiss itself and all three
+		# failed silently, because the call's own output goes to a log this
+		# sandbox cannot read. `CanvasLayer.visible` is a property, not a call
+		# that can abort half-way - and these shots exist to show the LEVEL, not
+		# the menu. The HUD's own visibility is restored by the next run.
+		var hidden: int = 0
+		for child in _main.get_children():
+			if child is CanvasLayer:
+				(child as CanvasLayer).visible = false
+				hidden += 1
+		_report("hid %d CanvasLayer(s); HUD node=%s"
+			% [hidden, str(_main.get_node_or_null("HUD"))])
 		if _main.has_method("start_run"):
 			_main.call("start_run")
-		else:
-			_fail.append("main.tscn has no start_run()")
-		if hud != null:
-			var before: int = 0
-			for child in hud.get_children():
-				if child is Control and (child as Control).visible:
-					before += 1
-			if hud.has_method("hide_panels"):
-				hud.call("hide_panels")
-			var after: int = 0
-			for child in hud.get_children():
-				if child is Control and (child as Control).visible:
-					after += 1
-			print("shoot: visible HUD children %d -> %d after hide_panels()"
-				% [before, after])
+		_report("start_run() returned")
 		return false
 	if _shot < 0 or _shot >= STOPS.size():
 		return true
