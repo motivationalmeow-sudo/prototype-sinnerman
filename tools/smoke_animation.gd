@@ -93,13 +93,27 @@ func _initialize() -> void:
 				float(sprite.texture.get_width())) == false:
 			failures.append("hframes does not divide the strip evenly")
 
-	# Advancing the player must change the drawn frame. A seek to the middle of
-	# a multi-frame clip has to land somewhere other than frame 0.
-	sprite.frame = 0
-	anim.seek(run.length * 0.5, true)
-	if sprite.frame == 0:
-		failures.append("seeking to the middle of a clip left sprite.frame at 0 - "
-			+ "the track is not driving the sprite")
+	# Advancing the playhead must actually change the drawn frame.
+	#
+	# This said "seek and expect a frame other than 0", which is not the same
+	# thing. run.json is authored at 16 fps with 8 drawings, so its keys are one
+	# frame apart; seeking to the middle lands EXACTLY on key 4, and an 8 fps
+	# quarter-second check samples back onto a key too. The assertion reported
+	# "the track is not driving the sprite" while the track was driving it
+	# perfectly - it had simply driven it to a value the test called zero.
+	#
+	# The honest test is that the frame MOVES between two distinct playhead
+	# positions, whatever those positions are.
+	var seen: Array[int] = []
+	for frac in [0.05, 0.30, 0.55, 0.80]:
+		anim.seek(run.length * frac, true)
+		seen.append(sprite.frame)
+	var distinct := {}
+	for f in seen:
+		distinct[f] = true
+	if distinct.size() < 2:
+		failures.append("the playhead moved through %s and sprite.frame stayed "
+			% str(seen) + "the same - the track is not driving the sprite")
 
 	# A gameplay window must be able to pin and then restore a clip.
 	var drawn_len: float = run.length
