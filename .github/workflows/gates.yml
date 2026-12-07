@@ -182,16 +182,18 @@ jobs:
           if [ -z "$(ls -A preview/shots 2>/dev/null)" ]; then
             echo "no shots to publish"; exit 0
           fi
+          echo "::notice::shots present: $(ls preview/shots | wc -l)"
           cd "$RUNNER_TEMP"
-          git clone --quiet "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" pub
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" pub 2>&1 | tail -3
           cd pub
-          git checkout --quiet --orphan screenshots
-          git rm -rf --quiet . || true
+          git checkout --orphan screenshots 2>&1 | tail -2
+          git rm -rf --quiet . 2>&1 | tail -2 || true
           mkdir -p preview/shots
-          cp -r "$GITHUB_WORKSPACE"/preview/shots/. preview/shots/
+          cp -r "$GITHUB_WORKSPACE"/preview/shots/. preview/shots/ || echo "::error::copy failed"
+          echo "::notice::copied: $(ls preview/shots | wc -l) files"
           git add -f preview/shots
           git -c user.name=gates-bot \
               -c user.email=gates-bot@users.noreply.github.com \
-              commit --quiet -m "screenshots from ${GITHUB_SHA}"
-          git push --force --quiet origin screenshots
-          echo "published:"; ls -la preview/shots
+              commit -m "screenshots from ${GITHUB_SHA}" 2>&1 | tail -3
+          git push --force origin screenshots 2>&1 | tail -5
+          echo "::notice::push exit $?"
