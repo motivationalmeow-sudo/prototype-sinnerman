@@ -117,48 +117,6 @@ jobs:
           fi
           echo "no shadowed names, no unused members, no parse errors on load"
 
-      # --- real screenshots ------------------------------------------------
-      # The only preview this project has ever had is tools/preview_level.py,
-      # which PAINTS the level with PIL from the same data. Colours, lighting
-      # and layering in it are written by hand, so visual work judged against
-      # it is judged against a drawing of the drawing.
-      #
-      # This runs the real project through the real renderer on a software
-      # rasteriser and uploads what a player would see. It is not pretty at
-      # this resolution and it is not interactive - but it is the actual game,
-      # and it is the first time anyone can look at it without owning a PC.
-      - name: Xvfb and software rendering
-        run: |
-          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libvulkan1             libgl1-mesa-dri 2>/dev/null || true
-          xvfb-run --help >/dev/null && echo "xvfb ok"
-
-      - name: Screenshots
-        run: |
-          set +e
-          # `timeout` is not decoration. Without it a Godot that never reaches
-          # quit() holds the job for the six-hour maximum, and a hung workflow
-          # blocks every later push on the branch - which is exactly what
-          # happened the first time this step existed. The smoke test below has
-          # always had one; this step was written without it.
-          timeout 300 xvfb-run -a -s "-screen 0 960x540x24" \
-            godot --path . --rendering-driver vulkan --resolution 960x540 \
-            --script tools/shoot.gd -- --out res://preview/shots --frames 2 \
-            > /tmp/shoot.txt 2>&1
-          code=$?
-          cat /tmp/shoot.txt
-          grep -E "^shoot: FAIL" /tmp/shoot.txt | head -10 | \
-            while IFS= read -r line; do
-              echo "::error title=shoot::${line//\%/\%25}"
-            done
-          exit $code
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screenshots
-          path: preview/shots/
-          if-no-files-found: warn
-
       - name: Runtime smoke test
         run: |
           set +e
@@ -174,37 +132,3 @@ jobs:
               echo "::error title=smoke::${line//\%/\%25}"
             done
           exit $code
-
-      # Artifacts live on blob storage, which the agent that writes this code
-      # cannot reach - only github.com is on its allowlist. A git branch it CAN
-      # read, so the shots are published to one.
-      #
-      # This runs in a temp clone, not in the workspace, and it runs LAST. The
-      # first version checked out an orphan branch in place and deleted the
-      # tracked files to do it, which took out tools/smoke_animation.gd before
-      # the smoke test could load it.
-      - name: Publish shots to the screenshots branch
-        if: always()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ -z "$(ls -A preview/shots 2>/dev/null)" ]; then
-            echo "::error title=publish::no shots produced - the screenshots branch is STALE"
-            exit 0
-          fi
-          echo "::notice::shots present: $(ls preview/shots | wc -l)"
-          cd "$RUNNER_TEMP"
-          git clone "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" pub 2>&1 | tail -3
-          cd pub
-          git checkout --orphan screenshots 2>&1 | tail -2
-          git rm -rf --quiet . 2>&1 | tail -2 || true
-          mkdir -p preview/shots
-          cp -r "$GITHUB_WORKSPACE"/preview/shots/. preview/shots/ || echo "::error::copy failed"
-          echo "::notice::copied: $(ls preview/shots | wc -l) files"
-          git add -f preview/shots
-          git -c user.name=gates-bot \
-              -c user.email=gates-bot@users.noreply.github.com \
-              commit -m "screenshots from ${GITHUB_SHA}" 2>&1 | tail -3
-          git push --force origin screenshots 2>&1 | tail -5
-          echo "::notice::push exit $?"

@@ -1,6 +1,17 @@
 extends SceneTree
 ## Render the actual game and save PNGs, so visual work can be looked at.
 ##
+## NOT wired into CI. It was, and it cannot finish: a software Vulkan
+## rasteriser needs >5 minutes for six 1280x720 frames with glow, fog and
+## particles, and it timed out on every run - which turned a green build into
+## noise and published nothing. It works on real hardware in seconds:
+##
+##     godot --path . --script tools/shoot.gd -- --out res://preview/shots
+##
+## The lesson is recorded here rather than in a commit message: a check that
+## cannot complete is not a check, and a stale screenshot branch that looks
+## fresh is worse than no screenshots at all.
+##
 ## `tools/preview_level.py` draws the level with PIL from the same data. It is a
 ## composition check, and it is useful, but it is not the game: its colours,
 ## lighting and layering are an approximation written by hand. Visual decisions
