@@ -380,13 +380,18 @@ func _on_portal_entered() -> void:
 	_freeze_enemies()
 	hud.set_best(_best_text())
 	var stats := (
+		# No instruction line: the button is right there wearing its own key.
+		# "Press R or click below" told the player to do the thing the visible
+		# control already invites, and "Blade sharpened: yes" read like a debug
+		# dump rather than a result. The sharpening now only appears when it
+		# happened, which also makes it mean something.
 		"Every room held, and the Lord is down.\n"
 		+ "\"I run to the rock, and the rock was a-crying.\"\n\n"
-		+ "Time:  %s\nSouls carried:  %d\nBlade sharpened:  %s\n"
-		+ "Runs played:  %d\n\n%s\n\n"
-		+ "Press R or click below for a new floor."
-	) % [_format_time(run_time), souls_collected,
-		"yes" if sharpen_level > 0 else "no", _runs_played, _best_text()]
+		+ "Time:  %s\nSouls carried:  %d\n"
+		+ "Runs played:  %d\n\n%s%s%s"
+	) % [_format_time(run_time), souls_collected, _runs_played, _best_text(),
+		"" , "\n\nYou leave this floor sharper than you found it."
+		if sharpen_level > 0 else ""]
 	hud.show_win_panel(stats)
 
 

@@ -180,8 +180,18 @@ def main() -> int:
                 f"wrapper, so it would draw in the wrong place")
 
     # --- 3. the start panel's own copy, measured -------------------------
-    start = re.search(r"_make_panel\(\s*\"SINNERMAN: RUN\",\s*(.*?),\s*\"", code,
-                      re.S)
+    # Anchored on the TITLE STRING, not on `_make_panel(` itself. The first
+    # version searched for the call and then expected the title right after it,
+    # so a comment explaining the panel - the very thing this project insists
+    # on writing - made the gate report that the panel did not exist.
+    title_at = code.find('"SINNERMAN')
+    start = None
+    if title_at >= 0:
+        # Everything from the title to the button text that follows it.
+        tail = code[title_at:]
+        btn = re.search(r'\"(▶[^\"]*)\"', tail)
+        if btn is not None:
+            start = re.match(r'(?s)(.*)', tail[:btn.start()])
     if start is not None:
         body = start.group(1)
         wrapped = _wrapped_lines(body)
