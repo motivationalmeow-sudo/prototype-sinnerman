@@ -371,6 +371,19 @@ that can run Godot. `tools/check_backdrop.py` is the part of it that gates:
 that every backdrop quad draws its art at one pixel density in both directions,
 and that the layers cover every frame row below the level.
 
+`tools/preview_ui.py` draws the three end-of-run panels on top of that render,
+using the dimensions and the copy that `hud.gd` actually sets:
+
+```sh
+python3 tools/preview_ui.py     # start, victory and death screens
+```
+
+Both previews are approximations of an engine that cannot run here, and they
+say so. What they are good for is the decision that used to be made blind: a
+477 px wall of instructions, orphan words centred on their own line, a panel
+title 68 px wider than its own border. All three were visible in one render.
+`tools/check_panel_text.py` gates the last of them.
+
 ```sh
 gdlint scripts/*.gd                 # GDScript parse + style
 python3 tools/validate_project.py   # structure: paths, load_steps, nodes

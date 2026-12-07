@@ -425,14 +425,24 @@ func _make_panel(title: String, body: String, button_text: String, is_start: boo
 
 
 func _build_panels() -> void:
+	# A title card, not a manual.
+	#
+	# This panel used to be a 477 px wall of instructions, and it was the first
+	# thing anyone saw. Two things were wrong with it. It repeated the control
+	# legend that is already drawn along the bottom of the same screen, and its
+	# paragraphs were narrow enough that single words fell onto their own line -
+	# "opens.", "sword:", "dies.", "buys nothing." - each one centred, each one
+	# reading as a mistake.
+	#
+	# So: the premise, one line of direction, and a line that says the controls
+	# are already on screen. The keys themselves stay where they can be read for
+	# the whole run. What the player needs before pressing Start is the pitch.
 	var start := _make_panel(
-		"SINNERMAN: RUN",
+		"SINNERMAN",
 		"Where you gonna run to?\n\n"
-		+ "Four rooms, four waves; clear them and the gate opens.\n\n"
-		+ "LMB swings, RMB rolls, wheel or X draws the sword:\n"
-		+ "bare-handed you are faster, but nothing you hit dies.\n\n"
-		+ "Hold Q to guard one bite; G leaps a hound.\n"
-		+ "E buys at the altar you stand at - walking past buys nothing.",
+		+ "Four rooms, four waves, then the gate.\n\n"
+		+ "The keys are along the bottom of the screen.\n"
+		+ "Somewhere down here, a run has to end.",
 		"▶   Start Run", true)
 	_start_panel = start["panel"] as PanelContainer
 
@@ -443,7 +453,7 @@ func _build_panels() -> void:
 	_win_stats = win["body"] as Label
 
 	var dead := _make_panel(
-		"The hounds caught you...",
+		"Caught by the hounds",
 		"", "↻   Try Again  (R)", false)
 	_dead_panel = dead["panel"] as PanelContainer
 	_dead_stats = dead["body"] as Label
