@@ -39,7 +39,28 @@ func _initialize() -> void:
 
 	var clips: Array = anim.get_animation_list()
 	if clips.is_empty():
-		_finish(["AnimationPlayer has no clips - load_from_dir did not run"])
+		# Say WHY, not just that. This assertion fired the first time the
+		# project was ever executed (CI), and "load_from_dir did not run" is a
+		# guess dressed as a finding: the loader may have run and found nothing,
+		# which is a different bug with a different fix.
+		var why: PackedStringArray = []
+		why.append("AnimationPlayer has no clips")
+		var dir_path := "res://assets/sprites/character"
+		var dir := DirAccess.open(dir_path)
+		if dir == null:
+			why.append("DirAccess.open(%s) failed - res:// is not readable here"
+				% dir_path)
+		else:
+			var jsons: PackedStringArray = []
+			for f in dir.get_files():
+				if f.ends_with(".json"):
+					jsons.append(f)
+			why.append("%d .json files visible in %s: %s"
+				% [jsons.size(), dir_path, ", ".join(jsons)])
+			why.append("FileAccess on idle.json: %s"
+				% str(FileAccess.file_exists(dir_path + "/idle.json")))
+		why.append("player script: %s" % str(player.get_script()))
+		_finish(why)
 		return
 
 	# Every clip must point at this sprite through the track path, or the
