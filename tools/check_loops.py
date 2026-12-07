@@ -112,7 +112,34 @@ def main() -> int:
                 "character_player.gd: play_looping() clears loop mode; a "
                 "second call for the same gait would freeze the walk cycle")
 
-    # --- 3. only the gaits may reach play_looping() ---------------------
+    # --- 2b. a GAIT must never take the one-shot path --------------------
+    # The gate above checks that the one-shot path is USED, which it was. It
+    # never checked that the gaits stay OUT of it, and that is the bug that
+    # shipped: play_locomotion() was rewritten to call play_once_and_hold(), so
+    # walk, run and idle played their cycle once and then froze on the last
+    # drawing for as long as the player kept moving.
+    #
+    # The two helpers are mirrors of each other, so the rule is a pair: the
+    # gait helper wraps, the airborne helper holds. Each is read as a body and
+    # asserted, rather than trusting that a correct-looking function was not
+    # later made incorrect.
+    gait = re.search(r"func play_locomotion\([^)]*\)[\s\S]*?\n\n\n",
+                     PRESENTATION.read_text())
+    if gait is None:
+        problems.append("player_presentation.gd: no play_locomotion(), so the "
+                        "gaits have no looping path at all")
+    elif "play_looping" not in gait.group(0):
+        problems.append(
+            "player_presentation.gd: play_locomotion() does not call "
+            "play_looping() - walk, run and idle would play once and freeze on "
+            "their last drawing mid-stride")
+    elif "play_once_and_hold" in gait.group(0):
+        problems.append(
+            "player_presentation.gd: play_locomotion() calls "
+            "play_once_and_hold() - that is the ONE-SHOT path, so the gaits "
+            "stop dead on their final frame. This is exactly the freeze that "
+            "shipped.")
+
     # Any `play_looping(_jump_anim)` or similar in player.gd is the bug back.
     for call in re.finditer(r"play_looping\(([^)]*)\)", player):
         arg = call.group(1).strip()
@@ -156,6 +183,20 @@ def main() -> int:
     if not re.search(r"_play_airborne\(_jump_anim\)", player):
         problems.append("player.gd: nothing plays the jump sheet through "
                         "_play_airborne(), so the jump will loop again")
+
+    # --- 4. a gait starts at its drawn rate ------------------------------
+    # A one-shot pins speed_scale to stretch itself over a gameplay window. The
+    # guard is the extreme case: the 0.250 s flinch pinned over 0.60 s is 0.42x.
+    # Nothing reset it, so the idle sheet that took over ran at 0.42x - 400 ms
+    # per drawing instead of 167 - and read as frozen. Walk and run healed
+    # themselves because _update_gait() assigns speed_scale every frame; idle
+    # has no gait owner, which is why only SOME animations froze.
+    if gait is not None and "reset_timing" not in gait.group(0):
+        problems.append(
+            "player_presentation.gd: play_locomotion() never resets the clip's "
+            "timing, so a gait that follows a stretched one-shot inherits its "
+            "speed_scale - the guard leaves idle running at 0.42x, which reads "
+            "as a frozen character")
 
     print()
     if problems:

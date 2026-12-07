@@ -33,6 +33,9 @@ var jump_anim: String = ""
 var _rest_y: float = 0.0
 ## The character is animated, so the procedural placeholder bob must not run.
 var _animated: bool = false
+## The gait last started, so play_locomotion() can tell a real change from the
+## same clip being re-asserted every frame.
+var _last_locomotion: String = ""
 
 
 func bind(playback_node: CharacterPlayer, sprite_node: Sprite3D,
@@ -54,9 +57,35 @@ func set_animated(animated: bool) -> void:
 
 
 func play_locomotion(name: String) -> void:
+	## A gait LOOPS. It is the opposite call to play_airborne(), and this line is
+	## where that difference lives: walk, run and idle are drawn to repeat, and
+	## handing them to the one-shot path plays the cycle once and then freezes
+	## the character on its last drawing, mid-stride, for as long as he keeps
+	## moving. That shipped: the two functions were written correctly and then a
+	## scripted edit rewrote this body by matching the same text twice.
+	##
+	## The loop mode itself is the ARTIST'S, read from the sheet's JSON by
+	## character_player. This only has to reach it.
 	if name.is_empty():
 		return
-	playback.play_once_and_hold(name)
+	# A gait always starts at its DRAWN rate. A one-shot pins speed_scale to
+	# stretch itself over a gameplay window, and the guard is the extreme case:
+	# it pins the 0.250 s flinch over its 0.60 s window, which is 0.42x. Lowering
+	# the guard releases the reaction lock, but nothing reset the rate, so the
+	# idle sheet taking over played at 0.42x - 400 ms per drawing instead of
+	# 167 - and a character whose breathing has slowed 2.4x does not read as
+	# slow, it reads as FROZEN.
+	#
+	# Walk and run hid it: _update_gait() assigns speed_scale every frame for
+	# those two sheets, so they heal within a frame. Idle is the one pose with no
+	# gait owner, which is why the symptom was "some animations", not one.
+	#
+	# Only on a real change: this is called every frame for the same clip, and
+	# resetting a clip _update_gait() is currently scaling would fight it.
+	if name != _last_locomotion:
+		_last_locomotion = name
+		playback.reset_timing(name)
+	playback.play_looping(name)
 
 
 func play_airborne(name: String) -> void:
