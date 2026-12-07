@@ -90,6 +90,14 @@ func _process(_delta: float) -> bool:
 		_started = true
 		if _main.has_method("start_run"):
 			_main.call("start_run")
+			# start_run() under a `--script` SceneTree may not reach its own
+			# hud.hide_panels(): the menu run does file I/O on user:// and spawns
+			# pickups, and a failure part-way aborts the call with the panel
+			# still up. The overlay is not what these shots are for, so it is
+			# dismissed again explicitly rather than trusted.
+			var hud := _main.get_node_or_null("HUD")
+			if hud != null and hud.has_method("hide_panels"):
+				hud.call("hide_panels")
 		else:
 			_fail.append("main.tscn has no start_run(), so the shots would all "
 				+ "be of the menu")
