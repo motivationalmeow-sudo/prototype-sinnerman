@@ -51,6 +51,12 @@ extends SceneTree
 ## The line is left alone deliberately: it describes teardown, all four/five of
 ## them are preloaded scenes, and none of it is a leak. If it ever reports
 ## resources the game never loaded, that is a different conversation.
+## Wall-clock budget for the whole run. The game's own delays add up to about
+## fifteen seconds (the death panel alone is nearly a second, held twice), so
+## this is generous - but it is a budget, not a timeout: a harness that cannot
+## finish is worse than no harness, which is the lesson tools/shoot.gd taught
+## when it timed out of CI and was removed. Computed rather than guessed; see
+## the arithmetic in the commit that added the death stages.
 const MAX_SECONDS := 40.0
 ## How long to let the engine settle after each state change before judging it.
 const SETTLE := 6
@@ -69,6 +75,13 @@ const STAGES := {
 	"gate_open": "_stage_gate_open",
 	"enter_gate": "_stage_enter_gate",
 	"walk_in": "_stage_walk_in",
+	## After the win: the other half of a roguelike. A death must stop the
+	## fight, freeze the hounds, save the best, and — the part that only a
+	## playthrough shows — a run started from that panel must ARRIVE CLEAN.
+	"death": "_stage_death",
+	"dead": "_stage_dead",
+	"restart": "_stage_restart",
+	"clean": "_stage_clean",
 	"win": "_stage_win",
 }
 
@@ -111,7 +124,7 @@ func _enter(stage: String) -> void:
 	_stage_tick = _tick
 
 
-func _stage_age() -> int:
+func _ticks_in_stage() -> int:
 	## Ticks since _enter(). Read by stages that wait on the physics rather than
 	## on a fixed number of frames.
 	return _tick - _stage_tick
@@ -169,6 +182,35 @@ func _clear_enemies() -> int:
 		enemy.call("hurt", 99, float(_player.global_position.x), 0.0)
 		killed += 1
 	return killed
+
+
+func _dead_panel() -> Control:
+	## The death card, read off the HUD.
+	##
+	## `_dead_panel` is private to hud.gd, but it is a PanelContainer and its
+	## visibility is exactly the question: is there anything on screen telling
+	## the player the run is over and offering a new one? Reading a private
+	## field is worse than reading a public one and much better than not asking.
+	var hud := _main.get_node_or_null("HUD")
+	if hud == null:
+		return null
+	var panel: Variant = hud.get("_dead_panel")
+	return panel as Control
+
+
+func _ticks_for_death_panel() -> int:
+	## Ticks to wait for the death card, derived from main.gd's own delay.
+	##
+	## Hardcoding SETTLE * 8 here is how the panel went untested: 48 ticks is
+	## 0.8 s at 60 fps, and main.gd waits 0.95 s. At twenty per second - which is
+	## what a headless runner with a heavy first frame can do - 48 ticks is 2.4 s
+	## and the number means nothing at all. The wait is a duration, so it is
+	## expressed as one, in BOTH units the harness might be ticking at, plus a
+	## settle so the frame that shows the panel is not the frame judged.
+	var delay: float = float(_main.get("death_panel_delay"))
+	var seconds: int = int(ceilf(delay * 60.0)) + SETTLE
+	var at_twenty_hz: int = int(ceilf(delay * 20.0)) + SETTLE
+	return maxi(seconds, at_twenty_hz)
 
 
 func _director_flag(property: String) -> bool:
@@ -358,9 +400,9 @@ func _stage_summon() -> bool:
 		_enter("lord_fight")
 		return false
 	# Give the overlap a few physics frames, then report what the gate thought.
-	if _stage_age() >= SETTLE * 3:
+	if _ticks_in_stage() >= SETTLE * 3:
 		_fail.append("standing in the lit gate did not summon the Lord after %.1f s "
-			% (_stage_age() * (1.0 / 60.0))
+			% (_ticks_in_stage() * (1.0 / 60.0))
 			+ "(is_lit %s, player x %.1f, gate x %.1f) - the run has no ending"
 			% [str(portal.get("is_lit")), _player.global_position.x,
 				portal.global_position.x])
@@ -427,8 +469,134 @@ func _stage_win() -> bool:
 	if not _state_name("WIN"):
 		_fail.append("standing in the open gate left the game in %s, not WIN: "
 			% _state_label() + "the run cannot be completed")
-	else:
-		_checked.append("win: state WIN and the win panel was shown")
+		return true
+	_checked.append("win: state WIN and the win panel was shown")
+	_enter("death")
+	return false
+
+
+func _stage_death() -> bool:
+	## Kill him by the same door a bite uses, and require the DEATH to be real.
+	##
+	## Nothing in this project has ever tested dying. It is the loop a roguelike
+	## player hits most, and every part of it is a place a run can be left in a
+	## state that only shows up on the NEXT run: the director is switched off,
+	## so a restart that forgets to re-arm it is a corridor with no fight in it.
+	if not _settled():
+		return false
+	# START A LIVE RUN FIRST. Winning sets `player.active = false`, and
+	# take_damage() returns immediately on an inactive player - so biting a won
+	# game to death does nothing at all, and this stage would have reported
+	# "still has 3 hp" as though the game were broken. Found by reading the
+	# guard, not by running it: CI is currently blocked at the runner.
+	#
+	# R on the win panel is a real transition a player makes, so this is the
+	# path, and it also means the death below happens in a run that began from
+	# a win - which is exactly the restart the next stage goes on to check.
+	_main.call("start_run")
+	if _ticks_in_stage() < 2:
+		return false
+	if not bool(_player.get("active")):
+		_fail.append("a run started from the win panel left the player inactive: "
+			+ "he cannot be hurt, so the death path is unreachable from here")
+		return true
+	var hp: int = int(_player.get("current_hp"))
+	# Bounded, because an unbounded loop in CI is the "check that cannot finish"
+	# failure this whole harness was written to avoid - and because a bite that
+	# silently stops costing a heart would otherwise hang the run instead of
+	# failing it. max_hp is 3-ish; 40 is far past it.
+	for _bite in 40:
+		if int(_player.get("current_hp")) <= 0:
+			break
+		# Through take_damage, not by setting hp: the death has to come out of
+		# the game's own path or this measures nothing.
+		_player.call("take_damage", _player.global_position + Vector3(2.0, 0.0, 0.0))
+		# i-frames: a second hit inside them is deliberately ignored.
+		_player.set("_invuln_time_left", 0.0)
+	if int(_player.get("current_hp")) > 0:
+		_fail.append("the player still has %d hp after being bitten to death"
+			% int(_player.get("current_hp")))
+		return true
+	_checked.append("death: %d hp taken down to 0 through take_damage()" % hp)
+	_enter("dead")
+	return false
+
+
+func _stage_dead() -> bool:
+	## judging the DEATH takes longer than a settle, because main.gd holds the
+	## death panel back by `death_panel_delay` (0.95 s) so the fall is seen.
+	##
+	## This used to wait SETTLE * 8 = 48 ticks, which at 60 fps is 0.8 s - LESS
+	## than the delay. So the panel was never on screen when it was judged, the
+	## restart fired before it could appear, and the whole death screen went
+	## untested while the stage reported that it had checked the death. The wait
+	## now comes from main.gd's own value, so the two cannot drift apart again.
+	if _ticks_in_stage() < _ticks_for_death_panel():
+		return false
+	if not _state_name("DEAD"):
+		_fail.append("the player died but the state is %s, not DEAD"
+			% _state_label())
+		return true
+	# The panel is the only thing the player sees at the end of a lost run.
+	var panel: Control = _dead_panel()
+	if panel == null:
+		_fail.append("the HUD has no death panel to show")
+	elif not panel.visible:
+		_fail.append("the player is dead but no death panel is on screen: the run "
+			+ "ended with nothing to read, and nothing offering a new floor")
+	# The fight must stop WITH him. A live arena keeps spawning behind the panel
+	# and a restart inherits the hounds.
+	if _director_flag("active"):
+		_fail.append("the wave director is still active while the player is dead: "
+			+ "the arena keeps spawning behind the death panel")
+	if _hounds().size() > 0:
+		_fail.append("%d hound(s) are still active behind the death panel"
+			% _hounds().size())
+	# Every hound must be pointed at nothing, or one of them keeps walking into
+	# the corpse through the card.
+	var enemies := _main.get_node_or_null("Enemies")
+	if enemies != null:
+		for child in enemies.get_children():
+			if child.has_method("hurt") and child.get("target") != null:
+				_fail.append("a hound still has a target while the game is over")
+				break
+	_checked.append("death: the fight stopped, and the panel is up")
+	_enter("restart")
+	return false
+
+
+func _stage_restart() -> bool:
+	## Press R on the death panel, exactly as the panel invites.
+	_main.call("start_run")
+	_enter("clean")
+	return false
+
+
+func _stage_clean() -> bool:
+	## A run started from a death must be a FULL run, not a repaired one.
+	if not _settled():
+		return false
+	if not _state_name("PLAYING"):
+		_fail.append("restarting from the death panel left the game in %s, not "
+			% _state_label() + "PLAYING: there is no way back into a run")
+		return true
+	if not _director_flag("active"):
+		_fail.append("the wave director is still switched off after a restart: "
+			+ "the corridor has no fight in it and the run cannot be finished")
+	if not bool(_player.get("active")):
+		_fail.append("the player is inactive after a restart")
+	if int(_player.get("current_hp")) <= 0:
+		_fail.append("the player restarted with %d hp" % int(_player.get("current_hp")))
+	if float(_main.get("run_time")) > 1.0:
+		_fail.append("the run clock was not reset on restart: %.2fs"
+			% float(_main.get("run_time")))
+	var enemies := _main.get_node_or_null("Enemies")
+	if enemies != null and enemies.get_child_count() > 0:
+		_fail.append("%d hound(s) survived the restart: the new floor starts "
+			% enemies.get_child_count() + "with the old fight already in it")
+	if not _fail.is_empty():
+		return true
+	_checked.append("restart: a new floor, clean, with the fight armed again")
 	return true
 
 

@@ -195,8 +195,22 @@ jobs:
           # Whatever it says is a finding, not a log: this is the first time in
           # the project's life that the scenes have actually been executed, and
           # every line here is something no static gate could have told us.
-          grep -E "FAIL|ERROR|cannot|expected|not " /tmp/smoke.txt | head -20 | \
-            while IFS= read -r line; do
+          # "not " is a substring of "cannot" and of half the English language,
+          # so the filter that used to be here turned ordinary prose into error
+          # annotations. These are the lines that actually indicate a failure.
+          grep -E "smoke_animation: FAIL|SCRIPT ERROR|Parse Error" /tmp/smoke.txt \
+            | head -20 | while IFS= read -r line; do
               echo "::error title=smoke::${line//\%/\%25}"
             done
+          # Same two lessons smoke_run.gd taught, applied here: a SCRIPT ERROR
+          # does not make the engine exit non-zero, and exiting zero does not
+          # mean the check was reached. This step had neither guard, so it could
+          # have been passing on a crash for as long as it has existed.
+          if grep -q "SCRIPT ERROR" /tmp/smoke.txt; then
+            code=1
+          fi
+          if ! grep -q "smoke_animation: DONE" /tmp/smoke.txt; then
+            echo "::error title=smoke::the animation check exited without finishing - it never reached its last assertion"
+            code=1
+          fi
           exit $code

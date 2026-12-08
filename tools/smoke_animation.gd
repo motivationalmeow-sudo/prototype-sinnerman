@@ -167,6 +167,12 @@ func _initialize() -> void:
 func _finish(failures: PackedStringArray) -> void:
 	if failures.is_empty():
 		print("smoke_animation: OK - clips drive the sprite, frame width and re-timing hold")
+		# The marker CI greps for. It runs AFTER the last assertion, so it can
+		# only print if the whole check was reached - which `quit(0)` alone does
+		# not tell you, because `quit(0)` is also what a script does when it
+		# stops early for a reason nobody recorded. smoke_run.gd learned this
+		# the expensive way: it was green while playing nothing.
+		print("smoke_animation: DONE")
 		quit(0)
 		return
 	for line in failures:

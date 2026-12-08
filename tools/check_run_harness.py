@@ -62,6 +62,17 @@ LINKS = {
         r'bool\(portal\.get\("is_open"\)\)',
     "requires the win state after walking into the open gate":
         r'_state_name\("WIN"\)',
+    # The other half of a roguelike, and the loop a player hits most often.
+    "kills the player through the game's own damage path":
+        r'_player\.call\("take_damage"',
+    "stops the fight when the player dies":
+        r'_director_flag\("active"\)',
+    "requires the death state, not merely zero hp":
+        r'_state_name\("DEAD"\)',
+    "restarts from the death panel":
+        r'_main\.call\("start_run"\)',
+    "requires the restarted run to be armed and alive":
+        r'bool\(_player\.get\("active"\)\)',
 }
 
 
@@ -104,6 +115,16 @@ def main() -> int:
             problems.append(
                 f"tools/smoke_run.gd lists stage handler(s) {sorted(unbuilt)} in "
                 f"STAGES but never defines them")
+        # The `_stage_` prefix has to MEAN "this is a stage": a helper called
+        # _stage_age() was sitting in that namespace, one refactor away from
+        # being entered by name and dispatched as though it were a step.
+        stray = implemented - {fn for _, fn in defined}
+        if stray:
+            problems.append(
+                f"tools/smoke_run.gd defines {sorted(stray)} with the _stage_ "
+                f"prefix but does not register it in STAGES: the prefix means "
+                f"'this is a step', so a helper named like one will eventually "
+                f"be dispatched as one")
 
     # --- handlers are dispatched on the HARNESS, not the game ------------
     # The harness's stage handlers are methods of the SceneTree script. Calling
@@ -118,6 +139,32 @@ def main() -> int:
             f"handlers are methods of this harness, not of that object: every "
             f"stage would raise 'Nonexistent function' and the run would stall "
             f"until the timeout instead of failing")
+
+    # --- waiting for a DELAY must come from the delay, not a tick count ---
+    #
+    # _stage_dead used to wait SETTLE * 8 = 48 ticks for a panel that main.gd
+    # holds back by death_panel_delay = 0.95 s. At 60 fps that is 0.8 s, so the
+    # panel was never up when it was judged and the restart fired before it
+    # could appear: the entire death screen went untested by a stage that
+    # reported having checked it. At 20 fps, 48 ticks is 2.4 s and the number
+    # means nothing. A wait for a duration has to be expressed as a duration.
+    if "death_panel_delay" not in stripped:
+        problems.append(
+            "tools/smoke_run.gd waits for the death panel without reading "
+            "main.gd's death_panel_delay. A hardcoded tick count drifts from "
+            "the delay it is waiting on, and silently judges the panel too "
+            "early - which is exactly what happened")
+
+    # --- the death path must reach a LIVE player -------------------------
+    # take_damage() returns immediately when `not active`, and winning sets
+    # active = false. Biting a won game to death therefore does nothing, and the
+    # stage reported it as the game's fault rather than the harness's. Starting
+    # a live run first is what makes the death real.
+    if not re.search(r'_stage_death\(\) -> bool:\n(?:(?!\nfunc ).)*?start_run', stripped, re.S):
+        problems.append(
+            "tools/smoke_run.gd kills the player without starting a live run "
+            "first. take_damage() is a no-op on an inactive player and winning "
+            "sets active = false, so the death would silently never happen")
 
     # --- every ending must REPORT ---------------------------------------
     # The harness's worst possible bug, and the one it actually had: _finish()
@@ -179,6 +226,8 @@ def main() -> int:
         # enemy.gd out of this list made the gate report both as undeclared.
         "enemy.gd": ROOT / "scripts" / "enemy.gd",
         "lord.gd": ROOT / "scripts" / "lord.gd",
+        # The harness reads the death card's visibility off the HUD.
+        "hud.gd": ROOT / "scripts" / "hud.gd",
     }
     declared: set[str] = set()
     for path in sources.values():
@@ -195,6 +244,64 @@ def main() -> int:
             f"Node.get() on a missing name returns null WITHOUT an error, so the "
             f"check that uses it silently passes while measuring nothing")
 
+    # --- every harness CI runs must prove it finished --------------------
+    #
+    # This is the lesson smoke_run.gd taught twice, so it applies to every
+    # engine harness and not just that one:
+    #
+    #   * a SCRIPT ERROR does not make the engine exit non-zero, so an exit code
+    #     cannot see a harness that crashed its way through;
+    #   * exiting zero does not mean the check was reached - it is also what a
+    #     script does when it stops early with nothing recorded.
+    #
+    # The animation harness had neither guard for as long as it has existed.
+    # Rather than remember to add them by hand next time, require them here.
+    #
+    # Checked PER STEP, not across the file: both guards existing somewhere is
+    # not the same as each step having them, and an earlier version of this
+    # check passed while a step had none, because a neighbouring step had both.
+    #
+    # Checked PER STEP, not across the file: both guards existing somewhere is
+    # not the same as each step having them, and an earlier version of this
+    # check passed while a step had none, because a neighbouring step had both.
+    # The steps are read through the YAML, not by splitting on indentation -
+    # a step that merely MENTIONS a harness name (the parse step does) was
+    # being treated as one that runs it.
+    try:
+        import yaml
+        workflow = yaml.safe_load(WORKFLOW.read_text())
+        steps = (workflow.get("jobs") or {}).get("gates", {}).get("steps", [])
+    except Exception:                                  # noqa: BLE001
+        steps = []
+    if not steps:
+        problems.append("could not read the steps out of gates.yml")
+    harnesses = {"smoke_run.gd": "smoke_run: WON",
+                 "smoke_animation.gd": "smoke_animation: DONE"}
+    seen: set[str] = set()
+    for step in steps:
+        run = step.get("run") or ""
+        for script, marker in harnesses.items():
+            # It RUNS the harness: the filename appears in a command, i.e. as a
+            # word --script <path>, not merely somewhere in the block.
+            if not re.search(r"--script\s+\S*" + re.escape(script), run):
+                continue
+            seen.add(script)
+            label = step.get("name", "(unnamed step)")
+            if f'! grep -q "{marker}"' not in run and f"! grep -q '{marker}'" not in run:
+                problems.append(
+                    f"the CI step {label!r} runs {script} but does not require "
+                    f"its completion marker ({marker!r}). It passes whenever the "
+                    f"process exits 0, which is also what a harness does when it "
+                    f"stops early - green while measuring nothing")
+            if 'grep -q "SCRIPT ERROR"' not in run:
+                problems.append(
+                    f"the CI step {label!r} runs {script} but does not treat "
+                    f"SCRIPT ERROR as fatal. Godot prints errors and still exits "
+                    f"0, so a harness that raised on every tick would pass")
+    for script in harnesses:
+        if script not in seen:
+            problems.append(f".github/workflows/gates.yml never runs {script}")
+
     # --- CI must actually run it ---------------------------------------
     if not WORKFLOW.exists():
         problems.append(".github/workflows/gates.yml is missing")
@@ -210,7 +317,8 @@ def main() -> int:
         return 1
 
     print(f"check_run_harness: {len(LINKS)} links still under test "
-          f"(start, pause, waves, gate, Lord, win) and CI runs the harness")
+          f"(start, pause, waves, gate, Lord, win; death and restart) and CI "
+          f"runs the harness")
     return 0
 
 

@@ -612,13 +612,9 @@ func try_attack() -> void:
 	# The swing plays at its drawn rate - 6 frames at 13 fps is 0.46 s, which
 	# matches the 0.45 s cooldown, so the blade is ready as the recovery ends.
 	#
-	# _pending_window is the "stretch this one-shot to N seconds" request that
-	# _retime() sets for the leap, the brace and the dash. It is consumed by the
-	# NEXT reaction played, whatever that is - and the attack used to leave it
-	# alone. So leaping (a 0.55 s window) and then swinging inside that window
-	# stretched the 0.46 s swing to 0.55 s, and bracing first stretched it to
-	# 0.6 s. The swing changed speed depending on what he did a moment earlier.
-	# A swing is a swing: clear the request.
+	# Clear the "stretch this one-shot" request _retime() sets for the leap, the
+	# brace and the dash: the NEXT reaction consumes it, so the swing used to
+	# change speed depending on what he did a moment earlier. A swing is a swing.
 	_pending_window = 0.0
 	_pending_window_clip = ""
 	# Swing toward the cursor, and freeze that direction for the whole swing:
@@ -780,9 +776,13 @@ func play_death() -> void:
 	## the sword leaves his hand and stands up in it. It plays at its drawn rate -
 	## main.gd waits `death_panel_delay` before the panel so the whole fall is
 	## seen, and check_strips.py holds those two numbers together.
+	# _dying BEFORE the missing-sheet guard: set after it, a missing death PNG
+	# left the flag false - he died without entering the dying state, kept the
+	# idle pose under the panel, and every verb that checks _dying thought he
+	# was alive. Same class of silent failure as the missing swing sheet.
+	_dying = true
 	if _death_anim.is_empty():
 		return
-	_dying = true
 	_reaction_playing = false
 	# A death while a leap or a swing was mid-window must not leave that request
 	# armed: it would be consumed by the first reaction after a restart.
