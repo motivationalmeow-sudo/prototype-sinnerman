@@ -82,9 +82,11 @@ func _initialize() -> void:
 	if _player == null:
 		_finish(["main.tscn has no Player node"])
 		return
-	# Keep the window small: this is headless, and a smaller viewport means the
-	# HUD's own layout maths runs on the size it was tuned for.
-	DisplayServer.window_set_size(Vector2i(1152, 648))
+	# Deliberately NOT calling DisplayServer.window_set_size(). Under --headless
+	# there is no window to size, and a call that errors on some builds would
+	# fail this harness for a reason that has nothing to do with the run. The
+	# project's own viewport is 1152x648 already, which is what the HUD's layout
+	# maths is tuned for.
 	_enter("start")
 
 

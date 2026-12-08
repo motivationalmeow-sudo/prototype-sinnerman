@@ -129,10 +129,22 @@ jobs:
             > /tmp/run.txt 2>&1
           code=$?
           cat /tmp/run.txt
-          grep -E "smoke_run: FAIL" /tmp/run.txt | head -20 | \
-            while IFS= read -r line; do
+          # Every way this can fail has to arrive as an ANNOTATION. The job log
+          # lives on blob storage that the agent reading this repository cannot
+          # reach - the first version of this step failed with no annotation at
+          # all, which told us the exit code and nothing else. So: the harness's
+          # own FAIL lines, any engine error, and a tail of the output whenever
+          # the process still exits non-zero.
+          grep -E "smoke_run: FAIL|SCRIPT ERROR|Parse Error|ERROR:" /tmp/run.txt \
+            | head -20 | while IFS= read -r line; do
               echo "::error title=run::${line//\%/\%25}"
             done
+          if [ $code -ne 0 ] && ! grep -q "smoke_run: FAIL" /tmp/run.txt; then
+            echo "::error title=run::the harness exited $code without a FAIL line - last lines below"
+            tail -15 /tmp/run.txt | while IFS= read -r line; do
+              echo "::error title=run-output::${line//\%/\%25}"
+            done
+          fi
           exit $code
 
       - name: Runtime smoke test
