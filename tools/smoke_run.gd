@@ -191,8 +191,7 @@ func _process(delta: float) -> bool:
 	if handler is String and bool(call(str(handler))):
 		_finish(_fail)
 	# Always false: _process returning true stops the SceneTree on the spot,
-	# before an awaited teardown can run. _finish() quits the tree itself, after
-	# freeing the game.
+	# before any teardown can run. _finish() frees the game and quits itself.
 	return false
 
 
@@ -404,10 +403,17 @@ func _release() -> void:
 	## that describes this harness tearing down and not the game. The step also
 	## treats SCRIPT ERROR as fatal, so a clean exit is worth insisting on: any
 	## noise here should be a real problem next time.
+	#
+	# free(), not queue_free(). queue_free() defers to the end of the frame, and
+	# running it after a `quit()` here left the game alive at exit: "4 resources
+	# still in use". Freeing synchronously is safe at this point because nothing
+	# reads the game again - the summary above is the last thing that needed it.
 	for child in root.get_children():
-		child.queue_free()
-	# One more frame so the frees actually happen before quit() takes the tree.
-	await process_frame
+		root.remove_child(child)
+		child.free()
+	_main = null
+	_player = null
+	_director = null
 	quit(0 if _fail.is_empty() else 1)
 
 
