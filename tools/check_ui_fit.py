@@ -53,20 +53,31 @@ def strip_comments(source: str) -> str:
 
 # DejaVu is not Godot's default face, so this is an estimate - but a measured
 # one, and the gate adds a margin rather than trusting the last pixel.
+# The REGULAR face: the game draws body text with it, and the bold face is 14%
+# wider - measuring the wrong one is how 670 became 739.
 DEJAVU = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 
 
 def _text_width(text: str, pt: int) -> float:
     """Width of `text` at `pt`, in pixels, measured with a real font."""
+    # A missing measurement must FAIL, not fall back to an estimate.
+    #
+    # The first version of this returned len(text) * pt * 0.55 when the font
+    # could not be loaded, and while Pillow was missing that reported the same
+    # legend as 739 px that the real face draws in 670 - a 10% error, in the
+    # direction that invents a problem. An estimate here is a gate that changes
+    # its answer depending on what is installed, which is not a gate.
     try:
         from PIL import ImageFont
         font = ImageFont.truetype(DEJAVU, pt)
         return float(font.getlength(text))
     except Exception:                                  # noqa: BLE001
-        # No font here (a bare CI image): fall back to the average advance of
-        # this face, which is what the old character-count estimate did. The
-        # margin below is what keeps that honest.
-        return len(text) * pt * 0.55
+        # Import lazily: the module-level import belongs to the rest of the file.
+        print("FAIL check_ui_fit: cannot measure text - Pillow or DejaVuSans is "
+              "missing. This gate measures with a real font on purpose; an "
+              "estimate would disagree with the game by about ten percent.",
+              file=sys.stderr)
+        raise SystemExit(1)
 
 
 def _wrapped_lines(body: str) -> int:
