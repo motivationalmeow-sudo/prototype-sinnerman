@@ -11,6 +11,11 @@ the plates are plain textures on two quads (far and mid).
 Writes:
     assets/textures/backgrounds/far_plate.png   4 screens, one continuous panorama
     assets/textures/backgrounds/mid_plate.png   rock silhouettes, transparent above
+    assets/textures/backgrounds/cliff_strip.png the cliff face under the corridor
+
+Every run produces identical bytes. check_generators.py enforces that, because
+an asset here is committed and the generator is the thing that has to agree with
+it - if the two can drift, nobody can say which one the game is drawn from.
 """
 
 from __future__ import annotations
@@ -286,13 +291,105 @@ def build_mid_plate() -> Image.Image:  # noqa: C901
     return plate
 
 
+## The cliff directly below the corridor. It exists because the chasm wall was
+## borrowing the mid plate's bottom band, and that band is a SOLID FILL: below
+## plate row 772 it is one colour to the bottom edge, so a wall built from it is
+## a smooth ramp with no rock in it at all. The fix is not a UV window on art
+## that has nothing in it - it is art that has something in it.
+##
+## Height is 3.2 m, a little more than the 2.71 m the camera actually needs, so
+## the wall can slide without a gap appearing at its foot. Width matches the
+## plates so it is cut from the same panorama and lines up column for column.
+H_CLIFF = 221
+
+
+def build_cliff_strip(zone: dict) -> Image.Image:
+    """A band of cliff face, opaque, with a lit top edge and detail below.
+
+    The palette follows the zone it belongs to, so the wall under the corridor
+    belongs to the same place as the mountains behind it. What it must NOT be is
+    flat: the whole point of this texture is that it has vertical relief, so a
+    slow tilt of the surface is drawn as horizontal striations of varying
+    brightness rather than one gradient.
+    """
+    strip = Image.new("RGBA", (W, H_CLIFF), (*zone["near"], 255))
+    d = ImageDraw.Draw(strip)
+    # A stable seed. `hash()` on a string is randomised per PROCESS in Python 3,
+    # so seeding from it would have produced a different texture on every run -
+    # the generated asset would never match what was committed, and a rebuild
+    # would silently change the game's art. Summing the name is stable, if dull.
+    seed = 311 + sum(ord(c) for c in zone["name"])
+    rng = random.Random(seed)
+    dark = zone["near"]
+    rim = zone["rim"]
+    mid_c = tuple(int(v * 1.5) + 4 for v in dark)
+
+    # Vertical relief: columns of the cliff catch the light differently. A
+    # blocky, per-column brightness jitter reads as a face turned away in
+    # places, which is what makes it climbable rather than painted on.
+    column = 0
+    while column < W:
+        w = rng.randint(30, 140)
+        lift = rng.uniform(-0.35, 0.9)
+        col = tuple(max(0, min(255, int(c * (1.0 + lift)))) for c in mid_c)
+        d.rectangle([column, 0, column + w, H_CLIFF], fill=(*col, 255))
+        column += w
+
+    # Horizontal strata, brightest just under the lip and fading down.
+    for i in range(26):
+        y = int(H_CLIFF * (i / 26.0) ** 1.4)
+        shade = max(0, int(46 * (1.0 - i / 26.0) ** 2))
+        d.rectangle([0, y, W, y + rng.randint(1, 3)],
+                    fill=(min(255, mid_c[0] + shade),
+                          min(255, mid_c[1] + shade),
+                          min(255, mid_c[2] + shade), 255))
+
+    # Cracks: short dark strokes, more of them near the top where the face is
+    # broken. These are the only thing at this scale with high contrast, and
+    # contrast is what stops the band reading as empty.
+    for _ in range(900):
+        x = rng.randrange(W)
+        y = int(H_CLIFF * rng.random() ** 0.6)
+        ln = rng.randint(8, 60)
+        d.line([(x, y), (x + rng.randint(-6, 6), y + ln)],
+               fill=(*dark, 255), width=rng.randint(1, 3))
+
+    # The lit lip along the top, where the floor above catches the sky.
+    d.rectangle([0, 0, W, 2], fill=(*rim, 255))
+    d.rectangle([0, 2, W, 5],
+                fill=(*tuple(int(c * 0.55) for c in rim), 255))
+
+    # The foot darkens into the bottom of the world.
+    for i in range(H_CLIFF - 40, H_CLIFF):
+        f = (i - (H_CLIFF - 40)) / 40.0
+        row = Image.new("RGBA", (W, 1), (*dark, int(255 * f * 0.8)))
+        strip.alpha_composite(row, (0, i))
+    return strip
+
+
+def build_cliff_plate() -> Image.Image:
+    """Four zone palettes across one strip, cut at the same column boundaries
+    as the panorama so the wall under a zone is that zone's rock."""
+    out = Image.new("RGBA", (W, H_CLIFF), (0, 0, 0, 0))
+    per = W // len(ZONES)
+    for index, zone in enumerate(ZONES):
+        part = build_cliff_strip(zone)
+        x0 = index * per
+        x1 = W if index == len(ZONES) - 1 else (index + 1) * per
+        out.paste(part.crop((x0, 0, x1, H_CLIFF)), (x0, 0))
+    return out
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     far = build_far_plate()
     far.save(OUT / "far_plate.png", optimize=True)
     mid = build_mid_plate()
     mid.save(OUT / "mid_plate.png", optimize=True)
-    for path in (OUT / "far_plate.png", OUT / "mid_plate.png"):
+    cliff = build_cliff_plate()
+    cliff.save(OUT / "cliff_strip.png", optimize=True)
+    for path in (OUT / "far_plate.png", OUT / "mid_plate.png",
+                 OUT / "cliff_strip.png"):
         img = Image.open(path)
         print(f"wrote {path.relative_to(ROOT)}  {img.width}x{img.height}  "
               f"{path.stat().st_size / 1024:.0f} KB")
