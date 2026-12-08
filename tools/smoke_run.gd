@@ -243,7 +243,7 @@ func _stage_waves() -> bool:
 	# returned -1 and the fallback would have hidden a wrong wave count behind a
 	# hardcoded 4 - the harness quietly testing something other than the game.
 	var total: int = 0
-	if _director is not null and _director.has_method("total_waves"):
+	if _director != null and _director.has_method("total_waves"):
 		total = int(_director.call("total_waves"))
 	# The director spawns on proximity, so put him at the arena centre.
 	var arenas := [40.0, 80.0, 120.0, 160.0]

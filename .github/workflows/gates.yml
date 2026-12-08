@@ -79,7 +79,12 @@ jobs:
       - name: Every script must parse
         run: |
           fail=0
-          for f in scripts/*.gd; do
+          # scripts/ AND tools/. The tools are run by this job - smoke_run.gd and
+          # smoke_animation.gd are executed by the steps below - and they were
+          # never parsed, so a harness with a syntax error reached the runner as
+          # an opaque "exited 1". It cost a round trip to find out that
+          # `is not null` is not GDScript; the engine said so on line one.
+          for f in scripts/*.gd tools/*.gd; do
             if ! godot --headless --path . --check-only --script "$f" 2>&1 | tee /tmp/out.txt; then
               echo "::error file=$f::does not parse"
               fail=1
