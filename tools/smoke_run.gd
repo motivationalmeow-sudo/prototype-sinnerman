@@ -149,6 +149,12 @@ func _clear_enemies() -> int:
 	return killed
 
 
+func _director_flag(property: String) -> bool:
+	## A boolean director property, read the same lazy way _director_value() does.
+	_director_value("wave_index")
+	return bool(_director.get(property)) if _director != null else false
+
+
 func _director_value(property: String) -> int:
 	if _director == null:
 		_director = _main.get_node_or_null("WaveDirector")
@@ -272,6 +278,16 @@ func _stage_waves() -> bool:
 		_checked.append("waves: %d of %d cleared" % [
 			_director_value("wave_index") + 1, total])
 		_enter("gate_lit")
+	# Report progress as it happens: when this stage fails, the report has to say
+	# WHICH wave it was on and what was still standing, not just that the gate
+	# never lit.
+	elif _tick % 20 == 0:
+		print("smoke_run: waves - state %s, wave %d/%d, arena %d, waiting %s, "
+			% [_state_label(), _director_value("wave_index") + 1, total,
+				_director_value("arena_index"),
+				str(_director_flag("waiting_for_arena"))]
+			+ "%d alive, player x %.1f" % [
+				_hounds().size(), _player.global_position.x])
 	return false
 
 
