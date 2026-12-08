@@ -51,6 +51,12 @@ extends SceneTree
 ## The line is left alone deliberately: it describes teardown, all four/five of
 ## them are preloaded scenes, and none of it is a leak. If it ever reports
 ## resources the game never loaded, that is a different conversation.
+## Wall-clock budget for the whole run. The game's own delays add up to about
+## fifteen seconds (the death panel alone is nearly a second, held twice), so
+## this is generous - but it is a budget, not a timeout: a harness that cannot
+## finish is worse than no harness, which is the lesson tools/shoot.gd taught
+## when it timed out of CI and was removed. Computed rather than guessed; see
+## the arithmetic in the commit that added the death stages.
 const MAX_SECONDS := 40.0
 ## How long to let the engine settle after each state change before judging it.
 const SETTLE := 6
@@ -176,6 +182,35 @@ func _clear_enemies() -> int:
 		enemy.call("hurt", 99, float(_player.global_position.x), 0.0)
 		killed += 1
 	return killed
+
+
+func _dead_panel() -> Control:
+	## The death card, read off the HUD.
+	##
+	## `_dead_panel` is private to hud.gd, but it is a PanelContainer and its
+	## visibility is exactly the question: is there anything on screen telling
+	## the player the run is over and offering a new one? Reading a private
+	## field is worse than reading a public one and much better than not asking.
+	var hud := _main.get_node_or_null("HUD")
+	if hud == null:
+		return null
+	var panel: Variant = hud.get("_dead_panel")
+	return panel as Control
+
+
+func _ticks_for_death_panel() -> int:
+	## Ticks to wait for the death card, derived from main.gd's own delay.
+	##
+	## Hardcoding SETTLE * 8 here is how the panel went untested: 48 ticks is
+	## 0.8 s at 60 fps, and main.gd waits 0.95 s. At twenty per second - which is
+	## what a headless runner with a heavy first frame can do - 48 ticks is 2.4 s
+	## and the number means nothing at all. The wait is a duration, so it is
+	## expressed as one, in BOTH units the harness might be ticking at, plus a
+	## settle so the frame that shows the panel is not the frame judged.
+	var delay: float = float(_main.get("death_panel_delay"))
+	var seconds: int = int(ceilf(delay * 60.0)) + SETTLE
+	var at_twenty_hz: int = int(ceilf(delay * 20.0)) + SETTLE
+	return maxi(seconds, at_twenty_hz)
 
 
 func _director_flag(property: String) -> bool:
@@ -488,14 +523,27 @@ func _stage_death() -> bool:
 
 
 func _stage_dead() -> bool:
-	## The death panel is delayed (the fall has to play), so this waits longer
-	## than a normal settle before judging it.
-	if _ticks_in_stage() < SETTLE * 8:
+	## judging the DEATH takes longer than a settle, because main.gd holds the
+	## death panel back by `death_panel_delay` (0.95 s) so the fall is seen.
+	##
+	## This used to wait SETTLE * 8 = 48 ticks, which at 60 fps is 0.8 s - LESS
+	## than the delay. So the panel was never on screen when it was judged, the
+	## restart fired before it could appear, and the whole death screen went
+	## untested while the stage reported that it had checked the death. The wait
+	## now comes from main.gd's own value, so the two cannot drift apart again.
+	if _ticks_in_stage() < _ticks_for_death_panel():
 		return false
 	if not _state_name("DEAD"):
 		_fail.append("the player died but the state is %s, not DEAD"
 			% _state_label())
 		return true
+	# The panel is the only thing the player sees at the end of a lost run.
+	var panel: Control = _dead_panel()
+	if panel == null:
+		_fail.append("the HUD has no death panel to show")
+	elif not panel.visible:
+		_fail.append("the player is dead but no death panel is on screen: the run "
+			+ "ended with nothing to read, and nothing offering a new floor")
 	# The fight must stop WITH him. A live arena keeps spawning behind the panel
 	# and a restart inherits the hounds.
 	if _director_flag("active"):
@@ -512,7 +560,7 @@ func _stage_dead() -> bool:
 			if child.has_method("hurt") and child.get("target") != null:
 				_fail.append("a hound still has a target while the game is over")
 				break
-	_checked.append("death: the fight stopped (director off, hounds frozen)")
+	_checked.append("death: the fight stopped, and the panel is up")
 	_enter("restart")
 	return false
 

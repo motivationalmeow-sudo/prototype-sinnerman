@@ -140,6 +140,21 @@ def main() -> int:
             f"stage would raise 'Nonexistent function' and the run would stall "
             f"until the timeout instead of failing")
 
+    # --- waiting for a DELAY must come from the delay, not a tick count ---
+    #
+    # _stage_dead used to wait SETTLE * 8 = 48 ticks for a panel that main.gd
+    # holds back by death_panel_delay = 0.95 s. At 60 fps that is 0.8 s, so the
+    # panel was never up when it was judged and the restart fired before it
+    # could appear: the entire death screen went untested by a stage that
+    # reported having checked it. At 20 fps, 48 ticks is 2.4 s and the number
+    # means nothing. A wait for a duration has to be expressed as a duration.
+    if "death_panel_delay" not in stripped:
+        problems.append(
+            "tools/smoke_run.gd waits for the death panel without reading "
+            "main.gd's death_panel_delay. A hardcoded tick count drifts from "
+            "the delay it is waiting on, and silently judges the panel too "
+            "early - which is exactly what happened")
+
     # --- the death path must reach a LIVE player -------------------------
     # take_damage() returns immediately when `not active`, and winning sets
     # active = false. Biting a won game to death therefore does nothing, and the
@@ -211,6 +226,8 @@ def main() -> int:
         # enemy.gd out of this list made the gate report both as undeclared.
         "enemy.gd": ROOT / "scripts" / "enemy.gd",
         "lord.gd": ROOT / "scripts" / "lord.gd",
+        # The harness reads the death card's visibility off the HUD.
+        "hud.gd": ROOT / "scripts" / "hud.gd",
     }
     declared: set[str] = set()
     for path in sources.values():
