@@ -40,6 +40,7 @@ Exit code 1 on any violation.
 
 from __future__ import annotations
 
+import math
 import re
 import sys
 from pathlib import Path
@@ -153,6 +154,102 @@ def main() -> int:
                 "_spawn_point() steps INWARD (x -= side) when the far edge is a "
                 "gap - inward is the arena centre, where the player is. It must "
                 "step outward, into the dark")
+
+    # --- 1b. a spawn must be VISIBLE --------------------------------------
+    # The spawn rules above are all about not landing on the player. None of
+    # them asked whether a hound lands where anyone can see it, and the answer
+    # was no: the spawn span was the arena's TRIGGER radius, 7.0 m, while the
+    # frame at the play plane was only 6.56 m from the centre each way through
+    # the 26 deg lens of the day. Wave 1 opened with two hounds at screen x 1127
+    # and up, half of them outside the picture, in a room that looked empty.
+    # The lens was widened to 29.6 deg to buy a usable spawn band; this check
+    # reads whatever fov is current rather than the one that exposed the bug.
+    #
+    # The span must therefore be DERIVED from the camera's own numbers, and it
+    # must leave a usable band above MIN_SPAWN_DISTANCE - a span that is not
+    # bigger than the minimum distance has no legal positions at all.
+    rig = ROOT / "scripts" / "camera_rig.gd"
+    project = ROOT / "project.godot"
+    if not rig.exists():
+        problems.append("scripts/camera_rig.gd is missing: the spawn span "
+                        "cannot be checked against the camera")
+    else:
+        rc = rig.read_text()
+        fov = float(re.search(r"@export var fov: float = ([\d.]+)", rc).group(1))
+        dist = float(re.search(r"@export var distance: float = ([\d.]+)",
+                               rc).group(1))
+        pc = project.read_text()
+        sw = float(re.search(r"window/size/viewport_width=(\d+)", pc).group(1))
+        sh = float(re.search(r"window/size/viewport_height=(\d+)", pc).group(1))
+        play_z = float(re.search(r"const ACTOR_CLEARANCE_Z: float = ([\d.]+)",
+                                 (ROOT / "scripts" / "level.gd").read_text()
+                                 ).group(1))
+        play_z += 0.45 + 0.025 + 0.85 * 0.5
+        focal = (sh / 2.0) / math.tan(math.radians(fov) / 2.0)
+        half_width = (sw / 2.0) * (dist - play_z) / focal
+        span_names = re.findall(r"var span: float = (\w+)", director)
+        if not span_names:
+            problems.append("_spawn_point() has no `span` variable: the spawn "
+                            "distance cannot be checked")
+        else:
+            name = span_names[0]
+            if name == "ARENA_TRIGGER_RADIUS":
+                trigger = const(director, "ARENA_TRIGGER_RADIUS")
+                # Two separate faults, and conflating them is how a message
+                # ends up claiming something that is no longer true. Either the
+                # span is literally off the frame, or it merely spends its width
+                # on a region the camera cannot show.
+                if trigger > half_width:
+                    problems.append(
+                        f"the spawn span is ARENA_TRIGGER_RADIUS ({trigger:.2f} "
+                        f"m) and the frame is only {half_width:.2f} m from the "
+                        f"centre each way: hounds are born past the edge of the "
+                        f"picture and a wave can start invisibly")
+                else:
+                    problems.append(
+                        f"the spawn span is ARENA_TRIGGER_RADIUS, the proximity "
+                        f"at which a fight STARTS ({trigger:.2f} m). The two are "
+                        f"unrelated quantities that happened to share a value: "
+                        f"the frame is {half_width:.2f} m each way, so spawning "
+                        f"out to the trigger wastes "
+                        f"{half_width - trigger:.2f} m of the picture and squeezes "
+                        f"every hound into "
+                        f"{trigger - min_dist:.2f} m at the edge. The spawn span "
+                        f"should be derived from the camera")
+            elif name not in director:
+                problems.append(f"the spawn span {name} is not declared")
+            else:
+                spawn_r = eval(
+                    next((ln.split("=", 1)[1] for ln in director.splitlines()
+                          if ln.startswith(f"const {name}:")), "").strip(),
+                    {"__builtins__": {}},
+                    {"SCREEN_HALF_WIDTH_AT_PLAY": half_width,
+                     "tan": math.tan, "deg_to_rad": math.radians})
+                if spawn_r > half_width:
+                    problems.append(
+                        f"{name} is {spawn_r:.2f} m but the frame only shows "
+                        f"{half_width:.2f} m from the centre each way: hounds "
+                        f"would spawn outside the picture")
+                if spawn_r - min_dist <= 0.0:
+                    problems.append(
+                        f"{name} {spawn_r:.2f} m leaves no room above "
+                        f"MIN_SPAWN_DISTANCE {min_dist:.2f} m - the two "
+                        f"constants are the wrong way round and no spawn is "
+                        f"both legal and visible")
+
+    # --- 1c. a wave must arrive from BOTH sides ---------------------------
+    # The side was chosen from which way the player faced when the arena
+    # triggered, and nothing else, so an entire wave arrived on one side. With
+    # no swift hounds in wave 1 and the player at the centre, both hounds came
+    # from the right and 14 m of corridor to his left stayed empty.
+    spawn_fn = director.split("func _spawn_point")[1].split("\nfunc ")[0]
+    if "slot % 2" not in spawn_fn and "_slot_side" not in spawn_fn:
+        problems.append(
+            "every hound in a wave is placed on ONE side of the player: the "
+            "side is chosen from the player's facing alone, so a wave with no "
+            "swift hounds arrives entirely from whichever way he happens to be "
+            "looking, and the other half of the corridor stays empty. Alternate "
+            "by slot, or split the wave")
 
     # --- 2. ledge safety --------------------------------------------------
     gap_fn = enemy.split("func _gap_ahead")[1].split("\nfunc ")[0]

@@ -220,8 +220,8 @@ def main() -> int:
             ground = max(ground, b["pos"][1] + b["size"][1] / 2)
 
     # Only ~6 m ahead of him is on screen: he stands at the centre of a 1280
-    # frame and the camera is 17 m back at 26 deg, so anything further than
-    # 6.3 m ahead projects past the right edge. That is why the first version of
+    # frame and the camera is 17 m back at 29.6 deg, so anything further than
+    # about 7.5 m ahead projects past the right edge. That is why the first version of
     # this preview, which put the hound at +7.5 m, drew no hound at all.
     #
     # Souls and hounds are therefore placed at their own natural distance and

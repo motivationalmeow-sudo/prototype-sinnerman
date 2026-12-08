@@ -55,7 +55,7 @@ OUT = ROOT / "preview" / "render"
 ## scripts/level.gd's derivation; read from there rather than typed in.
 EYE_HEIGHT = 4.2
 DISTANCE = 17.0
-FOV = 26.0
+FOV = 29.6
 PITCH = 8.0
 
 
@@ -346,7 +346,7 @@ def chasm(img: np.ndarray, view: View) -> None:
         return
     strip_img = np.array(Image.open(path).convert("RGBA"))
     ph, pw = strip_img.shape[0], strip_img.shape[1]
-    top_y, bot_y, z = -3.45, -6.65, -10.0   # mirrors QuadMesh_chasm / Chasm
+    top_y, bot_y, z = -3.45, -7.45, -10.0  # mirrors QuadMesh_chasm / Chasm
     top = view.project((view.focus_x, top_y, z))
     bot = view.project((view.focus_x, bot_y, z))
     if top is None or bot is None:

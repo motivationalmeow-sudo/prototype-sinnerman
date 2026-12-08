@@ -63,7 +63,7 @@ albedo_texture = ExtResource("17")
 
 [sub_resource type="QuadMesh" id="QuadMesh_chasm"]
 material = SubResource("StandardMaterial3D_chasm")
-size = Vector2(200.0, 3.2)
+size = Vector2(200.0, 4.0)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cloud"]
 transparency = 1
@@ -100,7 +100,7 @@ script = ExtResource("11")
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]
 transform = Transform3D(1, 0, 0, 0, 0.9903, 0.1392, 0, -0.1392, 0.9903, 0, 4.2, 17)
-fov = 26.0
+fov = 29.6
 near = 0.05
 far = 120.0
 
@@ -117,7 +117,7 @@ cast_shadow = 0
 mesh = SubResource("QuadMesh_mid")
 
 [node name="Chasm" type="MeshInstance3D" parent="Backdrop"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 84, -5.05, -10)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 84, -5.45, -10)
 cast_shadow = 0
 mesh = SubResource("QuadMesh_chasm")
 

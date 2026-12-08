@@ -2,7 +2,7 @@ extends Node3D
 ## The side-scrolling camera.
 ##
 ## Looks straight down -Z at the play plane and pans along X. The framing is
-## solved, not eyeballed: eye 4.2 m up, 8 deg down, 26 deg FOV, 17 m back puts
+## solved, not eyeballed: eye 4.2 m up, 8 deg down, 29.6 deg FOV, 17 m back puts
 ## 14 m of corridor on screen, the character at 152 px, the shelf floor at
 ## y=461 and a visible strip of receding floor so ledges and pits read.
 ##
@@ -17,7 +17,7 @@ extends Node3D
 @export var eye_height: float = 4.2
 @export var distance: float = 17.0
 @export var pitch_degrees: float = 8.0
-@export var fov: float = 26.0
+@export var fov: float = 29.6
 
 ## Half-width of the dead zone, in metres. 14 m of screen -> about 2 m of slack
 ## either side of centre before the camera starts moving.

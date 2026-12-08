@@ -98,8 +98,13 @@ def main() -> int:
               "corridor is bare again")
         return 1
 
+    # The fov comes from the camera, not from a literal. When it was 26 the
+    # spawn band sat off the edge of the frame; a gate that hard-codes the
+    # number cannot notice the frame changing under it.
+    rig = (ROOT / "scripts" / "camera_rig.gd").read_text()
+    fov = float(re.search(r"@export var fov: float = ([\d.]+)", rig).group(1))
     cam = Camera(eye_height=4.2, distance=17.0,
-                 pitch_deg=pitch_degrees(), fov_deg=26.0)
+                 pitch_deg=pitch_degrees(), fov_deg=fov)
     horizon = cam.screen_y(0.0, 0.0)
 
     zones_seen: dict[int, int] = {}

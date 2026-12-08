@@ -297,10 +297,16 @@ def build_mid_plate() -> Image.Image:  # noqa: C901
 ## a smooth ramp with no rock in it at all. The fix is not a UV window on art
 ## that has nothing in it - it is art that has something in it.
 ##
-## Height is 3.2 m, a little more than the 2.71 m the camera actually needs, so
-## the wall can slide without a gap appearing at its foot. Width matches the
-## plates so it is cut from the same panorama and lines up column for column.
-H_CLIFF = 221
+## Rows, not metres. At the plates' 69.12 px/m this is 3.99 m, which is what the
+## camera needs with a little to spare: at 29.6 deg the frame's bottom edge sits
+## at world y -7.44 on the wall's own plane, and the top hides at -3.45, so 3.99
+## covers it with 0.07 m to spare rather than the 0.5 m that left the first
+## version short the moment the lens was widened.
+##
+## Getting this wrong is quiet: an earlier 3.20 m strip covered the frame at
+## 26 deg and stopped 20 px short at 29.6 deg, which check_backdrop.py caught as
+## "the corridor floats above 3% of every frame".
+H_CLIFF = 276
 
 
 def build_cliff_strip(zone: dict) -> Image.Image:
