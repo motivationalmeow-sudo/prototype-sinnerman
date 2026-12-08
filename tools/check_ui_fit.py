@@ -51,6 +51,24 @@ def strip_comments(source: str) -> str:
     return "\n".join(line.split("#", 1)[0] for line in source.split("\n"))
 
 
+# DejaVu is not Godot's default face, so this is an estimate - but a measured
+# one, and the gate adds a margin rather than trusting the last pixel.
+DEJAVU = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+
+
+def _text_width(text: str, pt: int) -> float:
+    """Width of `text` at `pt`, in pixels, measured with a real font."""
+    try:
+        from PIL import ImageFont
+        font = ImageFont.truetype(DEJAVU, pt)
+        return float(font.getlength(text))
+    except Exception:                                  # noqa: BLE001
+        # No font here (a bare CI image): fall back to the average advance of
+        # this face, which is what the old character-count estimate did. The
+        # margin below is what keeps that honest.
+        return len(text) * pt * 0.55
+
+
 def _wrapped_lines(body: str) -> int:
     """How many lines the body actually renders as, wrapped at its real width.
 
@@ -221,6 +239,86 @@ def main() -> int:
                 f"behind it. Cut some copy.")
     else:
         problems.append("hud.gd: could not find the start panel to measure")
+
+    # --- 3b. EVERY panel, not just the start card -----------------------
+    # The check above exists because the start panel once grew past the bottom
+    # of the window. The pause card was added after it and would have had no
+    # measurement at all - the same blind spot, one panel later. So measure each
+    # panel's own copy: title, body lines, button, padding.
+    #
+    # `_make_panel(title, body, button, ...)` is the one factory every panel
+    # goes through, so its literal arguments are the copy the player reads.
+    call = re.compile(
+        r'_make_panel\(\s*"([^"]*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*,',
+        re.S)
+    for m in call.finditer(code):
+        title, body = m.group(1), m.group(2)
+        # The end panels pass "" and are filled in at runtime from stats main.gd
+        # formats. Those strings are measured by check_panel_text.py; here they
+        # are skipped rather than counted as zero.
+        if body.strip() == "":
+            continue
+        lines = 0
+        for segment in body.split("\\n"):
+            lines += max(1, _wrapped_lines(segment)) if segment.strip() else 1
+        needed = PAD_V + TITLE_H + SEPARATION + lines * BODY_LINE_H \
+            + SEPARATION + BUTTON_H
+        slack = win_h - needed
+        if slack < 0:
+            problems.append(
+                f"hud.gd: the '{title}' panel needs about {needed:.0f}px of a "
+                f"{win_h}px window - its button would be off the bottom of the "
+                f"screen, where it cannot be clicked")
+            continue
+        top = max(0.0, slack / 2.0)
+        if top < TOP_BAR_H or win_h - top - needed < LEGEND_H:
+            problems.append(
+                f"hud.gd: the '{title}' panel is about {needed:.0f}px tall, "
+                f"leaving {top:.0f}px above it - it overlaps the top bar or the "
+                f"control legend, so HP, the timers or the keys are hidden "
+                f"behind it. Cut some copy.")
+
+    # --- 3c. the control legend must fit its own slot --------------------
+    # Adding "Esc pause" pushed this line to 716 px inside a 700 px slot, and
+    # nothing was measuring it: the panel checks above bound VERTICAL layout and
+    # the legend is one long horizontal label. It is the only place the keys are
+    # written down, so a legend that runs off the right edge, or under the Best
+    # readout, is a screen where the controls are half missing.
+    # The legend is written across two string literals with a `+`, and matching
+    # the second one alone is how a regex quietly stops finding it. Join the
+    # concatenation first, which is what the parser does.
+    joined = re.sub(r'"\s*\+\s*"', "", code)
+    legend = re.search(
+        r'"((?:A/D|WASD)[^"]*)"\s*,\s*14, Vector2\(16, (\d+)\)', joined)
+    if legend is None:
+        problems.append("hud.gd: could not find the control legend to measure")
+    else:
+        keys_text, legend_y = legend.group(1), float(legend.group(2))
+        width = _text_width(keys_text, 14)
+        # The label's own declared size, and where the Best readout starts.
+        slot = re.search(r"keys\.size = Vector2\(([\d.]+), (\d+)\)", code)
+        best = re.search(r'_best_label = _make_label\(\s*"[^"]*", [\d]+,\s*'
+                         r'Vector2\(([\d.]+), (\d+)\)', code)
+        if slot is None:
+            problems.append("hud.gd: the control legend declares no size")
+        else:
+            slot_w = float(slot.group(1))
+            if width > slot_w:
+                problems.append(
+                    f"hud.gd: the control legend draws {width:.0f}px of text into "
+                    f"a {slot_w:.0f}px slot, so the last verbs run off the right "
+                    f"end of the line and are never drawn")
+            if best is not None:
+                best_x = float(best.group(1))
+                if 16 + width > best_x - 8:
+                    problems.append(
+                        f"hud.gd: the control legend ends at {16 + width:.0f}px but "
+                        f"the Best readout starts at {best_x:.0f}px - they collide, "
+                        f"and the legend is the longer-lived of the two")
+        if legend_y < win_h - 40:
+            problems.append(
+                f"hud.gd: the control legend sits at y={legend_y:.0f} in a "
+                f"{win_h}px window, which is not on the screen")
 
     # --- 4. an inactive player must still fall --------------------------
     # The menu froze the player mid-air with the jump drawing looping, because

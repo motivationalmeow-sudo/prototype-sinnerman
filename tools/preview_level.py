@@ -53,8 +53,22 @@ def level_numbers() -> dict:
     # These are read, not hardcoded, so a preview can never show geometry the
     # game no longer builds (it did: the preview kept the old deep slab and
     # showed occlusion that had already been fixed).
-    play_z = float(re.search(r"const PLAY_Z: float = ([\d.]+)", text).group(1))
-    size_z = float(re.search(r"const SLAB_SIZE_Z: float = ([\d.]+)", text).group(1))
+    # PLAY_Z is a DERIVED constant now - written as a sum across two lines - so
+    # it cannot be read with a literal-number regex. Compose it from the parts it
+    # is made of, which is what the script does, and fail loudly if a part goes
+    # missing rather than rendering at some silent fallback depth.
+    parts = {}
+    for name in ("FLOOR_Z", "VISUAL_OFFSET_Z", "SLAB_SIZE_Z", "ACTOR_CLEARANCE_Z"):
+        m = re.search(rf"const {name}: float = ([\d.]+)", text)
+        if m is None:
+            raise SystemExit(
+                f"preview_level: level.gd no longer declares `const {name}`, which "
+                f"PLAY_Z is built from. The preview cannot guess the play plane: "
+                f"update this reader alongside the script.")
+        parts[name] = float(m.group(1))
+    play_z = (parts["FLOOR_Z"] + parts["VISUAL_OFFSET_Z"]
+              + parts["SLAB_SIZE_Z"] * 0.5 + parts["ACTOR_CLEARANCE_Z"])
+    size_z = parts["SLAB_SIZE_Z"]
 
     rig = (ROOT / "scripts" / "camera_rig.gd").read_text()
     cam = {

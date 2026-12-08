@@ -53,6 +53,7 @@ moves, four animations, one screen:
 |---|---|
 | **A / D** (or ← / →) | Move along the corridor |
 | **Space** | Jump |
+| **Esc** | Pause / resume |
 | **R** | Restart the run |
 | **Enter** | Start / restart |
 
@@ -678,6 +679,7 @@ screen. Permadeath is for the hounds, not for a mistimed jump.
 | **Q** | Brace — soak one bite, then a longer invulnerable window |
 | **X** | Draw or sheathe the sword — sheathed is 1.10× faster but kills nothing |
 | **F** | Smite — knock a hound back |
+| **Esc** | Pause / resume |
 | **R** | Restart the run |
 | **Enter** | Start from the menu |
 

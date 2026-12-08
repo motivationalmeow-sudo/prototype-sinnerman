@@ -42,6 +42,7 @@ const MUSIC_VOLUME_DB := -13.0
 ## the menu and the chase, short enough that a restart does not feel sluggish.
 const MUSIC_FADE := 0.9
 
+
 const PLAYER_COUNT := 6
 
 var _streams: Dictionary = {}
@@ -50,6 +51,8 @@ var _music_streams: Dictionary = {}
 var _music: AudioStreamPlayer
 var _music_name: String = ""
 var _music_tween: Tween
+## Are we under the pause card? Guards play() so nothing starts mid-pause.
+var _paused: bool = false
 
 
 func _ready() -> void:
@@ -122,7 +125,31 @@ func stop_music() -> void:
 	_music_tween.tween_callback(_music.stop)
 
 
+func set_paused(paused: bool) -> void:
+	## Freeze the whole audio bed, and resume it exactly where it stopped.
+	##
+	## Not a fade to silence and not a volume duck: pausing means time stopped,
+	## so the chase loop should pick up mid-phrase, and a sword clang that was
+	## still ringing when Esc went down should still be ringing when it comes
+	## back. stream_paused keeps the playback head; lowering volume_db would not,
+	## and a crossfade would restart the bed from the top.
+	##
+	## This does not use the SceneTree's own pause. That is inherited by every
+	## node under the root, so it would freeze the HUD card and the Esc handler
+	## along with the world. main.gd stops the world through the same `active`
+	## flags the death path already uses; this is the audio's own switch.
+	if _music != null:
+		_music.stream_paused = paused
+	for player in _players:
+		player.stream_paused = paused
+	_paused = paused
+
+
 func play(sound_name: String) -> void:
+	# A sound asked for while paused would start over a still world. The pause
+	# card is not a place where anything new happens.
+	if _paused:
+		return
 	if not _streams.has(sound_name):
 		return
 	for player in _players:

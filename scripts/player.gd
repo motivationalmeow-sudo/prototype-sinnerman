@@ -205,6 +205,8 @@ const VERB_KEYS: Dictionary = {
 ## this is the one number to change, and check_smite.py reads the strip's own
 ## metadata to make sure it still points at a real frame.
 @export var attack_hit_frame: int = 3
+## The pause card is up. main.gd clears `active` too; this says "hold still".
+var is_paused: bool = false
 
 
 var current_hp: int = 3
@@ -221,7 +223,7 @@ var _dash_cooldown_left: float = 0.0
 var _invuln_time_left: float = 0.0
 var _dash_direction: Vector3 = Vector3.FORWARD
 var _knockback: Vector3 = Vector3.ZERO
-var _blink_time: float = 0.0
+var _blink_time: float = 0.0     # phase, handed to SpriteTint.blink_alpha
 var _squash: float = 1.0
 var _leap_left: float = 0.0
 var _leap_cooldown_left: float = 0.0
@@ -834,7 +836,7 @@ func reset_player(spawn_position: Vector3) -> void:
 	_was_on_floor = true
 	_fall_report_y = spawn_position.y
 	velocity = Vector3.ZERO
-	_set_sprite_alpha(1.0)
+	SpriteTint.set_alpha(sprite, 1.0)
 	if not _idle_anim.is_empty():
 		_current_anim = _idle_anim
 		_apply_clip(_idle_anim)
@@ -850,11 +852,11 @@ func _process(_delta: float) -> void:
 	if not active:
 		return
 	# Jump is buffered: the press is remembered and spent by the physics step.
-	if _just_pressed("jump", KEY_SPACE):
+	if KeyBindings.just_pressed("jump", KEY_SPACE, _verb_held):
 		_jump_buffer_left = jump_buffer_time
 	# The four verbs, each read through its own action. The fallback key comes
 	# from VERB_KEYS, so it can never disagree with the InputMap binding.
-	if _just_pressed("leap", _verb_key("leap")):
+	if KeyBindings.just_pressed("leap", _verb_key("leap"), _verb_held):
 		try_leap()
 	# HELD: read every frame, so a bite breaks it early and the cooldown alone
 	# decides when it can go up again.
@@ -862,11 +864,11 @@ func _process(_delta: float) -> void:
 		try_brace()
 	elif _brace_held:
 		_lower_brace()
-	if _just_pressed("dash", _verb_key("dash")):
+	if KeyBindings.just_pressed("dash", _verb_key("dash"), _verb_held):
 		try_dash()
-	if _just_pressed("attack", _verb_key("attack")):
+	if KeyBindings.just_pressed("attack", _verb_key("attack"), _verb_held):
 		try_attack()
-	if _just_pressed("sheath", _verb_key("sheath")):
+	if KeyBindings.just_pressed("sheath", _verb_key("sheath"), _verb_held):
 		toggle_sword()
 	KeyBindings.remember_held(VERB_KEYS, _verb_held)
 
@@ -998,6 +1000,12 @@ func heal(amount: int = 1) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# The menu branch below applies gravity and resets the pose. A paused
+	# mid-jump character must not fall: that is the world moving under a card
+	# that says it has stopped.
+	if not active and is_paused:
+		return
+
 	_tick_timers(delta)
 
 	if not active:
@@ -1200,8 +1208,8 @@ func _cut_short_jump() -> void:
 
 
 func _tick_timers(delta: float) -> void:
-	## Every cooldown and window, before anything reads one. Runs whether or not
-	## he is controlled, so a timer never freezes while a menu is up.
+	## Every cooldown and window, before anything reads one. Runs while a menu is
+	## up so a timer never freezes; the pause card skips it deliberately.
 	_dash_cooldown_left = _count_down(_dash_cooldown_left, delta)
 	_dash_invuln_left = _count_down(_dash_invuln_left, delta)
 	_leap_cooldown_left = _count_down(_leap_cooldown_left, delta)
@@ -1213,24 +1221,28 @@ func _tick_timers(delta: float) -> void:
 
 
 func _count_down(left: float, delta: float) -> float:
-	## Floored at zero: no timer may be left slightly negative.
-	return maxf(0.0, left - delta)
+	return maxf(0.0, left - delta)        # no timer may go negative
+
+
+func _run_held() -> bool:
+	## The run key: a held PACE, not a verb.
+	return KeyBindings.pressed("run", [KEY_CTRL])
 
 
 func _verb_key(action: String) -> Key:
-	## A const Dictionary read is typed `int`, and an uncast read raises
-	## INT_AS_ENUM_WITHOUT_CAST the moment it meets a `Key` parameter.
+	## An uncast Dictionary read raises INT_AS_ENUM_WITHOUT_CAST on a Key param.
 	return VERB_KEYS[action] as Key
 
 
 func _tick_blink(delta: float) -> void:
-	## Blink while invulnerable so the player reads the hit.
+	## Blink while invulnerable so the player reads the hit. The blink's shape is
+	## SpriteTint's; only its clock is here.
 	if _invuln_time_left <= 0.0:
-		_set_sprite_alpha(1.0)
+		SpriteTint.set_alpha(sprite, 1.0)
 		return
 	_invuln_time_left -= delta
 	_blink_time += delta
-	_set_sprite_alpha(0.4 if fmod(_blink_time, 0.16) < 0.08 else 1.0)
+	SpriteTint.set_alpha(sprite, SpriteTint.blink_alpha(_blink_time))
 
 
 func _fall(delta: float) -> void:
@@ -1244,7 +1256,7 @@ func _fall(delta: float) -> void:
 
 func _update_inactive_pose() -> void:
 	## Before the run starts: idle on the ground, the held jump pose in the air.
-	## The same one-shot rule as in play - the jump sheet may not wrap.
+	## Never reached while paused - see _physics_process.
 	var wanted: String = _idle_anim if is_on_floor() else _jump_anim
 	if _dying or char_player == null or wanted.is_empty() \
 			or _current_anim == wanted:
@@ -1445,16 +1457,3 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 	sprite.rotation.z = _lean
 
 
-func _run_held() -> bool:
-	## The run key: a held PACE, not a verb - no cooldown, no window.
-	return KeyBindings.pressed("run", [KEY_CTRL])
-
-
-func _just_pressed(action: String, fallback_key: Key = KEY_NONE) -> bool:
-	## InputMap actions are registered at runtime; run this scene alone (F6)
-	## and it is empty, so the physical key stands in. See KeyBindings.
-	return KeyBindings.just_pressed(action, fallback_key, _verb_held)
-
-
-func _set_sprite_alpha(a: float) -> void:
-	SpriteTint.set_alpha(sprite, a)

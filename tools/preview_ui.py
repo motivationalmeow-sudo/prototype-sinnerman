@@ -171,6 +171,13 @@ def draw_end_panels(over: Image.Image) -> list[Path]:
         ("Caught by the hounds",
          "Reached room 3 of 4.\n\nTime:  2:47\nSouls carried:  11",
          "\u21bb   Try Again  (R)", "ui_dead.png"),
+        # The pause card. Its copy is the LITERAL body string in hud.gd's
+        # _make_panel call, so this render cannot drift from the game: if the
+        # text changes there and not here, the picture is wrong and obviously so.
+        ("Paused",
+         "Esc  resume\nR  abandon this run and start a new floor\n\n"
+         "The clock is stopped, and so are the hounds.",
+         "\u25b6   Resume  (Esc)", "ui_paused.png"),
     ]
     f_title = ImageFont.truetype(str(FONT_DIR / "DejaVuSans-Bold.ttf"), TITLE_PT)
     f_body = ImageFont.truetype(str(FONT_DIR / "DejaVuSans.ttf"), BODY_PT)
@@ -220,7 +227,14 @@ def main() -> int:
     world = OUT / "start.png"
     if not world.exists():
         raise SystemExit("preview_ui: run tools/preview_render.py first")
-    over = Image.open(world).convert("RGBA")
+    # Draw the start panel on a COPY. It used to be drawn into `over`, which was
+    # then handed to draw_end_panels as the background for the win and death
+    # panels - so both of those renders showed the start panel peeking out from
+    # behind the end panel. That is a preview artefact, not a game bug (main.gd
+    # hides the start panel before it shows an end one), but a screenshot that
+    # shows something the game cannot do is worse than no screenshot.
+    world_img = Image.open(world).convert("RGBA")
+    over = world_img.copy()
     info = draw_start(over)
     path = OUT / "ui_start.png"
     over.convert("RGB").save(path)
@@ -229,7 +243,7 @@ def main() -> int:
           f"{info['lines']} body lines, button bottom {info['button_bottom']:.0f}"
           f" of {info['window_h']}")
     print(f"  -> {path.relative_to(ROOT)}")
-    draw_end_panels(over)
+    draw_end_panels(world_img)
     return 0
 
 

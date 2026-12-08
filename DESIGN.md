@@ -154,7 +154,12 @@ just asserted here.
   offers; **right click rolls**, and Shift is
   the same roll on the keyboard; **left click swings**, F does the same; **the
   mouse wheel draws or sheathes the sword**, X does the same; **hold Q to
-  guard**. R restarts.
+  guard**. **Esc pauses** - which is not decoration: before it existed the only
+  way out of a running game was the window manager, and R threw the run away
+  instantly and silently. Pausing stops the player mid-arc rather than dropping
+  him, holds the cooldowns, freezes the hounds and the audio in place, and
+  freezes the run clock. R from the pause card is the honest way to abandon a
+  run. R also restarts directly.
 - **Aim is his facing, not the cursor.** In profile there is no ground plane to
   raycast onto, so every verb goes the way he is looking.
 - **The roll is a burst, not a faster run.** 15.5 m/s for 0.20 s = 3.10 m,

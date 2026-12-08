@@ -343,8 +343,36 @@ def check_static_arg_types(path: Path, index: dict) -> list[str]:
             kinds = signatures.get((cls, func))
             if kinds is None:
                 continue
-            passed = [a.strip() for a in args.split(",") if a.strip()]
-            for kind, arg in zip(kinds, passed):
+            # Split on commas at paren depth 0, and KEEP empty slots.
+            #
+            # Two things were wrong here and between them the gate was silently
+            # wrong in both directions. String arguments are blanked out before
+            # this runs, so `just_pressed("jump", KEY_SPACE, held)` arrives as
+            # `just_pressed(      , KEY_SPACE, held)`; dropping the empty slot
+            # slid every argument one place and reported `held` - a Dictionary -
+            # against `fallback_key: Key`. And when there was no misalignment,
+            # the blanked argument was skipped by the name test, so a real
+            # mismatch in a call with a leading string was never checked.
+            passed: list[str] = []
+            depth = 0
+            current = ""
+            for ch in args:
+                if ch in "([{":
+                    depth += 1
+                elif ch in ")]}":
+                    depth -= 1
+                if ch == "," and depth == 0:
+                    passed.append(current.strip())
+                    current = ""
+                else:
+                    current += ch
+            if current.strip() or passed:
+                passed.append(current.strip())
+            for index_of, (kind, arg) in enumerate(zip(kinds, passed)):
+                if not arg:
+                    # A blanked string literal: it has no name to type-check,
+                    # and it is still an argument. Keep the position.
+                    continue
                 if not kind or not re.fullmatch(r"[A-Za-z_]\w*", arg):
                     continue
                 actual = typed.get(arg, "")
@@ -356,7 +384,7 @@ def check_static_arg_types(path: Path, index: dict) -> list[str]:
                     continue
                 problems.append(
                     f"{path.name}:{i + 1}: {cls}.{func}() wants '{kind}' but "
-                    f"'{arg}' is a {actual} - argument 1 is the wrong type, "
+                    f"'{arg}' is a {actual} - argument {index_of + 1} is the wrong type, "
                     f"which is a parse error")
     return problems
 

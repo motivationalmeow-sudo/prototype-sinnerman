@@ -96,6 +96,22 @@ def play_z() -> float:
             + consts.get("ACTOR_CLEARANCE_Z", 0.1403))
 
 
+def legend_text() -> str:
+    """The control legend, read out of hud.gd rather than copied.
+
+    This was a hand-copied string and it drifted the moment the game changed:
+    the render kept advertising "hold Q guard" and no pause after hud.gd had
+    moved on. A preview whose controls disagree with the game is worse than no
+    preview, because it looks authoritative.
+    """
+    text = (ROOT / "scripts" / "hud.gd").read_text()
+    joined = re.sub(r'"\s*\+\s*"', "", text)
+    m = re.search(r'"((?:A/D|WASD)[^"]*)"\s*,\s*14, Vector2\(16,', joined)
+    if m is None:
+        raise SystemExit("preview_play: cannot find the control legend in hud.gd")
+    return m.group(1)
+
+
 ## scenes/pickup.tscn's Sprite3D pixel_size for the soul.
 SOUL_PIXEL_SIZE = 0.0085
 
@@ -175,8 +191,7 @@ def draw_hud(over: Image.Image, wave: int, wave_total: int, souls: int) -> None:
                     fill=(30, 36, 52, 200), outline=(70, 80, 104, 255))
         d.rectangle([mt["x"], mt["y"], mt["x"] + 194, mt["y"] + 8], fill=colour)
 
-    legend = ("A/D move  Ctrl run  RMB roll  Space jump  G leap  hold Q guard  "
-              "F swing  X sword  R restart")
+    legend = legend_text()
     d.text((16, 620), legend, font=f(14), fill=(158, 173, 199, 255))
     best = "Best:  \u2014"
     bw = d.textlength(best, font=f(13))
