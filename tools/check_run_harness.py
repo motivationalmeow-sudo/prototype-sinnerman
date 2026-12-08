@@ -101,6 +101,48 @@ def main() -> int:
                 f"tools/smoke_run.gd lists stage handler(s) {sorted(unbuilt)} in "
                 f"STAGES but never defines them")
 
+    # --- every ending must REPORT ---------------------------------------
+    # The harness's worst possible bug, and the one it actually had: _finish()
+    # was called only from _initialize(), so a completed run returned `true`
+    # from _process and the SceneTree stopped silently - no summary, no FAIL
+    # line, exit code zero. Green while measuring nothing.
+    #
+    # Asserted structurally: _finish() must be reachable from the dispatch, and
+    # a stage that appends a failure must also be able to end the run.
+    # The DISPATCH must report, not just "somewhere in the file". The timeout
+    # path also calls _finish(_fail), so testing for the call alone passed while
+    # the normal completion path had been gutted - the exact bug this check
+    # exists for. Look at the dispatch specifically: a handler returning true
+    # has to be followed by _finish.
+    dispatch = re.search(r'func _process\(delta: float\) -> bool:\n(.*?)(?=\nfunc )',
+                         stripped, re.S)
+    if dispatch is None:
+        problems.append("tools/smoke_run.gd has no _process to dispatch stages")
+    else:
+        body = dispatch.group(1)
+        if not re.search(r'bool\(_main\.call\(str\(handler\)\)\):\s*\n\s*_finish\(_fail\)',
+                         body):
+            problems.append(
+                "tools/smoke_run.gd's dispatch does not call _finish(_fail) when a "
+                "stage reports the run is over: the SceneTree would stop with no "
+                "summary and exit code zero, so a broken run would go GREEN")
+    if not re.search(r'_finish\(_fail\)', stripped):
+        problems.append(
+            "tools/smoke_run.gd never calls _finish(_fail) at all: nothing would "
+            "ever print a summary or set a non-zero exit code")
+    failing_stages = set(re.findall(
+        r"func (_stage_\w+)\(\) -> bool:\n(?:(?!\nfunc ).)*?_fail\.append",
+        stripped, re.S))
+    silent = set(re.findall(
+        r"func (_stage_\w+)\(\) -> bool:\n(?:(?!\nfunc ).)*?return true",
+        stripped, re.S))
+    for name in sorted(failing_stages):
+        if name not in silent:
+            problems.append(
+                f"tools/smoke_run.gd::{name} appends a failure but can never "
+                f"return true, so the run cannot end from there - it will hang "
+                f"until the timeout instead of reporting what broke")
+
     # --- every property it reads must EXIST -----------------------------
     # The harness reads game state by name: `_main.get("run_time")`,
     # `_director.get("wave_index")`. Node.get() on a name that does not exist

@@ -170,12 +170,20 @@ func _process(delta: float) -> bool:
 			+ " (state %s, wave %d, arena %d)" % [
 				_state_label(), _director_value("wave_index"),
 				_director_value("arena_index")])
+		_finish(_fail)
 		return true
 	# One dispatch, no per-arm return: the stage decides whether the run is over.
+	#
+	# AND `true` means FINISH HERE. The first version just returned it, which
+	# stopped the SceneTree without ever calling _finish() - so a stage that
+	# appended to _fail and ended the run produced no output and an exit code of
+	# zero. The harness was green while testing nothing, which is worse than
+	# failing, and it is the exact failure its own docstring warns about.
 	var handler: Variant = STAGES.get(_stage)
-	if handler is String:
-		return bool(_main.call(str(handler)))
-	return true
+	if handler is String and bool(_main.call(str(handler))):
+		_finish(_fail)
+		return true
+	return false
 
 
 func _stage_start() -> bool:
@@ -196,6 +204,10 @@ func _stage_start() -> bool:
 			+ "and did not start")
 	else:
 		_checked.append("start: state %s, clock %.2fs" % [_state_label(), clock])
+	# If Start did not take, nothing after this can mean anything: end here so
+	# the report names the actual cause instead of "stuck at stage 'waves'".
+	if not _fail.is_empty():
+		return true
 	_enter("pause")
 	return false
 
@@ -218,7 +230,11 @@ func _stage_pause() -> bool:
 			+ "moving under the card")
 	if bool(_director.get("active")):
 		_fail.append("the wave director is still active while paused")
+	# Always resume, then decide. A pause that failed is exactly the state the
+	# rest of this run cannot be trusted to continue from.
 	_main.call("_set_paused", false)
+	if not _fail.is_empty():
+		return true
 	_enter("resumed")
 	return false
 
@@ -231,6 +247,8 @@ func _stage_resumed() -> bool:
 			% _state_label())
 	if not bool(_player.get("active")):
 		_fail.append("resuming did not re-activate the player")
+	if not _fail.is_empty():
+		return true
 	_checked.append("pause: world stopped and resumed")
 	_enter("waves")
 	return false
@@ -299,9 +317,13 @@ func _stage_gate_open() -> bool:
 	if not _settled():
 		return false
 	var portal: Node = _main.get_node_or_null("ExitPortal")
-	if portal != null and not bool(portal.get("is_open")):
+	if portal == null:
+		_fail.append("main.tscn has no ExitPortal node")
+		return true
+	if not bool(portal.get("is_open")):
 		_fail.append("the Lord is down but the gate did not open: the run can "
 			+ "never be finished")
+		return true
 	_checked.append("gate: opened when the Lord fell")
 	_enter("enter_gate")
 	return false
