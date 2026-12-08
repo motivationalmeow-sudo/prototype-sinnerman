@@ -401,6 +401,15 @@ The frame has to be judged by eye, here or on hardware. What IS gated is the
 geometry: the backdrop covers the frame, its art is isotropic, panel text fits
 its column, and the player is never drawn behind the floor.
 
+**Generated assets must be reproducible.** The plates, the cliff strip, the
+audio and the sprite atlases are written by `tools/*.py` and then committed, so
+running a generator again must produce the same bytes or the asset and its
+generator can drift apart with nobody able to say which one the game draws.
+`tools/check_generators.py` fails a generator seeded from `hash()` of a string
+(which Python randomises per process), from a clock, or from an address. That is
+not hypothetical: the cliff strip was seeded that way and produced different art
+on every run.
+
 ```sh
 gdlint scripts/*.gd                 # GDScript parse + style
 python3 tools/validate_project.py   # structure: paths, load_steps, nodes

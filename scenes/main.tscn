@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="11"]
@@ -11,6 +11,7 @@
 [ext_resource type="PackedScene" path="res://scenes/level.tscn" id="13"]
 [ext_resource type="Texture2D" path="res://assets/textures/backgrounds/far_plate.png" id="14"]
 [ext_resource type="Texture2D" path="res://assets/textures/backgrounds/mid_plate.png" id="15"]
+[ext_resource type="Texture2D" path="res://assets/textures/backgrounds/cliff_strip.png" id="17"]
 [ext_resource type="Script" path="res://scripts/wave_director.gd" id="16"]
 
 [sub_resource type="Environment" id="Environment_night"]
@@ -57,32 +58,12 @@ size = Vector2(200.0, 14.0)
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_chasm"]
 shading_mode = 0
 disable_receive_shadows = true
-albedo_color = Color(0.62, 0.64, 0.7, 1)
-albedo_texture = ExtResource("15")
-# The mid plate's textured rock band, rows 700..772, mapped onto the visible
-# part of the quad. Row 0 of that window lands at the bottom of the frame and
-# row 72 at the quad's top, behind the floor slab.
-#
-# This deliberately BREAKS ISOTROPY, and check_backdrop.py is told so. The frame
-# needs 2.71 m of wall below the floor to reach its bottom edge, which at the
-# plate's own 69.12 rows/m is 187 rows - and the plate only has 72 rows with any
-# rock detail in them. The two cannot both be satisfied from this texture, so
-# the art is magnified 2.6x instead of stretched into a flat ramp.
-#
-# A flat ramp is what the previous version did: it sampled the plate's last
-# fifth, rows 525..967, where everything below 772 is one colour, and the wall
-# read as a smooth gradient with nothing in it. Magnification on a near wall
-# 10 m away is invisible; an empty band 10% of the frame is not.
-#
-# The real fix is a proper cliff texture for this band. Until then this is the
-# better of the two honest options, and the exception is written down.
-preview_allow_stretch = "chasm wall: 2.6x magnification, see the note above"
-uv1_scale = Vector3(1, 0.1761, 1)
-uv1_offset = Vector3(0, 0.6214, 0)
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("17")
 
 [sub_resource type="QuadMesh" id="QuadMesh_chasm"]
 material = SubResource("StandardMaterial3D_chasm")
-size = Vector2(200.0, 6.395)
+size = Vector2(200.0, 3.2)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cloud"]
 transparency = 1
@@ -136,7 +117,7 @@ cast_shadow = 0
 mesh = SubResource("QuadMesh_mid")
 
 [node name="Chasm" type="MeshInstance3D" parent="Backdrop"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 84, -6.65, -10)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 84, -5.05, -10)
 cast_shadow = 0
 mesh = SubResource("QuadMesh_chasm")
 

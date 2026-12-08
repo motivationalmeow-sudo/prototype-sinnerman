@@ -333,22 +333,20 @@ def has_chasm() -> bool:
 
 
 def chasm(img: np.ndarray, view: View) -> None:
-    """The near wall below the corridor, continuing the mid plate's own rock.
+    """The cliff face below the corridor, from its own texture.
 
-    A flat quad in the void's own colour is exactly the defect it is meant to
-    fix, and the first attempt at this WAS that: it drew a black bar with a new
-    hard seam along its top, worse than the void. The scene now reuses the mid
-    plate's texture with a UV window over its opaque lower band, at the same
-    pixels-per-metre as the plate, so the two surfaces are continuous.
+    This used to borrow the mid plate's bottom band and stretch it over the
+    quad, which was 2.6x magnified art from a region of that plate with no
+    detail left in it. tools/make_backgrounds.py now draws a dedicated
+    cliff_strip.png at the same pixel density as the other plates, so the wall
+    is drawn one-to-one and nothing is stretched or borrowed.
     """
-    path = ROOT / "assets" / "textures" / "backgrounds" / "mid_plate.png"
+    path = ROOT / "assets" / "textures" / "backgrounds" / "cliff_strip.png"
     if not path.exists():
         return
-    plate = np.array(Image.open(path).convert("RGBA"))
-    ph, pw = plate.shape[0], plate.shape[1]
-    top_y, bot_y, z = -3.45, -10.0, -10.0
-    uv_scale_y = 0.1761   # uv1_scale.y on StandardMaterial3D_chasm
-    uv_offset_y = 0.6214  # uv1_offset.y
+    strip_img = np.array(Image.open(path).convert("RGBA"))
+    ph, pw = strip_img.shape[0], strip_img.shape[1]
+    top_y, bot_y, z = -3.45, -6.65, -10.0   # mirrors QuadMesh_chasm / Chasm
     top = view.project((view.focus_x, top_y, z))
     bot = view.project((view.focus_x, bot_y, z))
     if top is None or bot is None:
@@ -362,16 +360,11 @@ def chasm(img: np.ndarray, view: View) -> None:
     sx = (np.round(world_x * (pw / 200.0)).astype(np.int64)) % pw
     span = max(1e-6, bot[1] - top[1])
     rows = np.arange(y0, y1)
-    # Quad UV runs 1 at the top to 0 at the bottom, times uv1_scale.y.
+    # v runs 1 at the quad's top to 0 at its bottom; the texture is stored
+    # top-down, so the top of the quad is texture row 0.
     v = 1.0 - (rows - top[1]) / span
-    # v runs 1 at the quad top to 0 at its bottom; the offset is added
-    # BEFORE any flip, so the window is (v * scale + offset) down the image.
-    sy = np.clip(((v * uv_scale_y + uv_offset_y) * ph).astype(np.int64), 0, ph - 1)
-    strip = plate[sy][:, sx]
-    # Opaque, as the scene draws it: StandardMaterial3D_chasm sets no
-    # transparency and every row it samples is fully opaque. Alpha-blending here
-    # left a trail of sky through the wall and made its lower rows measure flat.
-    img[y0:y1] = strip[:, :, :3].astype(np.float32) * 0.62
+    sy = np.clip(((1.0 - v) * (ph - 1)).astype(np.int64), 0, ph - 1)
+    img[y0:y1] = strip_img[sy][:, sx][:, :, :3].astype(np.float32)
 
 
 def sky(img: np.ndarray, fog: dict) -> None:
