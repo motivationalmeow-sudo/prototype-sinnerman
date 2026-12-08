@@ -37,14 +37,20 @@ extends SceneTree
 ## the scene is added, and every check runs later from _process(), which only
 ## fires once the tree is live.
 
-## How many resources the engine reports live at exit, on purpose.
+## The engine's "N resources still in use at exit" line is expected, and the
+## number moves.
 ##
-## Godot prints "N resources still in use at exit" for class-level preload()
-## references: main.gd preloads four scenes and the SCRIPT holds them, so a
-## freed node cannot release them. Four is correct and expected here. Keeping
-## the number written down is what makes a change in it readable - five means
-## somebody leaked the game, which is a different thing entirely.
-const FREE_AT_EXIT := 4
+## Godot reports class-level preload() references as in use because the SCRIPT
+## holds them: a freed node cannot release what it never owned. Which of those
+## are still counted depends on which scenes the run instantiated, so a run that
+## stops early says 2 and a finished run says 4 or 5. That variance is why there
+## is no assertion on the number anywhere - an earlier version of this file
+## pinned it at 4 and a static check compared it to main.gd's preload count,
+## which is a precise-looking test of something the engine does not guarantee.
+##
+## The line is left alone deliberately: it describes teardown, all four/five of
+## them are preloaded scenes, and none of it is a leak. If it ever reports
+## resources the game never loaded, that is a different conversation.
 const MAX_SECONDS := 40.0
 ## How long to let the engine settle after each state change before judging it.
 const SETTLE := 6

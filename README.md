@@ -4,9 +4,11 @@ A tiny **2.5D roguelike combat prototype** inspired by the song
 *"Sinnerman"* — *“Oh, Sinnerman, where you gonna run to?”*
 
 You are the Sinnerman, and this time you turn around. The corridor is
-four rooms; each one holds a wave of hounds, and the gate at the far end
-opens when the last of them falls. Souls are what a kill pays, and souls
-buy you the next room. Die, and a new floor is dealt. That is the roguelike.
+four rooms; each one holds a wave of hounds, and the last of them falling
+LIGHTS the gate at the far end. It does not open: something is holding it.
+Stand in it and the Lord comes out, and killing him is what gets you out.
+Souls are what a kill pays, and souls buy you the next room. Die, and a new
+floor is dealt. That is the roguelike.
 
 **2.5D** here means what it says: the world is a real 3D scene — a
 raised sea-rock shelf with stone walls, moonlight, fog and a tilted
@@ -149,10 +151,11 @@ you cannot dodge is answered by the brace, which spends the hit instead of
 a heart. A hound in front of you is answered by the smite — and only the
 smite actually wins ground.
 
-**Goal:** survive **four waves**. Each wave arrives all at once from the
-far side of its room; the gate opens when the last hound falls, and you
-walk through it. Souls no longer open anything — they are what a kill pays
-and what the shrine spends.
+**Goal:** survive **four waves** and then the thing behind the gate. Each wave
+arrives all at once from the far side of its room; the last hound's death
+LIGHTS the gate but does not open it — standing in it calls out the Lord, and
+only his death opens the way out. Souls no longer open anything — they are what
+a kill pays and what the shrine spends.
 
 **The shrine.** Three shrines stand in the corridor, one before each arena.
 Each holds **two altars**, and you buy by walking into one — there is no
@@ -244,6 +247,8 @@ tools/
   build_level_scene.py   wrote level.tscn from the old const arrays, once
   check_jump.py          simulates the jump using player.gd's own branch order
   smoke_animation.gd     headless check that clips drive the sprite
+  smoke_run.gd           headless check that a whole run can be FINISHED
+  check_run_harness.py   keeps smoke_run.gd honest (see "A run is played")
   validate_project.py    static validator (see below)
 preview/level_screens.png  the twelve screens, rendered from level.tscn
 ```
@@ -337,6 +342,27 @@ because nothing in this repository had ever been executed - every defect found
 in one recent week was found by a human playing the game, and each would have
 failed that job in under a minute. The machine that writes the code cannot
 download Godot; GitHub's runners can.
+
+**A run is played, end to end.** `tools/smoke_run.gd` starts the game, pauses
+mid-run, walks the player through all four arenas, kills each wave, watches the
+gate light, stands in it for the Lord, kills him, and requires the state to
+become WIN. For a long time nothing verified that a run could be *finished*:
+the build loaded the project, parsed every script and drove one animation, all
+of it green, and the ending was a thing a person had to check by hand.
+
+It found two real defects in its first hour. The gate announces things through
+`body_entered`, which is an edge, but a player kills the Lord from inside the
+gate - so the gate opened underneath him, the edge had fired minutes earlier,
+and the game stayed in PLAYING with no way to finish except stepping out and
+back in. And before that, the same harness had to be taught not to pass while
+measuring nothing: `_finish()` was only called from `_initialize()`, so a
+completed run stopped the tree silently with exit code zero. Green is not the
+same as tested.
+
+`tools/check_run_harness.py` keeps it honest - every link still asserted, every
+stage it enters listed in its `STAGES` table, every property it reads by name
+actually declared (a `get()` on a missing name returns null and does not error),
+the dispatch targeting itself, and CI still calling it.
 
 **Screenshots are NOT in CI, deliberately.** `tools/shoot.gd` renders the real
 game to PNGs and works on real hardware in seconds:
@@ -451,10 +477,16 @@ python3 tools/check_mouse.py        # one mouse button, one verb; the wheel
                                     # reaches the sword
 python3 tools/check_loops.py        # the gaits wrap; every one-shot sheet is
                                     # played once and holds its last drawing
+python3 tools/check_pause.py        # Esc stops the world, R does not eat a run
+python3 tools/check_run_harness.py  # the run harness still tests the whole run
 python3 tools/preview_level.py      # writes preview/level_screens.png
 
 # with an engine available, prove the animation wiring at runtime:
 godot --headless --path . --script tools/smoke_animation.gd
+
+# and play a whole run: start, pause, four waves, the gate, the Lord, the win.
+# Runs in about fifteen seconds and needs nothing on screen.
+godot --headless --path . --script tools/smoke_run.gd
 ```
 
 **Retiming never rewrites key times.** `Animation::track_set_key_time` removes a
@@ -821,7 +853,7 @@ drawn from the golden ratio, at three levels at once:
 |---|---|
 | **Length** | the four rooms are 16 s → 22 s → 31 s → 43 s of work: a geometric ramp, each 1.386× the one before |
 | **Climax position** | the last room starts at **61.8%** of the level's length, so the peak of the pressure curve and the position of the goal are the same moment |
-| **Release** | the gate opens *on the last kill*, so the objective and the climax resolve together instead of the goal being a separate errand afterwards |
+| **Release** | the last kill LIGHTS the gate and the gate calls out the Lord: the four rooms were teaching one sentence — read the tell, punish the recovery — and he is where the player says it back. An earlier build opened the gate on the last hound and the fight's lesson was never examined |
 
 Between the rooms the spawning stops: the corridor is the valley between beats,
 and the only thing that happens in it is the shrine. Without those rests the

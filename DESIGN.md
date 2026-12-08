@@ -93,8 +93,10 @@ look we want.
    both. One sharpen step, not a ladder: at 2 damage every hound is already a
    single swing, so a second step would cost six souls and change nothing.
 6. **Repeat** three times, each room longer than the last.
-7. **Open:** the last hound of the last wave dies, the gate opens, you walk out.
-8. **Re-deal:** press R — new rocks, new souls, same rooms.
+7. **Summon:** the last hound of the last wave dies and the gate LIGHTS but does
+   not open — it is holding something. Walk into it and the Lord comes out.
+8. **Open:** he dies and *that* opens the gate. You walk out.
+9. **Re-deal:** press R — new rocks, new souls, same rooms.
    Best souls / fastest escape persist between runs.
 
 ## The vertical slice: four rooms and a golden-ratio spine

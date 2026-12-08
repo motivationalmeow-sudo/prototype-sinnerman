@@ -139,12 +139,33 @@ def main() -> int:
     if "PHASE_CUTS" not in lord:
         problems.append("lord.gd has no phases: the fight has one note")
 
+    # 5. the DOCS must describe that ending too
+    #
+    # Three separate places said the gate opens when the last hound falls,
+    # which was true before the Lord existed and is now the opposite of the
+    # design: the gate LIGHTS on the last hound and OPENS on his death. A
+    # player reading the README would be told the wrong objective.
+    stale = [
+        "opens when the last hound falls",
+        "opens when the last of them falls",
+        "the gate opens when the last hound",
+        "opens on the last kill",
+        "the last hound of the last wave dies, the gate opens",
+    ]
+    for doc in (ROOT / "README.md", ROOT / "DESIGN.md"):
+        text = doc.read_text()
+        for phrase in stale:
+            if phrase in text:
+                problems.append(f"{doc.name} says '{phrase}', but the gate does "
+                                f"not open on the last hound - it lights, and "
+                                f"the Lord's death opens it")
+
     if problems:
         for p in problems:
             print(f"FAIL {p}")
         return 1
-    print("check_ending: the gate summons the Lord, only his death opens it, "
-          "and only an open gate wins")
+    print("check_ending: the gate lights on the last hound, summons the Lord, "
+          "opens only on his death, wins only when entered, and the docs agree")
     return 0
 
 

@@ -195,23 +195,6 @@ def main() -> int:
             f"Node.get() on a missing name returns null WITHOUT an error, so the "
             f"check that uses it silently passes while measuring nothing")
 
-    # --- the exit-time resource count is a known, explained number -------
-    #
-    # Godot prints "N resources still in use at exit" for class-level preload()
-    # references, which a freed node does not release because the SCRIPT holds
-    # them. main.gd preloads four scenes, and the count is four. That makes the
-    # number meaningful: if it changes, either a new preload was added (fine,
-    # update this) or the harness started leaking the game (not fine), and the
-    # two must not look the same.
-    main_code = (ROOT / "scripts" / "main.gd").read_text()
-    preloads = len(re.findall(r"^const\s+\w+\s*:?=\s*preload\(", main_code, re.M))
-    if not re.search(r"FREE_AT_EXIT\s*:=\s*" + str(preloads), stripped):
-        problems.append(
-            f"scripts/main.gd preloads {preloads} scenes, but tools/smoke_run.gd "
-            f"does not expect exactly that many resources live at exit. The "
-            f"engine's 'N resources still in use' line is either a new preload or "
-            f"the harness leaking the game, and those must not be confused")
-
     # --- CI must actually run it ---------------------------------------
     if not WORKFLOW.exists():
         problems.append(".github/workflows/gates.yml is missing")

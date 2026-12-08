@@ -148,7 +148,13 @@ jobs:
           # all, which told us the exit code and nothing else. So: the harness's
           # own FAIL lines, any engine error, and a tail of the output whenever
           # the process still exits non-zero.
+          # "N resources still in use at exit" is expected here and is explained
+          # in smoke_run.gd: they are main.gd's preload() consts, which the
+          # script holds and a freed node cannot release. Filtered out so it does
+          # not arrive as an error annotation on every green run - this step's
+          # output has to stay worth reading.
           grep -E "smoke_run: FAIL|SCRIPT ERROR|Parse Error|ERROR:" /tmp/run.txt \
+            | grep -v "resources still in use at exit" \
             | head -20 | while IFS= read -r line; do
               echo "::error title=run::${line//\%/\%25}"
             done
