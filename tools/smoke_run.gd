@@ -105,6 +105,12 @@ func _enter(stage: String) -> void:
 	_stage_tick = _tick
 
 
+func _stage_age() -> int:
+	## Ticks since _enter(). Read by stages that wait on the physics rather than
+	## on a fixed number of frames.
+	return _tick - _stage_tick
+
+
 func _settled() -> bool:
 	return _tick - _stage_tick >= SETTLE
 
@@ -323,19 +329,36 @@ func _stage_gate_lit() -> bool:
 		_fail.append("the last wave is dead but the gate is not lit: the run "
 			+ "has nothing to walk toward")
 	_checked.append("gate: lit after the last wave")
-	_player.global_position.x = portal.global_position.x
 	_enter("summon")
 	return false
 
 
 func _stage_summon() -> bool:
-	if not _settled():
-		return false
-	if _main.get("_lord") == null:
-		_fail.append("walking into the lit gate did not summon the Lord")
+	## Walk him into the gate and WAIT for it to answer.
+	##
+	## The trigger is an Area3D, so the overlap has to survive a physics frame
+	## before body_entered fires. One tick was not enough once: the run failed
+	## here on a build that had passed the identical step minutes earlier, which
+	## is a harness testing its own timing rather than the game. Standing still
+	## for the whole stage is what a player does and cannot be raced.
+	var portal := _main.get_node_or_null("ExitPortal") as Node3D
+	if portal == null:
 		return true
-	_checked.append("lord: summoned by the lit gate")
-	_enter("lord_fight")
+	_player.global_position = Vector3(portal.global_position.x,
+		_player.global_position.y, _player.global_position.z)
+	var lord: Variant = _main.get("_lord")
+	if lord != null:
+		_checked.append("lord: summoned by the lit gate")
+		_enter("lord_fight")
+		return false
+	# Give the overlap a few physics frames, then report what the gate thought.
+	if _stage_age() >= SETTLE * 3:
+		_fail.append("standing in the lit gate did not summon the Lord after %.1f s "
+			% (_stage_age() * (1.0 / 60.0))
+			+ "(is_lit %s, player x %.1f, gate x %.1f) - the run has no ending"
+			% [str(portal.get("is_lit")), _player.global_position.x,
+				portal.global_position.x])
+		return true
 	return false
 
 
@@ -422,6 +445,10 @@ func _release() -> void:
 	_main = null
 	_player = null
 	_director = null
+	# The engine prints its own "N resources still in use at exit" line; there is
+	# no supported way to read that count before it does, so the expectation is
+	# written down as FREE_AT_EXIT and checked against main.gd's preload() count
+	# by check_run_harness.py instead of guessed at here.
 	quit(0 if _fail.is_empty() else 1)
 
 
