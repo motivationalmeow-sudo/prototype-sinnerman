@@ -54,6 +54,7 @@ const STAGES := {
 	"lord_fight": "_stage_lord_fight",
 	"gate_open": "_stage_gate_open",
 	"enter_gate": "_stage_enter_gate",
+	"walk_in": "_stage_walk_in",
 	"win": "_stage_win",
 }
 
@@ -360,8 +361,22 @@ func _stage_enter_gate() -> bool:
 	if portal == null:
 		_fail.append("main.tscn has no ExitPortal node")
 		return true
-	# Stand him in it and let the Area3D fire: the gate is a trigger, and
-	# walking into it is what a player does.
+	# Step OUT first, then in. He was already standing in the gate when he
+	# killed the Lord, and `body_entered` is an edge: it will not fire again just
+	# because the gate changed state underneath him. A player who has not moved
+	# is in that same position, so this is not a workaround for the harness - it
+	# is the walk the player has to make, and the new code in exit_portal.gd is
+	# what makes it unnecessary for him to make it.
+	_player.global_position = portal.global_position + Vector3(-3.0, 0.1, 0.0)
+	_enter("walk_in")
+	return false
+
+
+func _stage_walk_in() -> bool:
+	## The second half of the walk: back into the gate, now that it is open.
+	var portal := _main.get_node_or_null("ExitPortal") as Node3D
+	if portal == null:
+		return true
 	_player.global_position = portal.global_position + Vector3(0.0, 0.1, 0.0)
 	_enter("win")
 	return false

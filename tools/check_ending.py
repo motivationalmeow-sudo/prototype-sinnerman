@@ -72,14 +72,45 @@ def main() -> int:
                         "has nowhere to live")
 
     # 2. two signals, chosen by state
-    entered = funcs(portal).get("_on_body_entered", "")
-    if "player_arrived.emit" not in entered:
+    #
+    # The branch lives in _announce(), which is called on the way in AND when
+    # the gate changes state under a player who is already inside. Looking only
+    # at _on_body_entered() now misses it.
+    emitted = portal
+    if "player_arrived.emit" not in emitted:
         problems.append("exit_portal.gd never emits player_arrived: nothing "
                         "would summon the Lord")
-    if "is_open" not in entered or "is_lit" not in entered:
-        problems.append("exit_portal.gd _on_body_entered() does not branch on "
-                        "is_open/is_lit, so one gate state is being treated as "
-                        "another")
+    if "func _announce" not in portal:
+        problems.append("exit_portal.gd has no _announce(): the gate can only "
+                        "react to someone walking through its edge, so a state "
+                        "change while the player is inside goes unannounced")
+    else:
+        announce = funcs(portal).get("_announce", "")
+        if "is_open" not in announce or "is_lit" not in announce:
+            problems.append("exit_portal.gd _announce() does not branch on "
+                            "is_open/is_lit, so one gate state is being treated "
+                            "as another")
+    entered = funcs(portal).get("_on_body_entered", "")
+    if "_announce()" not in entered:
+        problems.append("exit_portal.gd _on_body_entered() does not call "
+                        "_announce(): walking into the gate does nothing")
+
+    # 2b. the gate must re-announce when it changes UNDER the player.
+    #
+    # body_entered is an edge. The player who kills the Lord is standing in the
+    # gate, and the gate opens underneath him: the edge fired long ago, so
+    # nothing announced the win and NO amount of standing there would finish the
+    # run. Found by smoke_run.gd, which reached the open gate and the Lord was
+    # dead and the state stayed PLAYING.
+    opened = funcs(portal).get("open_portal", "")
+    if "body_exited" not in portal:
+        problems.append("exit_portal.gd never connects body_exited, so it cannot "
+                        "know whether the player is inside the gate")
+    if "_announce" not in opened:
+        problems.append("exit_portal.gd open_portal() does not re-announce: a "
+                        "player already standing in the gate when the Lord falls "
+                        "can never finish the run, because body_entered fires "
+                        "only on the way in and it already fired")
 
     # 3. the win must require an OPEN gate
     win = fn.get("_on_portal_entered", "")
