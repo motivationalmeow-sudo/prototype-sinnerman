@@ -89,8 +89,16 @@ jobs:
               echo "::error file=$f::does not parse"
               fail=1
             fi
+            # Annotate the ENGINE's own message, not just the word "parse
+            # error". The generic version cost a full round trip: the runner said
+            # tools/smoke_run.gd had a parse error, and the message that would
+            # have named the line and the reason was sitting in the log the
+            # reader cannot reach.
             if grep -q "SCRIPT ERROR\|Parse Error" /tmp/out.txt; then
-              echo "::error file=$f::parse error"
+              grep -E "SCRIPT ERROR|Parse Error|at:" /tmp/out.txt | head -4 | \
+                while IFS= read -r line; do
+                  echo "::error file=$f::${line//\%/\%25}"
+                done
               fail=1
             fi
           done
