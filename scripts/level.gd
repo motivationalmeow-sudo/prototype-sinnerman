@@ -59,7 +59,14 @@ const FLOOR_Z: float = 0.45
 const ACTOR_CLEARANCE_Z: float = 0.1403
 const PLAY_Z: float = FLOOR_Z + VISUAL_OFFSET_Z + SLAB_SIZE_Z * 0.5 \
 		+ ACTOR_CLEARANCE_Z
-## A screen is 14 m wide, matching the 26 deg FOV at 17 m back in the side rig.
+## A screen is 14 m wide. This is a DESIGN grid - where zones begin and end and
+## which screen a marker belongs to - not a measurement of the frame. It was 14
+## because that was the frame at 26 deg; the lens is 29.6 deg now and shows
+## 15.02 m, and the two are deliberately left apart rather than re-cut: moving
+## the grid would move every zone boundary under the landmarks built on them
+## for no gain, since a screen boundary is never drawn anywhere the player can
+## see it. What matters is that 14 is not SMALLER than the frame, or a "screen"
+## would be a window onto one.
 ## Twelve screens, grouped into four three-screen zones, one per background
 ## palette: the first draft was four screens total, which is only 53 m and 12
 ## seconds of running once the jump arc caps the spacing.

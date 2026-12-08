@@ -56,7 +56,34 @@ const WAVES: Array[Dictionary] = [
 ## place - which is what lets "the gate opens" land as a release.
 const ARENA_X: Array[float] = [40.0, 80.0, 120.0, 160.0]
 ## The player has to be this close to an arena's centre for it to trigger.
+##
+## This is PROXIMITY, not the place hounds appear. Those were the same number
+## once and it was wrong, because the frame does not show 7 m of play plane: at
+## the old 26 deg lens the half-width was 6.56 m, so a hound placed at the
+## trigger radius was born past the right edge of the frame. Wave 1 opened with
+## two hounds at screen x 1127 and up, half clipped, in a room that looked
+## empty. The lens is wider now (29.6 deg, 7.51 m half-width) but the two
+## numbers stay separate: how close the player must come to start a fight has
+## nothing to do with how wide the camera sees.
 const ARENA_TRIGGER_RADIUS := 7.0
+
+## How far from the player a hound may appear, and it must be VISIBLE.
+##
+## Derived, not chosen: the camera's own numbers give the half-width of the
+## frame at the play plane, and a spawn only reads as an approach if it happens
+## inside that. Seen from 17 m back through the lens below, the play plane is
+## 7.51 m either side of the player.
+##
+## SPAWN_RADIUS is 0.90 of that half-width rather than all of it: a hound on the
+## exact frame edge is one that is half outside it, and the margin is what makes
+## it appear ON the screen with room to be seen running. 0.90 and not less,
+## because the band it may use is SPAWN_RADIUS minus MIN_SPAWN_DISTANCE, and at
+## 0.80 that band went NEGATIVE - the span fell below the closest a hound is
+## allowed to be, leaving no legal position at all. Widening the lens is what
+## bought the band; the ratio is what spends it.
+const SCREEN_HALF_WIDTH_AT_PLAY: float = (1152.0 * 0.5) * (17.0 - 1.0153) \
+		/ ((648.0 * 0.5) / tan(deg_to_rad(29.6 * 0.5)))
+const SPAWN_RADIUS: float = SCREEN_HALF_WIDTH_AT_PLAY * 0.90
 
 ## A hound may never appear closer than this to the player. The player's sword
 ## reaches 1.9 m and a hound's bite lands at 0.8 * 1.6 = 1.28 m, so this is the
@@ -212,7 +239,10 @@ func _spawn_point(swift: bool, slot: int) -> Vector3:
 	## the exception: they come from behind, which is what makes them worth
 	## naming.
 	var centre: float = ARENA_X[clampi(arena_index, 0, ARENA_X.size() - 1)]
-	var span: float = ARENA_TRIGGER_RADIUS
+	# The spawn span is the VISIBLE span, not the trigger radius. See the note
+	# on SPAWN_RADIUS: the trigger says when the fight starts, this says where a
+	# hound can be seen arriving.
+	var span: float = SPAWN_RADIUS
 	var px: float = player.global_position.x
 	var behind: bool = px > centre
 	var side: float = -1.0 if (behind != swift) else 1.0
@@ -247,6 +277,30 @@ func _spawn_point(swift: bool, slot: int) -> Vector3:
 	# can fail: refuse any spawn inside the player's own reach.
 	if absf(x - px) < MIN_SPAWN_DISTANCE:
 		x = px + side * MIN_SPAWN_DISTANCE
+
+	# Split the wave across BOTH edges.
+	#
+	# Every hound in a wave used to arrive on the same side, because the side is
+	# chosen from which way the player is facing when the arena triggers and
+	# nothing else. Wave 1 has no swift hounds, so with the player at the centre
+	# both of them came from the right: the render showed a hound at each edge of
+	# the right-hand third and 14 m of empty corridor to his left. A corridor
+	# that only holds enemies coming from one direction is a queue, not a fight.
+	#
+	# Alternating is the smallest change that fixes it: slot parity decides the
+	# edge, and each hound is then mirrored about the player so it keeps its
+	# distance. A slot that cannot find floor on its own side falls back to the
+	# side it originally had, because "spawn nowhere" is worse than "spawn
+	# bunched".
+	if slot % 2 == 1:
+		var mirrored: float = px - (x - px)
+		for step in 10:
+			if _has_floor(mirrored):
+				break
+			mirrored -= (x - px) * 0.15
+		if (_has_floor(mirrored)
+				and absf(mirrored - px) >= MIN_SPAWN_DISTANCE):
+			x = mirrored
 	return Vector3(x, _floor_y(x) + 0.35, Level.PLAY_Z)
 
 

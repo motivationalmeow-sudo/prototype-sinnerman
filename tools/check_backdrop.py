@@ -52,8 +52,13 @@ ISOTROPY_TOLERANCE = 0.03
 
 
 def camera() -> Camera:
+    # The fov comes from the camera rig, not from a literal. A gate that
+    # hard-codes the lens cannot notice the frame changing under it, which is
+    # exactly how the spawn band ended up off the edge of the picture.
+    rig = (ROOT / "scripts" / "camera_rig.gd").read_text()
+    fov = float(re.search(r"@export var fov: float = ([\d.]+)", rig).group(1))
     return Camera(eye_height=4.2, distance=17.0,
-                  pitch_deg=pitch_degrees(), fov_deg=26.0)
+                  pitch_deg=pitch_degrees(), fov_deg=fov)
 
 
 def quad_meshes(text: str) -> dict[str, tuple[float, float]]:
@@ -229,15 +234,31 @@ def main() -> int:
             covered[row] = True
 
     floor_bottom = lowest_level_point(cam)
-    uncovered = [row for row in range(int(floor_bottom) + 1, SCREEN_H) if not covered[row]]
-    if uncovered:
-        problems.append(
-            f"the backdrop stops at screen y {int(floor_bottom) + 1 if not uncovered else uncovered[0]}, "
-            f"but the level's lowest geometry is at {floor_bottom:.0f} and the "
-            f"frame runs to {SCREEN_H}. The corridor floats above "
-            f"{len(uncovered)} rows ({len(uncovered) / SCREEN_H * 100:.0f}% of "
-            f"every frame) of flat background: a hard horizontal edge below the "
-            f"floor and no sense of what is underneath")
+    covered_rows = [row for row in range(SCREEN_H) if covered[row]]
+    last = max(covered_rows) if covered_rows else -1
+    if last < SCREEN_H - 1:
+        # Two ways to be short, and they want different fixes, so say which.
+        # Short of the floor's underside means a visible hard edge with nothing
+        # under the level. Short of the frame's last row -- while still passing
+        # the floor -- means the rock ends in a horizontal cut mid-screen, which
+        # is what a wider lens does to a wall that was sized for the old one.
+        gap = SCREEN_H - 1 - last
+        if last <= floor_bottom:
+            problems.append(
+                f"the backdrop stops at screen y {last + 1}, but the level's "
+                f"lowest geometry is at {floor_bottom:.0f} and the frame runs to "
+                f"{SCREEN_H}. The corridor floats above {gap} rows "
+                f"({gap / SCREEN_H * 100:.0f}% of every frame) of flat background: "
+                f"a hard horizontal edge below the floor and no sense of what is "
+                f"underneath")
+        else:
+            problems.append(
+                f"the backdrop's lowest layer stops at screen y {last}, {gap} "
+                f"rows short of the frame's bottom edge, so the chasm ends in a "
+                f"visible horizontal cut instead of running off the screen. It "
+                f"clears the floor at {floor_bottom:.0f} and is too short for the "
+                f"lens in use: size it against the fov in camera_rig.gd, or check "
+                f"its height in tools/make_backgrounds.py")
 
     # The nearest layer must stay behind the floor slab.
     nearest = max(layers, key=lambda l: l["depth"])
