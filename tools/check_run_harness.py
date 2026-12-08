@@ -101,6 +101,20 @@ def main() -> int:
                 f"tools/smoke_run.gd lists stage handler(s) {sorted(unbuilt)} in "
                 f"STAGES but never defines them")
 
+    # --- handlers are dispatched on the HARNESS, not the game ------------
+    # The harness's stage handlers are methods of the SceneTree script. Calling
+    # them on the main scene node raised "Nonexistent function" every single
+    # tick, which the engine printed and treated as an ordinary return, so the
+    # run sat still until the timeout instead of failing. One character.
+    if re.search(r'\bbool\(call\(str\(handler\)\)\)', stripped) is None:
+        target = re.search(r'\bbool\((\w+)\.call\(str\(handler\)\)\)', stripped)
+        via = f"{target.group(1)}.call()" if target else "no dispatch at all"
+        problems.append(
+            f"tools/smoke_run.gd dispatches stage handlers through {via}, but the "
+            f"handlers are methods of this harness, not of that object: every "
+            f"stage would raise 'Nonexistent function' and the run would stall "
+            f"until the timeout instead of failing")
+
     # --- every ending must REPORT ---------------------------------------
     # The harness's worst possible bug, and the one it actually had: _finish()
     # was called only from _initialize(), so a completed run returned `true`
@@ -120,7 +134,7 @@ def main() -> int:
         problems.append("tools/smoke_run.gd has no _process to dispatch stages")
     else:
         body = dispatch.group(1)
-        if not re.search(r'bool\(_main\.call\(str\(handler\)\)\):\s*\n\s*_finish\(_fail\)',
+        if not re.search(r'bool\(call\(str\(handler\)\)\):\s*\n\s*_finish\(_fail\)',
                          body):
             problems.append(
                 "tools/smoke_run.gd's dispatch does not call _finish(_fail) when a "

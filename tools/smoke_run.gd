@@ -180,7 +180,7 @@ func _process(delta: float) -> bool:
 	# zero. The harness was green while testing nothing, which is worse than
 	# failing, and it is the exact failure its own docstring warns about.
 	var handler: Variant = STAGES.get(_stage)
-	if handler is String and bool(_main.call(str(handler))):
+	if handler is String and bool(call(str(handler))):
 		_finish(_fail)
 		return true
 	return false

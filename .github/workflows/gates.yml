@@ -152,6 +152,14 @@ jobs:
             | head -20 | while IFS= read -r line; do
               echo "::error title=run::${line//\%/\%25}"
             done
+          # A SCRIPT ERROR is a failure even if the process exits 0, because the
+          # engine does not count errors as a non-zero exit. This is how a
+          # handler dispatched on the wrong object ran every tick for a whole
+          # build: 'Nonexistent function _stage_start' was printed, the call
+          # returned null, and the run looked stuck rather than broken.
+          if grep -q "SCRIPT ERROR" /tmp/run.txt; then
+            code=1
+          fi
           if [ $code -ne 0 ] && ! grep -q "smoke_run: FAIL" /tmp/run.txt; then
             echo "::error title=run::the harness exited $code without a FAIL line - last lines below"
             tail -15 /tmp/run.txt | while IFS= read -r line; do
