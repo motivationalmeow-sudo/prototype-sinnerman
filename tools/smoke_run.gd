@@ -37,6 +37,14 @@ extends SceneTree
 ## the scene is added, and every check runs later from _process(), which only
 ## fires once the tree is live.
 
+## How many resources the engine reports live at exit, on purpose.
+##
+## Godot prints "N resources still in use at exit" for class-level preload()
+## references: main.gd preloads four scenes and the SCRIPT holds them, so a
+## freed node cannot release them. Four is correct and expected here. Keeping
+## the number written down is what makes a change in it readable - five means
+## somebody leaked the game, which is a different thing entirely.
+const FREE_AT_EXIT := 4
 const MAX_SECONDS := 40.0
 ## How long to let the engine settle after each state change before judging it.
 const SETTLE := 6
