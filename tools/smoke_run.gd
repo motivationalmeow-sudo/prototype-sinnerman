@@ -118,7 +118,7 @@ func _enter(stage: String) -> void:
 	_stage_tick = _tick
 
 
-func _stage_age() -> int:
+func _ticks_in_stage() -> int:
 	## Ticks since _enter(). Read by stages that wait on the physics rather than
 	## on a fixed number of frames.
 	return _tick - _stage_tick
@@ -365,9 +365,9 @@ func _stage_summon() -> bool:
 		_enter("lord_fight")
 		return false
 	# Give the overlap a few physics frames, then report what the gate thought.
-	if _stage_age() >= SETTLE * 3:
+	if _ticks_in_stage() >= SETTLE * 3:
 		_fail.append("standing in the lit gate did not summon the Lord after %.1f s "
-			% (_stage_age() * (1.0 / 60.0))
+			% (_ticks_in_stage() * (1.0 / 60.0))
 			+ "(is_lit %s, player x %.1f, gate x %.1f) - the run has no ending"
 			% [str(portal.get("is_lit")), _player.global_position.x,
 				portal.global_position.x])
@@ -449,6 +449,22 @@ func _stage_death() -> bool:
 	## so a restart that forgets to re-arm it is a corridor with no fight in it.
 	if not _settled():
 		return false
+	# START A LIVE RUN FIRST. Winning sets `player.active = false`, and
+	# take_damage() returns immediately on an inactive player - so biting a won
+	# game to death does nothing at all, and this stage would have reported
+	# "still has 3 hp" as though the game were broken. Found by reading the
+	# guard, not by running it: CI is currently blocked at the runner.
+	#
+	# R on the win panel is a real transition a player makes, so this is the
+	# path, and it also means the death below happens in a run that began from
+	# a win - which is exactly the restart the next stage goes on to check.
+	_main.call("start_run")
+	if _ticks_in_stage() < 2:
+		return false
+	if not bool(_player.get("active")):
+		_fail.append("a run started from the win panel left the player inactive: "
+			+ "he cannot be hurt, so the death path is unreachable from here")
+		return true
 	var hp: int = int(_player.get("current_hp"))
 	# Bounded, because an unbounded loop in CI is the "check that cannot finish"
 	# failure this whole harness was written to avoid - and because a bite that
@@ -474,7 +490,7 @@ func _stage_death() -> bool:
 func _stage_dead() -> bool:
 	## The death panel is delayed (the fall has to play), so this waits longer
 	## than a normal settle before judging it.
-	if _stage_age() < SETTLE * 8:
+	if _ticks_in_stage() < SETTLE * 8:
 		return false
 	if not _state_name("DEAD"):
 		_fail.append("the player died but the state is %s, not DEAD"
