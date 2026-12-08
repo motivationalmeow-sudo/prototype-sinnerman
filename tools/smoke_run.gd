@@ -69,6 +69,13 @@ const STAGES := {
 	"gate_open": "_stage_gate_open",
 	"enter_gate": "_stage_enter_gate",
 	"walk_in": "_stage_walk_in",
+	## After the win: the other half of a roguelike. A death must stop the
+	## fight, freeze the hounds, save the best, and — the part that only a
+	## playthrough shows — a run started from that panel must ARRIVE CLEAN.
+	"death": "_stage_death",
+	"dead": "_stage_dead",
+	"restart": "_stage_restart",
+	"clean": "_stage_clean",
 	"win": "_stage_win",
 }
 
@@ -427,8 +434,105 @@ func _stage_win() -> bool:
 	if not _state_name("WIN"):
 		_fail.append("standing in the open gate left the game in %s, not WIN: "
 			% _state_label() + "the run cannot be completed")
-	else:
-		_checked.append("win: state WIN and the win panel was shown")
+		return true
+	_checked.append("win: state WIN and the win panel was shown")
+	_enter("death")
+	return false
+
+
+func _stage_death() -> bool:
+	## Kill him by the same door a bite uses, and require the DEATH to be real.
+	##
+	## Nothing in this project has ever tested dying. It is the loop a roguelike
+	## player hits most, and every part of it is a place a run can be left in a
+	## state that only shows up on the NEXT run: the director is switched off,
+	## so a restart that forgets to re-arm it is a corridor with no fight in it.
+	if not _settled():
+		return false
+	var hp: int = int(_player.get("current_hp"))
+	# Bounded, because an unbounded loop in CI is the "check that cannot finish"
+	# failure this whole harness was written to avoid - and because a bite that
+	# silently stops costing a heart would otherwise hang the run instead of
+	# failing it. max_hp is 3-ish; 40 is far past it.
+	for _bite in 40:
+		if int(_player.get("current_hp")) <= 0:
+			break
+		# Through take_damage, not by setting hp: the death has to come out of
+		# the game's own path or this measures nothing.
+		_player.call("take_damage", _player.global_position + Vector3(2.0, 0.0, 0.0))
+		# i-frames: a second hit inside them is deliberately ignored.
+		_player.set("_invuln_time_left", 0.0)
+	if int(_player.get("current_hp")) > 0:
+		_fail.append("the player still has %d hp after being bitten to death"
+			% int(_player.get("current_hp")))
+		return true
+	_checked.append("death: %d hp taken down to 0 through take_damage()" % hp)
+	_enter("dead")
+	return false
+
+
+func _stage_dead() -> bool:
+	## The death panel is delayed (the fall has to play), so this waits longer
+	## than a normal settle before judging it.
+	if _stage_age() < SETTLE * 8:
+		return false
+	if not _state_name("DEAD"):
+		_fail.append("the player died but the state is %s, not DEAD"
+			% _state_label())
+		return true
+	# The fight must stop WITH him. A live arena keeps spawning behind the panel
+	# and a restart inherits the hounds.
+	if _director_flag("active"):
+		_fail.append("the wave director is still active while the player is dead: "
+			+ "the arena keeps spawning behind the death panel")
+	if _hounds().size() > 0:
+		_fail.append("%d hound(s) are still active behind the death panel"
+			% _hounds().size())
+	# Every hound must be pointed at nothing, or one of them keeps walking into
+	# the corpse through the card.
+	var enemies := _main.get_node_or_null("Enemies")
+	if enemies != null:
+		for child in enemies.get_children():
+			if child.has_method("hurt") and child.get("target") != null:
+				_fail.append("a hound still has a target while the game is over")
+				break
+	_checked.append("death: the fight stopped (director off, hounds frozen)")
+	_enter("restart")
+	return false
+
+
+func _stage_restart() -> bool:
+	## Press R on the death panel, exactly as the panel invites.
+	_main.call("start_run")
+	_enter("clean")
+	return false
+
+
+func _stage_clean() -> bool:
+	## A run started from a death must be a FULL run, not a repaired one.
+	if not _settled():
+		return false
+	if not _state_name("PLAYING"):
+		_fail.append("restarting from the death panel left the game in %s, not "
+			% _state_label() + "PLAYING: there is no way back into a run")
+		return true
+	if not _director_flag("active"):
+		_fail.append("the wave director is still switched off after a restart: "
+			+ "the corridor has no fight in it and the run cannot be finished")
+	if not bool(_player.get("active")):
+		_fail.append("the player is inactive after a restart")
+	if int(_player.get("current_hp")) <= 0:
+		_fail.append("the player restarted with %d hp" % int(_player.get("current_hp")))
+	if float(_main.get("run_time")) > 1.0:
+		_fail.append("the run clock was not reset on restart: %.2fs"
+			% float(_main.get("run_time")))
+	var enemies := _main.get_node_or_null("Enemies")
+	if enemies != null and enemies.get_child_count() > 0:
+		_fail.append("%d hound(s) survived the restart: the new floor starts "
+			% enemies.get_child_count() + "with the old fight already in it")
+	if not _fail.is_empty():
+		return true
+	_checked.append("restart: a new floor, clean, with the fight armed again")
 	return true
 
 

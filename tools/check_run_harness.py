@@ -62,6 +62,17 @@ LINKS = {
         r'bool\(portal\.get\("is_open"\)\)',
     "requires the win state after walking into the open gate":
         r'_state_name\("WIN"\)',
+    # The other half of a roguelike, and the loop a player hits most often.
+    "kills the player through the game's own damage path":
+        r'_player\.call\("take_damage"',
+    "stops the fight when the player dies":
+        r'_director_flag\("active"\)',
+    "requires the death state, not merely zero hp":
+        r'_state_name\("DEAD"\)',
+    "restarts from the death panel":
+        r'_main\.call\("start_run"\)',
+    "requires the restarted run to be armed and alive":
+        r'bool\(_player\.get\("active"\)\)',
 }
 
 
@@ -210,7 +221,8 @@ def main() -> int:
         return 1
 
     print(f"check_run_harness: {len(LINKS)} links still under test "
-          f"(start, pause, waves, gate, Lord, win) and CI runs the harness")
+          f"(start, pause, waves, gate, Lord, win; death and restart) and CI "
+          f"runs the harness")
     return 0
 
 
