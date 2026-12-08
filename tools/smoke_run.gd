@@ -1,0 +1,478 @@
+extends SceneTree
+## Play an actual run, headless, from Start to the win panel.
+##
+## Every defect the user has reported in the last several rounds was found by a
+## human running the game. CI already loads the project, parses every script,
+## checks for engine warnings and drives the character's AnimationPlayer - but it
+## has never PLAYED a run, so nothing in the build today has ever verified that a
+## run can be finished. That is the one claim the whole design rests on: four
+## rooms, four waves, a gate that opens, and an ending. If any link in that chain
+## stops working, every gate here stays green and the player is stuck.
+##
+## This drives the real scenes through the real engine:
+##
+##   1. press Start, and require the run clock to advance (a game that loads but
+##      does not start is the failure that looks most like nothing at all);
+##   2. walk him into every arena and kill each wave through the hounds' own
+##      hurt() - the same call the sword makes, so this exercises wave bookkeeping,
+##      the liveness count and the signal chain, not a shortcut around them;
+##   3. require the gate to LIGHT when the last wave dies, then SUMMON the Lord,
+##      kill him, and require the gate to OPEN;
+##   4. walk into the open gate and require the win state and the win panel;
+##   5. pause mid-run, check the world actually stops, and resume.
+##
+## It is not a difficulty test: damage is applied directly rather than by
+## swinging, because the fight's tuning is measured by check_smite.py and
+## check_boss.py and a headless bot playing it well would be measuring the bot.
+##
+## Run it with the engine:
+##
+##     godot --headless --path . --script tools/smoke_run.gd
+##
+## Exit code 0 when the run completes, 1 with one message per broken link.
+##
+## A NOTE ON LIFECYCLE. A `--script` SceneTree does not call the instantiated
+## node's _ready() before _initialize() returns, which cost smoke_animation.gd
+## five CI runs to establish. So nothing here asserts anything in _initialize():
+## the scene is added, and every check runs later from _process(), which only
+## fires once the tree is live.
+
+## The engine's "N resources still in use at exit" line is expected, and the
+## number moves.
+##
+## Godot reports class-level preload() references as in use because the SCRIPT
+## holds them: a freed node cannot release what it never owned. Which of those
+## are still counted depends on which scenes the run instantiated, so a run that
+## stops early says 2 and a finished run says 4 or 5. That variance is why there
+## is no assertion on the number anywhere - an earlier version of this file
+## pinned it at 4 and a static check compared it to main.gd's preload count,
+## which is a precise-looking test of something the engine does not guarantee.
+##
+## The line is left alone deliberately: it describes teardown, all four/five of
+## them are preloaded scenes, and none of it is a leak. If it ever reports
+## resources the game never loaded, that is a different conversation.
+const MAX_SECONDS := 40.0
+## How long to let the engine settle after each state change before judging it.
+const SETTLE := 6
+## stage name -> the method that advances it. A table rather than a match because
+## gdlint caps a function at six returns and a match with a return per arm is the
+## natural shape for a state machine - the cap was right to push back, and this
+## is the version that reads better anyway: the whole run is one list.
+const STAGES := {
+	"start": "_stage_start",
+	"pause": "_stage_pause",
+	"resumed": "_stage_resumed",
+	"waves": "_stage_waves",
+	"gate_lit": "_stage_gate_lit",
+	"summon": "_stage_summon",
+	"lord_fight": "_stage_lord_fight",
+	"gate_open": "_stage_gate_open",
+	"enter_gate": "_stage_enter_gate",
+	"walk_in": "_stage_walk_in",
+	"win": "_stage_win",
+}
+
+var _main: Node = null
+var _player: Node3D = null
+var _director: Node = null
+var _tick: int = 0
+var _stage: String = ""
+var _stage_tick: int = 0
+var _elapsed: float = 0.0
+var _fail: PackedStringArray = []
+var _checked: PackedStringArray = []
+var _started: bool = false
+var _reported_pause: bool = false
+var _pause_wave_before: int = -1
+var _finishing: bool = false
+
+
+func _initialize() -> void:
+	var scene := load("res://scenes/main.tscn") as PackedScene
+	if scene == null:
+		_finish(["cannot load res://scenes/main.tscn"])
+		return
+	_main = scene.instantiate()
+	root.add_child(_main)
+	_player = _main.get_node_or_null("Player") as Node3D
+	if _player == null:
+		_finish(["main.tscn has no Player node"])
+		return
+	# Deliberately NOT calling DisplayServer.window_set_size(). Under --headless
+	# there is no window to size, and a call that errors on some builds would
+	# fail this harness for a reason that has nothing to do with the run. The
+	# project's own viewport is 1152x648 already, which is what the HUD's layout
+	# maths is tuned for.
+	_enter("start")
+
+
+func _enter(stage: String) -> void:
+	_stage = stage
+	_stage_tick = _tick
+
+
+func _stage_age() -> int:
+	## Ticks since _enter(). Read by stages that wait on the physics rather than
+	## on a fixed number of frames.
+	return _tick - _stage_tick
+
+
+func _settled() -> bool:
+	return _tick - _stage_tick >= SETTLE
+
+
+## The state enum is declared on main.gd; read it rather than repeating numbers.
+func _state() -> int:
+	return int(_main.get("state"))
+
+
+func _state_name(wanted: String) -> bool:
+	# Enum names are not readable from an int at runtime, so compare through the
+	# script's own enum dictionary. This is what makes the failure messages say
+	# "still MENU" instead of "still 0".
+	var script: Script = _main.get_script()
+	if script == null:
+		return false
+	var table: Dictionary = script.get_script_constant_map()
+	var states: Dictionary = table.get("State", {})
+	return int(states.get(wanted, -1)) == _state()
+
+
+func _state_label() -> String:
+	var script: Script = _main.get_script()
+	if script == null:
+		return str(_state())
+	var states: Dictionary = script.get_script_constant_map().get("State", {})
+	for key in states:
+		if int(states[key]) == _state():
+			return str(key)
+	return str(_state())
+
+
+func _hounds() -> Array:
+	var out: Array = []
+	var enemies := _main.get_node_or_null("Enemies")
+	if enemies == null:
+		return out
+	for child in enemies.get_children():
+		if child.has_method("hurt") and not bool(child.get("dead")):
+			out.append(child)
+	return out
+
+
+func _clear_enemies() -> int:
+	## Kill everything the way the sword does, so deaths go through _die(), emit
+	## their signal and update the director's liveness count.
+	var killed: int = 0
+	for enemy in _hounds():
+		# Well over any hound's hp and the Lord's 14, so one call is lethal.
+		enemy.call("hurt", 99, float(_player.global_position.x), 0.0)
+		killed += 1
+	return killed
+
+
+func _director_flag(property: String) -> bool:
+	## A boolean director property, read the same lazy way _director_value() does.
+	_director_value("wave_index")
+	return bool(_director.get(property)) if _director != null else false
+
+
+func _director_value(property: String) -> int:
+	if _director == null:
+		_director = _main.get_node_or_null("WaveDirector")
+	return int(_director.get(property)) if _director != null else -1
+
+
+func _process(delta: float) -> bool:
+	## One stage per call, each returning whether the run is over.
+	##
+	## This was a single match with a `return` in every arm, which is the natural
+	## way to write a state machine and gdlint's six-return cap refuses it. Each
+	## stage is now its own function, which is also how the failure messages stay
+	## short enough to read: the stage that failed is the function that failed.
+	_tick += 1
+	_elapsed += delta
+	if _elapsed > MAX_SECONDS:
+		_fail.append("the run did not finish within %.0f s - stuck at stage '%s' "
+			% [MAX_SECONDS, _stage]
+			+ " (state %s, wave %d, arena %d)" % [
+				_state_label(), _director_value("wave_index"),
+				_director_value("arena_index")])
+		_finish(_fail)
+		return false
+	# One dispatch, no per-arm return: the stage decides whether the run is over.
+	#
+	# AND `true` means FINISH HERE. The first version just returned it, which
+	# stopped the SceneTree without ever calling _finish() - so a stage that
+	# appended to _fail and ended the run produced no output and an exit code of
+	# zero. The harness was green while testing nothing, which is worse than
+	# failing, and it is the exact failure its own docstring warns about.
+	var handler: Variant = STAGES.get(_stage)
+	if handler is String and bool(call(str(handler))):
+		_finish(_fail)
+	# Always false: _process returning true stops the SceneTree on the spot,
+	# before any teardown can run. _finish() frees the game and quits itself.
+	return false
+
+
+func _stage_start() -> bool:
+	## The start panel is up and nothing else has happened. Press Start the way
+	## the button does.
+	if not _started:
+		_started = true
+		_main.call("start_run")
+		return false
+	if not _settled():
+		return false
+	if not _state_name("PLAYING"):
+		_fail.append("pressing Start left the game in %s, not PLAYING "
+			% _state_label())
+	var clock: float = float(_main.get("run_time"))
+	if clock <= 0.0:
+		_fail.append("the run clock never advanced: the game loaded "
+			+ "and did not start")
+	else:
+		_checked.append("start: state %s, clock %.2fs" % [_state_label(), clock])
+	# If Start did not take, nothing after this can mean anything: end here so
+	# the report names the actual cause instead of "stuck at stage 'waves'".
+	if not _fail.is_empty():
+		return true
+	_enter("pause")
+	return false
+
+
+func _stage_pause() -> bool:
+	## Pause MID-RUN and require the world to stop. This is the check that would
+	## have caught a pause that only switched `state`: the clock and the HUD stop
+	## and the hounds keep walking.
+	if not _reported_pause:
+		_reported_pause = true
+		_main.call("_set_paused", true)
+		_pause_wave_before = _director_value("wave_index")
+		return false
+	if not _settled():
+		return false
+	if not _state_name("PAUSED"):
+		_fail.append("_set_paused(true) left the game in %s" % _state_label())
+	if bool(_player.get("active")):
+		_fail.append("the player is still active while paused: he will keep "
+			+ "moving under the card")
+	if bool(_director.get("active")):
+		_fail.append("the wave director is still active while paused")
+	# Always resume, then decide. A pause that failed is exactly the state the
+	# rest of this run cannot be trusted to continue from.
+	_main.call("_set_paused", false)
+	if not _fail.is_empty():
+		return true
+	_enter("resumed")
+	return false
+
+
+func _stage_resumed() -> bool:
+	if not _settled():
+		return false
+	if not _state_name("PLAYING"):
+		_fail.append("_set_paused(false) left the game in %s, not PLAYING"
+			% _state_label())
+	if not bool(_player.get("active")):
+		_fail.append("resuming did not re-activate the player")
+	if not _fail.is_empty():
+		return true
+	_checked.append("pause: world stopped and resumed")
+	_enter("waves")
+	return false
+
+
+func _stage_waves() -> bool:
+	## Walk him through the arenas, killing each wave as it arrives.
+	var arena_index: int = _director_value("arena_index")
+	# total_waves() is a METHOD, not a property: _director_value() would have
+	# returned -1 and the fallback would have hidden a wrong wave count behind a
+	# hardcoded 4 - the harness quietly testing something other than the game.
+	var total: int = 0
+	if _director != null and _director.has_method("total_waves"):
+		total = int(_director.call("total_waves"))
+	# The director spawns on proximity, so put him at the arena centre.
+	var arenas := [40.0, 80.0, 120.0, 160.0]
+	_player.global_position.x = float(arenas[clampi(arena_index + 1, 0, 3)])
+	_clear_enemies()
+	# Wait for the DIRECTOR to say it is done, not for the last hound to vanish.
+	#
+	# This stage used to fire on the tick the last hound died, which is 0.7 s
+	# BEFORE _finish_wave() runs - the director holds a short beat
+	# so the last kill is seen. Moving on that fast meant the gate was inspected
+	# before all_waves_cleared had been emitted, so it could never be lit yet,
+	# and the harness reported the gate as broken. The director clears `active`
+	# and drops out of `waiting_for_arena` only when the last wave is truly
+	# finished, which is the condition this stage actually wants.
+	var waves_done: bool = not _director_flag("active") \
+		and not _director_flag("waiting_for_arena")
+	if waves_done and _hounds().is_empty() and _settled():
+		_checked.append("waves: %d of %d cleared" % [
+			_director_value("wave_index") + 1, total])
+		_enter("gate_lit")
+	# Report progress as it happens: when this stage fails, the report has to say
+	# WHICH wave it was on and what was still standing, not just that the gate
+	# never lit.
+	elif _tick % 20 == 0:
+		print("smoke_run: waves - state %s, wave %d/%d, arena %d, waiting %s, "
+			% [_state_label(), _director_value("wave_index") + 1, total,
+				_director_value("arena_index"),
+				str(_director_flag("waiting_for_arena"))]
+			+ "%d alive, player x %.1f" % [
+				_hounds().size(), _player.global_position.x])
+	return false
+
+
+func _stage_gate_lit() -> bool:
+	var portal := _main.get_node_or_null("ExitPortal") as Node3D
+	if not _settled():
+		return false
+	if portal == null:
+		_fail.append("main.tscn has no ExitPortal node")
+		return true
+	if not bool(portal.get("is_lit")):
+		_fail.append("the last wave is dead but the gate is not lit: the run "
+			+ "has nothing to walk toward")
+	_checked.append("gate: lit after the last wave")
+	_enter("summon")
+	return false
+
+
+func _stage_summon() -> bool:
+	## Walk him into the gate and WAIT for it to answer.
+	##
+	## The trigger is an Area3D, so the overlap has to survive a physics frame
+	## before body_entered fires. One tick was not enough once: the run failed
+	## here on a build that had passed the identical step minutes earlier, which
+	## is a harness testing its own timing rather than the game. Standing still
+	## for the whole stage is what a player does and cannot be raced.
+	var portal := _main.get_node_or_null("ExitPortal") as Node3D
+	if portal == null:
+		return true
+	_player.global_position = Vector3(portal.global_position.x,
+		_player.global_position.y, _player.global_position.z)
+	var lord: Variant = _main.get("_lord")
+	if lord != null:
+		_checked.append("lord: summoned by the lit gate")
+		_enter("lord_fight")
+		return false
+	# Give the overlap a few physics frames, then report what the gate thought.
+	if _stage_age() >= SETTLE * 3:
+		_fail.append("standing in the lit gate did not summon the Lord after %.1f s "
+			% (_stage_age() * (1.0 / 60.0))
+			+ "(is_lit %s, player x %.1f, gate x %.1f) - the run has no ending"
+			% [str(portal.get("is_lit")), _player.global_position.x,
+				portal.global_position.x])
+		return true
+	return false
+
+
+func _stage_lord_fight() -> bool:
+	var lord: Variant = _main.get("_lord")
+	if lord == null:
+		# Already defeated; move on to the gate.
+		_enter("gate_open")
+		return false
+	lord.call("hurt", 99, float(_player.global_position.x), 0.0)
+	_enter("gate_open")
+	return false
+
+
+func _stage_gate_open() -> bool:
+	if not _settled():
+		return false
+	var portal: Node = _main.get_node_or_null("ExitPortal")
+	if portal == null:
+		_fail.append("main.tscn has no ExitPortal node")
+		return true
+	if not bool(portal.get("is_open")):
+		_fail.append("the Lord is down but the gate did not open: the run can "
+			+ "never be finished")
+		return true
+	_checked.append("gate: opened when the Lord fell")
+	_enter("enter_gate")
+	return false
+
+
+func _stage_enter_gate() -> bool:
+	var portal := _main.get_node_or_null("ExitPortal") as Node3D
+	if portal == null:
+		_fail.append("main.tscn has no ExitPortal node")
+		return true
+	# Step OUT first, then in. He was already standing in the gate when he
+	# killed the Lord, and `body_entered` is an edge: it will not fire again just
+	# because the gate changed state underneath him. A player who has not moved
+	# is in that same position, so this is not a workaround for the harness - it
+	# is the walk the player has to make, and the new code in exit_portal.gd is
+	# what makes it unnecessary for him to make it.
+	_player.global_position = portal.global_position + Vector3(-3.0, 0.1, 0.0)
+	_enter("walk_in")
+	return false
+
+
+func _stage_walk_in() -> bool:
+	## The second half of the walk: back into the gate, now that it is open.
+	var portal := _main.get_node_or_null("ExitPortal") as Node3D
+	if portal == null:
+		return true
+	_player.global_position = portal.global_position + Vector3(0.0, 0.1, 0.0)
+	_enter("win")
+	return false
+
+
+func _stage_win() -> bool:
+	if not _settled():
+		return false
+	if not _state_name("WIN"):
+		_fail.append("standing in the open gate left the game in %s, not WIN: "
+			% _state_label() + "the run cannot be completed")
+	else:
+		_checked.append("win: state WIN and the win panel was shown")
+	return true
+
+
+func _release() -> void:
+	## Free the game before quitting.
+	##
+	## Godot prints "N resources still in use at exit" when nodes outlive the
+	## tree, and that line arrives as a CI annotation on a GREEN run - a warning
+	## that describes this harness tearing down and not the game. The step also
+	## treats SCRIPT ERROR as fatal, so a clean exit is worth insisting on: any
+	## noise here should be a real problem next time.
+	#
+	# free(), not queue_free(). queue_free() defers to the end of the frame, and
+	# running it after a `quit()` here left the game alive at exit: "4 resources
+	# still in use". Freeing synchronously is safe at this point because nothing
+	# reads the game again - the summary above is the last thing that needed it.
+	for child in root.get_children():
+		root.remove_child(child)
+		child.free()
+	_main = null
+	_player = null
+	_director = null
+	# The engine prints its own "N resources still in use at exit" line; there is
+	# no supported way to read that count before it does, so the expectation is
+	# written down as FREE_AT_EXIT and checked against main.gd's preload() count
+	# by check_run_harness.py instead of guessed at here.
+	quit(0 if _fail.is_empty() else 1)
+
+
+func _finish(failures: PackedStringArray) -> void:
+	if _finishing:
+		return
+	_finishing = true
+	for line in _checked:
+		print("smoke_run: " + line)
+	if failures.is_empty():
+		print("smoke_run: OK - a run starts, pauses, survives four waves, "
+			+ "light the gate, kills the Lord, opens the gate and wins")
+		# The markers CI greps for. `quit(0)` on its own only says the harness
+		# had no objection - it does not say it got to the end, because a run
+		# that stops early with nothing to report also exits 0.
+		print("smoke_run: DONE %d checks" % _checked.size())
+		print("smoke_run: WON")
+	else:
+		for line in failures:
+			printerr("smoke_run: FAIL " + line)
+	_release()

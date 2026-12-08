@@ -25,10 +25,17 @@ var _boss_bar: ProgressBar
 var _boss_caption: Label
 var _message_label: Label
 var _message_timer: float = 0.0
+## Hold the message clock while the world is paused. Set by main.gd through
+## set_time_frozen().
+var _message_frozen: bool = false
 
 var _start_panel: PanelContainer
 var _win_panel: PanelContainer
 var _dead_panel: PanelContainer
+## The pause card. It exists because R restarts mid-run and there was no way to
+## stop: a player who wanted to quit, alt-tab or just breathe had to either die
+## or throw the run away without meaning to.
+var _pause_panel: PanelContainer
 ## Each panel's full-screen centring wrapper. Hidden and shown WITH its panel:
 ## a wrapper is a Control filling the viewport, so hiding only the inner panel
 ## would leave an invisible overlay swallowing every click in the game.
@@ -49,6 +56,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	# The HUD keeps running while the world is paused - it is a CanvasLayer, not
+	# part of the world - so the message timer has to be stopped here or a line
+	# like "Hold the line." would expire behind the pause card and be gone the
+	# moment the player came back.
+	if _message_frozen:
+		return
 	if _message_timer > 0.0:
 		_message_timer -= delta
 		if _message_timer <= 0.0:
@@ -154,6 +167,12 @@ func _set_meter(bar: ProgressBar, fraction: float, tint: Color) -> void:
 	bar.modulate = tint if fraction >= 1.0 else dim
 
 
+func set_time_frozen(frozen: bool) -> void:
+	## Freeze the HUD's own clocks: the message timer here and the run clock that
+	## main.gd feeds. One call so a pause cannot stop one and not the other.
+	_message_frozen = frozen
+
+
 func show_message(text: String, duration: float = 3.0) -> void:
 	_message_label.text = text
 	_message_timer = duration
@@ -182,6 +201,19 @@ func show_win_panel(stats_text: String) -> void:
 	hide_panels()
 	_win_stats.text = stats_text
 	_reveal(_win_panel)
+
+
+func show_pause_panel() -> void:
+	## Deliberately does NOT call hide_panels(): pausing from inside a run has no
+	## other panel up, and clearing them would also hide the start card if the
+	## pause ever became reachable from the menu.
+	_reveal(_pause_panel)
+
+
+func hide_pause_panel() -> void:
+	var wrapper := _panel_wrappers.get(_pause_panel) as Control
+	if wrapper != null:
+		wrapper.hide()
 
 
 func show_dead_panel(stats_text: String) -> void:
@@ -327,10 +359,16 @@ func _build_help() -> void:
 		# Two spaces between verbs, not three: adding the pace key at the old
 		# spacing pushed the legend to 649 px inside a 700 px slot, and the one
 		# place this line may not go is off the right edge.
-		"A/D move  Ctrl run  RMB roll  Space jump  G leap  hold Q guard  "
-		+ "F swing  X sword  R restart",
+		#
+		# Esc joined it with the pause, and the line went to 670 px. Shortening
+		# "hold Q guard" to "hold Q" bought 46 of those, and the slot went 700 ->
+		# 736, which is everything up to the Best label at 760. "Esc/R" was the
+		# alternative and is worse: one column for two different verbs is the
+		# sort of shorthand that reads as one control doing two things.
+		"A/D move  Ctrl run  RMB roll  Space jump  G leap  hold Q  "
+		+ "F swing  X sword  Esc pause  R restart",
 		14, Vector2(16, 620), Color(0.62, 0.68, 0.78))
-	keys.size = Vector2(700, 20)
+	keys.size = Vector2(736, 20)
 	# Best run, clipped into its own slot so a long save string cannot collide
 	# with the control legend on a narrow window.
 	_best_label = _make_label("Best:  —", 13, Vector2(760, 621), Color(0.72, 0.74, 0.82))
@@ -457,3 +495,12 @@ func _build_panels() -> void:
 		"", "↻   Try Again  (R)", false)
 	_dead_panel = dead["panel"] as PanelContainer
 	_dead_stats = dead["body"] as Label
+
+	# The pause card. Esc both opens and closes it; R is the only way out of a
+	# run, so the card says so rather than making the player find out.
+	var paused := _make_panel(
+		"Paused",
+		"Esc  resume\nR  abandon this run and start a new floor\n\n"
+		+ "The clock is stopped, and so are the hounds.",
+		"▶   Resume  (Esc)", false)
+	_pause_panel = paused["panel"] as PanelContainer

@@ -11,7 +11,7 @@ extends Node3D
 ## is a 2D PNG billboard. Edit difficulty in the Inspector:
 ## souls_required, rock_count, souls_per_kill, max_sharpen_level, etc.
 
-enum State { MENU, PLAYING, WIN, DEAD }
+enum State { MENU, PLAYING, WIN, DEAD, PAUSED }
 
 
 ## The corridor. X is the level: four screens of 14 m, so about 56 m of run.
@@ -197,7 +197,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key := event as InputEventKey
 		if key.pressed and not key.echo:
-			if key.physical_keycode == KEY_R and state != State.MENU:
+			# Esc pauses and resumes. It is the first key anyone reaches for
+			# when a game will not let go of the screen, and there was no
+			# pause at all: Esc did nothing, alt-tab was the only exit, and R
+			# silently threw the run away.
+			if key.physical_keycode == KEY_ESCAPE and state == State.PLAYING:
+				_set_paused(true)
+			elif key.physical_keycode == KEY_ESCAPE and state == State.PAUSED:
+				_set_paused(false)
+			elif key.physical_keycode == KEY_R and state != State.MENU:
+				# R from the pause card is the honest way to abandon a run, so
+				# it unpauses first and starts clean.
+				if state == State.PAUSED:
+					_set_paused(false)
 				start_run()
 			# Enter starts a run from the menu. Space deliberately does NOT:
 			# it is jump, and a focused button would eat it.
@@ -217,8 +229,65 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # --- Run lifecycle --------------------------------------------------------
 
+func _set_paused(paused: bool) -> void:
+	## Stop the world, and stop it in ONE place.
+	##
+	## Pausing by switching `state` alone is not enough and would fail quietly in
+	## two ways: _process() gates run_time and the HUD on State.PLAYING, so the
+	## clock would stop, but the player, the hounds and the wave director all run
+	## their own _physics_process and none of them read `state`. The world would
+	## keep moving under a card that said it had stopped.
+	##
+	## Each of the four has an `active` flag already - the death path uses the
+	## same three - so this is the existing "stop everything" mechanism rather
+	## than a second one that could drift from it.
+	if paused:
+		if state != State.PLAYING:
+			return
+		state = State.PAUSED
+		player.active = false
+		player.is_paused = true
+		director.active = false
+		_freeze_enemies()
+		hud.show_pause_panel()
+		audio.set_paused(true)
+		hud.set_time_frozen(true)
+	else:
+		if state != State.PAUSED:
+			return
+		state = State.PLAYING
+		player.active = true
+		player.is_paused = false
+		# The director is re-armed, but it is NOT restarted: a room that was
+		# mid-spawn when the player paused must resume, not replay its first wave.
+		# Its own state machine is untouched by being switched off.
+		director.active = true
+		# Put the hounds back exactly as _freeze_enemies() left them: switched
+		# on, and pointed at the player again. A hound with no target keeps its
+		# `active` true and simply stands there, which looks like a hound that
+		# has stopped caring rather than a paused one that was resumed.
+		for child in enemies_node.get_children():
+			var enemy := child as Enemy
+			if enemy != null and not enemy.dead:
+				enemy.active = true
+				enemy.target = player
+		hud.hide_pause_panel()
+		audio.set_paused(false)
+		hud.set_time_frozen(false)
+
+
 func start_run() -> void:
 	get_viewport().gui_release_focus()
+	# A run can be started FROM the pause card, so every switch the pause turned
+	# off has to be turned back on here rather than only in _set_paused(false).
+	# Leaving them would start a run with the audio frozen and the HUD clocks
+	# stopped, which looks like the game has hung.
+	audio.set_paused(false)
+	hud.set_time_frozen(false)
+	hud.hide_pause_panel()
+	# reset_player() restores `active`; it knows nothing about the pause flag,
+	# and a run started from the pause card would freeze him on the spot.
+	player.is_paused = false
 	audio.play("click")
 	_clear_container(enemies_node)
 	_clear_container(pickups_node)

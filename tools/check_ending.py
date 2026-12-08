@@ -72,14 +72,45 @@ def main() -> int:
                         "has nowhere to live")
 
     # 2. two signals, chosen by state
-    entered = funcs(portal).get("_on_body_entered", "")
-    if "player_arrived.emit" not in entered:
+    #
+    # The branch lives in _announce(), which is called on the way in AND when
+    # the gate changes state under a player who is already inside. Looking only
+    # at _on_body_entered() now misses it.
+    emitted = portal
+    if "player_arrived.emit" not in emitted:
         problems.append("exit_portal.gd never emits player_arrived: nothing "
                         "would summon the Lord")
-    if "is_open" not in entered or "is_lit" not in entered:
-        problems.append("exit_portal.gd _on_body_entered() does not branch on "
-                        "is_open/is_lit, so one gate state is being treated as "
-                        "another")
+    if "func _announce" not in portal:
+        problems.append("exit_portal.gd has no _announce(): the gate can only "
+                        "react to someone walking through its edge, so a state "
+                        "change while the player is inside goes unannounced")
+    else:
+        announce = funcs(portal).get("_announce", "")
+        if "is_open" not in announce or "is_lit" not in announce:
+            problems.append("exit_portal.gd _announce() does not branch on "
+                            "is_open/is_lit, so one gate state is being treated "
+                            "as another")
+    entered = funcs(portal).get("_on_body_entered", "")
+    if "_announce()" not in entered:
+        problems.append("exit_portal.gd _on_body_entered() does not call "
+                        "_announce(): walking into the gate does nothing")
+
+    # 2b. the gate must re-announce when it changes UNDER the player.
+    #
+    # body_entered is an edge. The player who kills the Lord is standing in the
+    # gate, and the gate opens underneath him: the edge fired long ago, so
+    # nothing announced the win and NO amount of standing there would finish the
+    # run. Found by smoke_run.gd, which reached the open gate and the Lord was
+    # dead and the state stayed PLAYING.
+    opened = funcs(portal).get("open_portal", "")
+    if "body_exited" not in portal:
+        problems.append("exit_portal.gd never connects body_exited, so it cannot "
+                        "know whether the player is inside the gate")
+    if "_announce" not in opened:
+        problems.append("exit_portal.gd open_portal() does not re-announce: a "
+                        "player already standing in the gate when the Lord falls "
+                        "can never finish the run, because body_entered fires "
+                        "only on the way in and it already fired")
 
     # 3. the win must require an OPEN gate
     win = fn.get("_on_portal_entered", "")
@@ -108,12 +139,33 @@ def main() -> int:
     if "PHASE_CUTS" not in lord:
         problems.append("lord.gd has no phases: the fight has one note")
 
+    # 5. the DOCS must describe that ending too
+    #
+    # Three separate places said the gate opens when the last hound falls,
+    # which was true before the Lord existed and is now the opposite of the
+    # design: the gate LIGHTS on the last hound and OPENS on his death. A
+    # player reading the README would be told the wrong objective.
+    stale = [
+        "opens when the last hound falls",
+        "opens when the last of them falls",
+        "the gate opens when the last hound",
+        "opens on the last kill",
+        "the last hound of the last wave dies, the gate opens",
+    ]
+    for doc in (ROOT / "README.md", ROOT / "DESIGN.md"):
+        text = doc.read_text()
+        for phrase in stale:
+            if phrase in text:
+                problems.append(f"{doc.name} says '{phrase}', but the gate does "
+                                f"not open on the last hound - it lights, and "
+                                f"the Lord's death opens it")
+
     if problems:
         for p in problems:
             print(f"FAIL {p}")
         return 1
-    print("check_ending: the gate summons the Lord, only his death opens it, "
-          "and only an open gate wins")
+    print("check_ending: the gate lights on the last hound, summons the Lord, "
+          "opens only on his death, wins only when entered, and the docs agree")
     return 0
 
 

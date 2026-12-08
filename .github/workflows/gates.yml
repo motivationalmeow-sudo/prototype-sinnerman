@@ -79,13 +79,26 @@ jobs:
       - name: Every script must parse
         run: |
           fail=0
-          for f in scripts/*.gd; do
+          # scripts/ AND tools/. The tools are run by this job - smoke_run.gd and
+          # smoke_animation.gd are executed by the steps below - and they were
+          # never parsed, so a harness with a syntax error reached the runner as
+          # an opaque "exited 1". It cost a round trip to find out that
+          # `is not null` is not GDScript; the engine said so on line one.
+          for f in scripts/*.gd tools/*.gd; do
             if ! godot --headless --path . --check-only --script "$f" 2>&1 | tee /tmp/out.txt; then
               echo "::error file=$f::does not parse"
               fail=1
             fi
+            # Annotate the ENGINE's own message, not just the word "parse
+            # error". The generic version cost a full round trip: the runner said
+            # tools/smoke_run.gd had a parse error, and the message that would
+            # have named the line and the reason was sitting in the log the
+            # reader cannot reach.
             if grep -q "SCRIPT ERROR\|Parse Error" /tmp/out.txt; then
-              echo "::error file=$f::parse error"
+              grep -E "SCRIPT ERROR|Parse Error|at:" /tmp/out.txt | head -4 | \
+                while IFS= read -r line; do
+                  echo "::error file=$f::${line//\%/\%25}"
+                done
               fail=1
             fi
           done
@@ -116,6 +129,61 @@ jobs:
             exit 1
           fi
           echo "no shadowed names, no unused members, no parse errors on load"
+
+      # PLAY A RUN. Everything above loads, parses and drives the character's
+      # animations; none of it has ever finished a run, so the one claim the
+      # design rests on - four rooms, four waves, a gate that opens, an ending -
+      # was never checked by anything but a human. If a link in that chain
+      # breaks, every other gate stays green and the player is stuck.
+      - name: A run can be finished
+        run: |
+          set +e
+          timeout 180 godot --headless --path . --script tools/smoke_run.gd \
+            > /tmp/run.txt 2>&1
+          code=$?
+          cat /tmp/run.txt
+          # Every way this can fail has to arrive as an ANNOTATION. The job log
+          # lives on blob storage that the agent reading this repository cannot
+          # reach - the first version of this step failed with no annotation at
+          # all, which told us the exit code and nothing else. So: the harness's
+          # own FAIL lines, any engine error, and a tail of the output whenever
+          # the process still exits non-zero.
+          # "N resources still in use at exit" is expected here and is explained
+          # in smoke_run.gd: they are main.gd's preload() consts, which the
+          # script holds and a freed node cannot release. Filtered out so it does
+          # not arrive as an error annotation on every green run - this step's
+          # output has to stay worth reading.
+          grep -E "smoke_run: FAIL|SCRIPT ERROR|Parse Error|ERROR:" /tmp/run.txt \
+            | grep -v "resources still in use at exit" \
+            | head -20 | while IFS= read -r line; do
+              echo "::error title=run::${line//\%/\%25}"
+            done
+          # A SCRIPT ERROR is a failure even if the process exits 0, because the
+          # engine does not count errors as a non-zero exit. This is how a
+          # handler dispatched on the wrong object ran every tick for a whole
+          # build: 'Nonexistent function _stage_start' was printed, the call
+          # returned null, and the run looked stuck rather than broken.
+          if grep -q "SCRIPT ERROR" /tmp/run.txt; then
+            code=1
+          fi
+          # Reaching the end is a separate claim from having no objections.
+          # Exit 0 means the harness did not complain; these markers mean it got
+          # all the way to the win and can say how many checks it made.
+          if ! grep -q "smoke_run: WON" /tmp/run.txt; then
+            echo "::error title=run::the harness exited without reaching the win"
+            code=1
+          fi
+          if ! grep -qE "smoke_run: DONE [0-9]+ checks" /tmp/run.txt; then
+            echo "::error title=run::the harness printed no completion summary"
+            code=1
+          fi
+          if [ $code -ne 0 ] && ! grep -q "smoke_run: FAIL" /tmp/run.txt; then
+            echo "::error title=run::the harness exited $code without a FAIL line - last lines below"
+            tail -15 /tmp/run.txt | while IFS= read -r line; do
+              echo "::error title=run-output::${line//\%/\%25}"
+            done
+          fi
+          exit $code
 
       - name: Runtime smoke test
         run: |

@@ -16,6 +16,17 @@ extends RefCounted
 ## dark ground. This multiplies them back up so that "darker" costs the WORLD
 ## its light and not the silhouettes theirs.
 const KEY_LIFT: float = 1.35
+## Alpha for a character blinking through invulnerability: dim half the time,
+## full the other half of one cycle. The blink's PHASE is the caller's (it owns
+## the clock); its SHAPE is here, so the rate cannot drift between the player and
+## anything else that ever needs to blink.
+const BLINK_CYCLE: float = 0.16
+const BLINK_DIM: float = 0.4
+
+
+static func blink_alpha(elapsed: float) -> float:
+	return BLINK_DIM if fmod(elapsed, BLINK_CYCLE) < BLINK_CYCLE * 0.5 else 1.0
+
 
 static func set_alpha(target: Object, alpha: float) -> void:
 	## `Object`, not `CanvasItem`: every billboard in this game is a Sprite3D,

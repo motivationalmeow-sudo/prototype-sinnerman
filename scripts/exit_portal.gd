@@ -26,6 +26,13 @@ var is_open: bool = false
 var is_lit: bool = false
 
 var _time: float = 0.0
+## Whether the player is inside the gate RIGHT NOW. `body_entered` is an edge:
+## it fires once on the way in and never again. The gate opens when the Lord
+## falls, and the player who killed him is usually standing in it - so the edge
+## had already passed by the time there was anything to enter, and no amount of
+## standing there would ever finish the run. See _process().
+var _player_inside: bool = false
+var _win_announced: bool = false
 
 @onready var sprite: Sprite3D = $Sprite
 @onready var light: OmniLight3D = $Light
@@ -34,12 +41,14 @@ var _time: float = 0.0
 
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
+	body_exited.connect(_on_body_exited)
 	set_closed()
 
 
 func set_closed() -> void:
 	is_open = false
 	is_lit = false
+	_win_announced = false
 	if sprite != null:
 		sprite.texture = TEX_CLOSED
 		sprite.modulate = Color(0.8, 0.82, 0.92, 1.0)
@@ -54,6 +63,7 @@ func set_closed() -> void:
 func set_lit() -> void:
 	## Awake, not open. Visibly warmer than shut and visibly barer than open, so
 	## the player can read three states from across the arena without a legend.
+	_win_announced = false
 	is_open = false
 	is_lit = true
 	if sprite != null:
@@ -67,11 +77,38 @@ func set_lit() -> void:
 	if label != null:
 		label.text = "SOMETHING IS BEHIND IT"
 		label.modulate = Color(1.0, 0.72, 0.86, 1.0)
+	# He may already be standing in it when it lights: that is a summons too.
+	_announce()
+
+
+func _on_body_exited(body: Node3D) -> void:
+	if body is Player:
+		_player_inside = false
+
+
+func _announce() -> void:
+	## What being inside the gate means RIGHT NOW. Called on the way in, and
+	## again whenever the gate changes state, because the gate can change while
+	## the player is already standing in it.
+	if not (is_lit or is_open) or not _player_inside:
+		return
+	if is_open:
+		if _win_announced:
+			return
+		_win_announced = true
+		player_entered.emit()
+	else:
+		player_arrived.emit()
 
 
 func open_portal() -> void:
 	is_open = true
 	is_lit = false
+	# The player is usually standing right here - he killed the Lord from
+	# inside the gate. `body_entered` fired minutes ago, so if the gate only
+	# announced the win on that edge there would be no way to finish the run
+	# except stepping out and back in, which nothing tells the player to do.
+	_announce()
 	if sprite != null:
 		sprite.texture = TEX_OPEN
 		sprite.modulate = Color(1, 1, 1, 1)
@@ -100,9 +137,7 @@ func _on_body_entered(body: Node3D) -> void:
 	## Two different events, deliberately: a LIT gate is a summons and an OPEN
 	## gate is the exit. Emitting the same signal for both is how walking into
 	## the gate would have ended the run the moment the Lord appeared.
-	if not (is_lit or is_open) or not body is Player:
+	if not body is Player:
 		return
-	if is_open:
-		player_entered.emit()
-	else:
-		player_arrived.emit()
+	_player_inside = true
+	_announce()
