@@ -48,8 +48,12 @@ LINKS = {
         r'if bool\(_director\.get\("active"\)\):',
     "resumes back into PLAYING":
         r'_state_name\("PLAYING"\)',
-    "clears every wave, not some":
-        r'_director_value\("wave_index"\) >= total - 1',
+    # Stronger than "the counter reached the last wave": the director must say
+    # it finished. Counting kills was not enough - it moved on 0.7 s before the
+    # director emitted all_waves_cleared, so the gate was judged too early and
+    # reported broken while it was fine.
+    "clears every wave and waits for the director to finish":
+        r'not _director_flag\("active"\)[^\n]*\n[^\n]*not _director_flag\("waiting_for_arena"\)',
     "requires the gate to light when the last wave dies":
         r'bool\(portal\.get\("is_lit"\)\)',
     "requires the lit gate to summon the Lord":

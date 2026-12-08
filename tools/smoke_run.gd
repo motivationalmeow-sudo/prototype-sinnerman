@@ -273,8 +273,18 @@ func _stage_waves() -> bool:
 	var arenas := [40.0, 80.0, 120.0, 160.0]
 	_player.global_position.x = float(arenas[clampi(arena_index + 1, 0, 3)])
 	_clear_enemies()
-	if _director_value("wave_index") >= total - 1 and _hounds().is_empty() \
-			and _settled():
+	# Wait for the DIRECTOR to say it is done, not for the last hound to vanish.
+	#
+	# This stage used to fire on the tick the last hound died, which is 0.7 s
+	# BEFORE _finish_wave() runs - the director holds a short beat
+	# so the last kill is seen. Moving on that fast meant the gate was inspected
+	# before all_waves_cleared had been emitted, so it could never be lit yet,
+	# and the harness reported the gate as broken. The director clears `active`
+	# and drops out of `waiting_for_arena` only when the last wave is truly
+	# finished, which is the condition this stage actually wants.
+	var waves_done: bool = not _director_flag("active") \
+		and not _director_flag("waiting_for_arena")
+	if waves_done and _hounds().is_empty() and _settled():
 		_checked.append("waves: %d of %d cleared" % [
 			_director_value("wave_index") + 1, total])
 		_enter("gate_lit")
