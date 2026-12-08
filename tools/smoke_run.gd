@@ -172,9 +172,9 @@ func _process(delta: float) -> bool:
 				_director_value("arena_index")])
 		return true
 	# One dispatch, no per-arm return: the stage decides whether the run is over.
-	var handler := STAGES.get(_stage)
+	var handler: Variant = STAGES.get(_stage)
 	if handler is String:
-		return bool(_main.call(handler))
+		return bool(_main.call(str(handler)))
 	return true
 
 
@@ -285,7 +285,7 @@ func _stage_summon() -> bool:
 
 
 func _stage_lord_fight() -> bool:
-	var lord := _main.get("_lord")
+	var lord: Variant = _main.get("_lord")
 	if lord == null:
 		# Already defeated; move on to the gate.
 		_enter("gate_open")
@@ -298,7 +298,7 @@ func _stage_lord_fight() -> bool:
 func _stage_gate_open() -> bool:
 	if not _settled():
 		return false
-	var portal := _main.get_node_or_null("ExitPortal")
+	var portal: Node = _main.get_node_or_null("ExitPortal")
 	if portal != null and not bool(portal.get("is_open")):
 		_fail.append("the Lord is down but the gate did not open: the run can "
 			+ "never be finished")
