@@ -33,6 +33,24 @@ extends StaticBody3D
 ## between them is what makes a box read as stone.
 const LIP_HEIGHT: float = 0.05
 const UNDER_HEIGHT: float = 0.16
+## How far the lip and the underside are pulled inside the block's own faces, in
+## metres. They are inset on every vertical face they touch.
+##
+## This is not tidiness, it is the "shaking platforms" bug. The lip sits on the
+## top face with the SAME x extents as the body and its top surface at exactly
+## the same height, so each platform drew two horizontal faces in one plane,
+## one unshaded pale and one shaded stone, at identical depth and with nearly
+## identical depth-buffer values. The gl-compatibility renderer has no
+## per-triangle depth bias to fall back on, so which of the two won was decided
+## by rounding on a value that changes as the camera pans: the strip along the
+## top edge flipped between pale and dark as the world slid, and a still
+## platform read as vibrating.
+##
+## The same was true of the lip's own front and back faces against the body's,
+## and again along the underside. Insetting by a millimetre or two in each
+## direction leaves one surface alone at each plane; at this scale it is
+## invisible and the edges still read as edges.
+const TRIM_INSET: float = 0.006
 
 
 @export var size: Vector3 = Vector3(4.0, 1.2, 1.2):
@@ -118,20 +136,27 @@ func _apply_trim(visual: Node3D) -> void:
 	# Resolved from the block, not from `visual`. A lookup made on a child node
 	# reads as root-relative to validate_project.py, and a path only the engine
 	# can resolve is a path no gate is able to check.
+	# Every trim surface stops TRIM_INSET short of the plane it would otherwise
+	# share with the body. Both x and z are inset, not just x: the lip drew its
+	# front and back faces in the same planes as the visual slab's, which is a
+	# second coplanar pair for the same reason as the top.
+	var trim_w: float = maxf(0.001, size.x - TRIM_INSET * 2.0)
+	var trim_d: float = maxf(0.001, visual_size_z - TRIM_INSET * 2.0)
 	var lip := get_node_or_null("Visual/Lip") as MeshInstance3D
 	if lip != null:
 		var lip_mesh := lip.mesh as BoxMesh
 		if lip_mesh != null:
-			lip_mesh.size = Vector3(size.x, LIP_HEIGHT, visual_size_z)
+			lip_mesh.size = Vector3(trim_w, LIP_HEIGHT, trim_d)
 		# Sunk half its own height into the top face, so it reads as a
-		# highlight on the edge rather than a separate slab resting on it.
-		lip.position = Vector3(0.0, size.y * 0.5 - LIP_HEIGHT * 0.5, 0.0)
+		# highlight on the edge rather than a separate slab resting on it -
+		# and a further TRIM_INSET, so its top face is not the block's top face.
+		lip.position = Vector3(0.0, size.y * 0.5 - LIP_HEIGHT * 0.5 - TRIM_INSET, 0.0)
 	var under := get_node_or_null("Visual/Under") as MeshInstance3D
 	if under != null:
 		var under_mesh := under.mesh as BoxMesh
 		if under_mesh != null:
-			under_mesh.size = Vector3(size.x, UNDER_HEIGHT, visual_size_z)
-		under.position = Vector3(0.0, -size.y * 0.5 + UNDER_HEIGHT * 0.5, 0.0)
+			under_mesh.size = Vector3(trim_w, UNDER_HEIGHT, trim_d)
+		under.position = Vector3(0.0, -size.y * 0.5 + UNDER_HEIGHT * 0.5 + TRIM_INSET, 0.0)
 
 
 func _apply_visibility() -> void:

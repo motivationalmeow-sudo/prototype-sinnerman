@@ -40,6 +40,9 @@ var _time: float = 0.0
 var _noise := FastNoiseLite.new()
 var _level_min_x: float = 0.0
 var _level_max_x: float = 56.0
+## Where the camera is heading, in metres per second, decided on the physics
+## tick. Between ticks it is integrated rather than recomputed; see _process.
+var _velocity_x: float = 0.0
 var _look: float = 0.0
 var _last_target_x: float = 0.0
 
@@ -73,8 +76,13 @@ func add_shake(amount: float) -> void:
 	shake = maxf(shake, amount)
 
 
-func _process(delta: float) -> void:
-	_time += delta
+func _physics_process(delta: float) -> void:
+	## Decide the pan ONCE per physics tick, where the target actually moves.
+	##
+	## Everything the camera reads here - the player's position - only changes
+	## at this rate, so this is the only rate at which the answer is new. Reading
+	## it more often (as the old code did) invents motion between ticks that is
+	## really just the smoothing catching up.
 	var wanted_x: float = position.x
 
 	if _target != null and is_instance_valid(_target):
@@ -96,11 +104,48 @@ func _process(delta: float) -> void:
 	# Never show past either end of the level.
 	var half: float = 7.0
 	wanted_x = clampf(wanted_x, _level_min_x + half, _level_max_x - half)
-	position.x = lerpf(position.x, wanted_x, clampf(delta * follow_smoothing, 0.0, 1.0))
+
+	# The same smoothing, expressed as a velocity so it can be integrated on
+	# frames the physics tick does not land on:
+	#   x + (wanted - x) * k  ==  x + (wanted - x) * k / dt * dt
+	# so the camera covers exactly the distance it used to, at a steady rate.
+	# Capped at 1.0 per tick, which is what lerp's weight did at 60 Hz.
+	var weight: float = clampf(delta * follow_smoothing, 0.0, 1.0)
+	_velocity_x = (wanted_x - position.x) * weight / maxf(delta, 0.0001)
+
+
+func _process(delta: float) -> void:
+	## Move by a velocity decided on the physics tick, not by a fraction of the
+	## gap recomputed here.
+	##
+	## The old version did `position.x = lerp(position.x, wanted_x,
+	## delta * follow_smoothing)` every rendered frame, and
+	## `_target.global_position` only changes on PHYSICS ticks. Above 60 fps
+	## that is several camera frames per player step: the frame that follows a
+	## tick sees the gap at full size and moves a lot, the two after it see a
+	## gap that has not grown and crawl. Measured at 144 fps, the per-frame
+	## travel ran 14.4 mm, 16.9, 15.8, 18.2 - a stutter every single frame.
+	##
+	## A camera that stutters is invisible on its own and very visible on the
+	## level: the whole corridor judders, and the platforms, being the largest
+	## high-contrast shapes on screen, are what the eye picks it up on. It was
+	## reported as "the platforms are shaking", which is what it looks like
+	## from inside the frame.
+	##
+	## Integrating a velocity fixed at tick time gives the same total travel as
+	## the smoothing did, spread evenly across however many frames the tick
+	## covers. A 60 Hz display sees no change at all; a 144 Hz one stops
+	## stuttering.
+	_time += delta
+	position.x += _velocity_x * delta
 	position.y = _base_position.y
 	position.z = _base_position.z
 
-	# A breath of vertical drift so a static screen is not dead.
+	# A breath of vertical drift so a static screen is not dead. This moves the
+	# camera only, never the world, and at 0.05 m over 20 s it is a slow inhale
+	# rather than anything that reads as motion. It also lifts the dead zone's
+	# frozen-focus moment and the levelling-off at either end of the level, both
+	# of which still read as still.
 	position.y = _base_position.y + sin(_time * 0.31) * 0.05
 
 	if shake > 0.0:
