@@ -160,6 +160,17 @@ jobs:
           if grep -q "SCRIPT ERROR" /tmp/run.txt; then
             code=1
           fi
+          # Reaching the end is a separate claim from having no objections.
+          # Exit 0 means the harness did not complain; these markers mean it got
+          # all the way to the win and can say how many checks it made.
+          if ! grep -q "smoke_run: WON" /tmp/run.txt; then
+            echo "::error title=run::the harness exited without reaching the win"
+            code=1
+          fi
+          if ! grep -qE "smoke_run: DONE [0-9]+ checks" /tmp/run.txt; then
+            echo "::error title=run::the harness printed no completion summary"
+            code=1
+          fi
           if [ $code -ne 0 ] && ! grep -q "smoke_run: FAIL" /tmp/run.txt; then
             echo "::error title=run::the harness exited $code without a FAIL line - last lines below"
             tail -15 /tmp/run.txt | while IFS= read -r line; do

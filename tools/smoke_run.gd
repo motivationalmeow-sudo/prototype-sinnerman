@@ -70,6 +70,7 @@ var _checked: PackedStringArray = []
 var _started: bool = false
 var _reported_pause: bool = false
 var _pause_wave_before: int = -1
+var _finishing: bool = false
 
 
 func _initialize() -> void:
@@ -178,7 +179,7 @@ func _process(delta: float) -> bool:
 				_state_label(), _director_value("wave_index"),
 				_director_value("arena_index")])
 		_finish(_fail)
-		return true
+		return false
 	# One dispatch, no per-arm return: the stage decides whether the run is over.
 	#
 	# AND `true` means FINISH HERE. The first version just returned it, which
@@ -189,7 +190,9 @@ func _process(delta: float) -> bool:
 	var handler: Variant = STAGES.get(_stage)
 	if handler is String and bool(call(str(handler))):
 		_finish(_fail)
-		return true
+	# Always false: _process returning true stops the SceneTree on the spot,
+	# before an awaited teardown can run. _finish() quits the tree itself, after
+	# freeing the game.
 	return false
 
 
@@ -393,16 +396,36 @@ func _stage_win() -> bool:
 	return true
 
 
+func _release() -> void:
+	## Free the game before quitting.
+	##
+	## Godot prints "N resources still in use at exit" when nodes outlive the
+	## tree, and that line arrives as a CI annotation on a GREEN run - a warning
+	## that describes this harness tearing down and not the game. The step also
+	## treats SCRIPT ERROR as fatal, so a clean exit is worth insisting on: any
+	## noise here should be a real problem next time.
+	for child in root.get_children():
+		child.queue_free()
+	# One more frame so the frees actually happen before quit() takes the tree.
+	await process_frame
+	quit(0 if _fail.is_empty() else 1)
+
+
 func _finish(failures: PackedStringArray) -> void:
-	if failures.is_empty():
-		for line in _checked:
-			print("smoke_run: " + line)
-		print("smoke_run: OK - a run starts, pauses, survives four waves, "
-			+ "light the gate, kills the Lord, opens the gate and wins")
-		quit(0)
+	if _finishing:
 		return
+	_finishing = true
 	for line in _checked:
 		print("smoke_run: " + line)
-	for line in failures:
-		printerr("smoke_run: FAIL " + line)
-	quit(1)
+	if failures.is_empty():
+		print("smoke_run: OK - a run starts, pauses, survives four waves, "
+			+ "light the gate, kills the Lord, opens the gate and wins")
+		# The markers CI greps for. `quit(0)` on its own only says the harness
+		# had no objection - it does not say it got to the end, because a run
+		# that stops early with nothing to report also exits 0.
+		print("smoke_run: DONE %d checks" % _checked.size())
+		print("smoke_run: WON")
+	else:
+		for line in failures:
+			printerr("smoke_run: FAIL " + line)
+	_release()
