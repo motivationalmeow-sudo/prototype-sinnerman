@@ -10,7 +10,8 @@ player. Nothing marks it as decor, so it looks like unexplained geometry rather
 than a lighting accident.
 
 Two things keep that from shipping:
-  * scripts/level.gd holds every shard at a fixed X clear of all halos.
+  * scripts/level.gd holds every shard at a fixed X clear of all halos, and
+    each authored shard rests on the floor profile instead of floating.
   * main.gd asks level.decor_clear_of_light() before accepting a rubble spot.
 This gate proves both, and that the halo numbers the level reasons about still
 match the values in scenes/pickup.tscn.
@@ -139,14 +140,20 @@ def main() -> int:
           f"{len(lights)} pickups, {len(shards)} shards")
 
     worst = math.inf
-    for x, y, _height in shards:
+    for x, y, height in shards:
         gap = clearance(x, y, -1.2)
         worst = min(worst, gap)
         if gap <= halo_range:
             problems.append(
                 f"shard at x={x:.1f} y={y:.2f} is {gap:.2f} m from a halo "
                 f"(range {halo_range:.1f} m) - it will glow cyan")
-    print(f"  fixed shards: closest {worst:.2f} m from a halo")
+        shard_base = y - height * 0.5
+        ground = ground_at(x)
+        if abs(shard_base - ground) > 0.15:
+            problems.append(
+                f"shard at x={x:.1f} has base y={shard_base:.2f}, but its "
+                f"platform is y={ground:.2f}: it appears to float or sink")
+    print(f"  fixed shards: closest {worst:.2f} m from a halo; bases checked")
 
     # A run spawns only souls_required souls (one guaranteed per zone, the rest
     # drawn at random) plus heart_count hearts - NOT every entry in SOUL_SPOTS,
