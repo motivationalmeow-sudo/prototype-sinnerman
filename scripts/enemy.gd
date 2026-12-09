@@ -69,6 +69,7 @@ var _wobble_phase: float = 0.0
 var _hop_cooldown: float = 0.0
 var _stagger_side: float = 1.0
 var _stagger_squash: float = 0.0
+var _silhouette_scale := Vector3.ONE
 var _tell_ring: MeshInstance3D
 var _tell_material: StandardMaterial3D
 ## Whether the billboard is MIRRORED. The strip is drawn facing LEFT, so
@@ -90,6 +91,13 @@ func _ready() -> void:
 	_wobble_phase = randf_range(0.0, TAU)
 	if sprite != null:
 		SpriteTint.set_key_lift(sprite)
+		# Swift hounds are lean and tall; ordinary ones get small chunky variants.
+		# Shape variation survives the billboard animation and improves pack reads.
+		if speed_multiplier > 1.1:
+			_silhouette_scale = Vector3(0.88, 1.14, 1.0)
+		else:
+			_silhouette_scale = Vector3(1.08, 0.94, 1.0) if randf() < 0.38 else Vector3.ONE
+		sprite.scale = _silhouette_scale
 		sprite.flip_h = _mirrored
 	if eyes != null:
 		eyes.light_color = eye_color
@@ -169,7 +177,7 @@ func _die() -> void:
 	var tween := create_tween()
 	tween.tween_property(self, "rotation:z", PI * 0.5, 0.35)
 	if sprite != null:
-		tween.parallel().tween_property(sprite, "scale", Vector3(1.18, 0.72, 1.0), 0.28)
+		tween.parallel().tween_property(sprite, "scale", _silhouette_scale * Vector3(1.18, 0.72, 1.0), 0.28)
 		var death_tint := create_tween()
 		death_tint.tween_property(sprite, "modulate", Color(0.48, 0.52, 0.62, 1.0), 0.28)
 	tween.tween_interval(0.25)
@@ -329,7 +337,7 @@ func _physics_process(delta: float) -> void:
 			# from the longer side-fall used on defeat.
 			sprite.rotation.z = sin(Time.get_ticks_msec() * 0.03) * 0.12 \
 				+ _stagger_side * 0.11 * _stagger_squash
-			sprite.scale = Vector3(1.0 + _stagger_squash * 0.12,
+			sprite.scale = _silhouette_scale * Vector3(1.0 + _stagger_squash * 0.12,
 				1.0 - _stagger_squash * 0.14, 1.0)
 		if smoke != null:
 			smoke.emitting = false
@@ -440,7 +448,7 @@ func _physics_process(delta: float) -> void:
 		# running, not of turning round: declare it at the level that uses it.
 		var trot: float = absf(sin(Time.get_ticks_msec() * 0.014)) * 0.06
 		sprite.position.y = SPRITE_BASE_Y + trot
-		sprite.scale = Vector3(1.0 - trot * 0.5, 1.0 + trot, 1.0)
+		sprite.scale = _silhouette_scale * Vector3(1.0 - trot * 0.5, 1.0 + trot, 1.0)
 
 	# The telegraph, made visible: crouch low and flare the eyes. This has to be
 	# readable at a glance from across the arena, because it is the one cue the

@@ -1,0 +1,19 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/art_gallery.gd" id="1"]
+
+[sub_resource type="Environment" id="GalleryEnvironment"]
+background_mode = 1
+background_color = Color(0.012, 0.018, 0.035, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.58, 0.68, 0.82, 1)
+ambient_light_energy = 0.8
+
+[node name="ArtGallery" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("GalleryEnvironment")
+
+[node name="Gallery" type="Node3D" parent="."]
+script = ExtResource("1")
+script = ExtResource("1")

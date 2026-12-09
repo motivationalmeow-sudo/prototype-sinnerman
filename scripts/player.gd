@@ -321,6 +321,7 @@ var _presentation := PlayerPresentation.new()
 
 
 func _ready() -> void:
+	add_to_group("players")
 	current_hp = max_hp
 	health_changed.emit(current_hp, max_hp)
 	_setup_character()

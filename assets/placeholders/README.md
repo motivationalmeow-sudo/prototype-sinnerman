@@ -32,3 +32,16 @@ basename. The audio manager skips missing files, but the `tools/check_audio.py`
 check expects the complete set.
 
 For a full list of uses and visual constraints, see [`../README.md`](../README.md).
+
+## In-game art review
+
+Launch the standalone gallery scene after replacing assets to inspect the main
+sprites, animation strips, and environment textures together:
+
+```sh
+godot --path . scenes/art_gallery.tscn
+```
+
+It cycles the included idle/run strips and returns to the game with **Esc**.
+Check that silhouettes remain readable at the displayed scale, frames align
+without jitter, and textures retain transparency and seamless tiling.

@@ -33,6 +33,8 @@ var _time: float = 0.0
 ## standing there would ever finish the run. See _process().
 var _player_inside: bool = false
 var _win_announced: bool = false
+var _rune_energy: float = 0.14
+var _rune_tint: Color = Color(0.34, 0.43, 0.58)
 
 @onready var sprite: Sprite3D = $Sprite
 @onready var portal_material: ShaderMaterial = sprite.material_override as ShaderMaterial
@@ -56,7 +58,22 @@ func _set_surface(texture: Texture2D, distortion: float, energy: float) -> void:
 		portal_material.set_shader_parameter("energy", energy)
 
 
+func _set_rune_state(energy: float, tint: Color) -> void:
+	_rune_energy = energy
+	_rune_tint = tint
+	for rune_name in ["RuneLeft", "RuneRight", "CrownMark", "GroundRuneRing", "GroundRuneLeft", "GroundRuneRight"]:
+		var rune := get_node_or_null(rune_name) as MeshInstance3D
+		if rune == null:
+			continue
+		var material := rune.material_override as StandardMaterial3D
+		if material != null:
+			material.emission = tint
+			material.emission_energy_multiplier = energy
+			material.albedo_color = Color(tint, 0.58 if rune_name.begins_with("Ground") else 1.0)
+
+
 func set_closed() -> void:
+	_set_rune_state(0.12, Color(0.22, 0.31, 0.45))
 	is_open = false
 	is_lit = false
 	_win_announced = false
@@ -72,6 +89,7 @@ func set_closed() -> void:
 
 
 func set_lit() -> void:
+	_set_rune_state(0.72, Color(0.72, 0.38, 1.0))
 	## Awake, not open. Visibly warmer than shut and visibly barer than open, so
 	## the player can read three states from across the arena without a legend.
 	_win_announced = false
@@ -113,6 +131,7 @@ func _announce() -> void:
 
 
 func open_portal() -> void:
+	_set_rune_state(1.6, Color(0.28, 0.88, 1.0))
 	is_open = true
 	_play_opening_burst()
 	is_lit = false
@@ -165,6 +184,14 @@ func _process(delta: float) -> void:
 	_time += delta
 	if portal_material != null:
 		portal_material.set_shader_parameter("elapsed", _time)
+	var rune_pulse := 0.82 + sin(_time * (4.8 if is_open else 2.6)) * 0.18
+	for rune_name in ["RuneLeft", "RuneRight", "CrownMark", "GroundRuneRing", "GroundRuneLeft", "GroundRuneRight"]:
+		var rune := get_node_or_null(rune_name) as MeshInstance3D
+		if rune == null:
+			continue
+		var rune_material := rune.material_override as StandardMaterial3D
+		if rune_material != null:
+			rune_material.emission_energy_multiplier = _rune_energy * rune_pulse
 	if sprite != null:
 		var pulse: float = 1.0 + sin(_time * (4.5 if is_open else 1.8)) * 0.05
 		sprite.scale = Vector3(pulse, pulse, 1.0)
