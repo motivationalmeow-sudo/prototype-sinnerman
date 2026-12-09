@@ -382,6 +382,25 @@ func _spawn_water_splash() -> void:
 	splash.global_position = Vector3(player.global_position.x, Level.FALL_Y, player.global_position.z)
 	splash.emitting = true
 	get_tree().create_timer(0.9).timeout.connect(splash.queue_free)
+	var ripple := MeshInstance3D.new()
+	ripple.name = "WaterImpactRipple"
+	var ripple_mesh := TorusMesh.new()
+	ripple_mesh.inner_radius = 0.2
+	ripple_mesh.outer_radius = 0.24
+	ripple.mesh = ripple_mesh
+	var ripple_material := StandardMaterial3D.new()
+	ripple_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ripple_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ripple_material.albedo_color = Color(0.26, 0.82, 0.92, 0.65)
+	ripple_material.emission_enabled = true
+	ripple_material.emission = Color(0.08, 0.5, 0.65)
+	ripple.material_override = ripple_material
+	level.add_child(ripple)
+	ripple.global_position = Vector3(player.global_position.x, Level.FALL_Y + 0.015, player.global_position.z)
+	var ripple_tween := create_tween()
+	ripple_tween.parallel().tween_property(ripple, "scale", Vector3(5.0, 1.0, 5.0), 0.62)
+	ripple_tween.parallel().tween_property(ripple, "transparency", 1.0, 0.62)
+	ripple_tween.tween_callback(ripple.queue_free)
 
 
 func _on_fell_out_of_level() -> void:

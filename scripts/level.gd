@@ -111,6 +111,7 @@ func _ready() -> void:
 	_read_spots()
 	_build_bridges()
 	_build_region_ground_detail()
+	_build_arena_runes()
 	_build_props()
 	_build_region_landmarks()
 	_build_story_remnants()
@@ -149,6 +150,35 @@ func _build_region_landmarks() -> void:
 				_add_region_piece(landmark, _pillar_mesh(0.34, 4.6), primary, Vector3(-1.2, 2.3, 0))
 				_add_region_piece(landmark, _pillar_mesh(0.34, 4.6), primary, Vector3(1.2, 2.3, 0))
 				_add_region_piece(landmark, _beam_mesh(2.7, 0.28), primary.lightened(0.16), Vector3(0.0, 4.35, 0))
+		if zone == 0 or zone == 2:
+			_add_ambient_debris(landmark, primary)
+
+
+func _add_ambient_debris(parent: Node3D, tint: Color) -> void:
+	var debris := CPUParticles3D.new()
+	debris.name = "FallingRuinDust"
+	debris.position.y = 5.1
+	debris.amount = 3
+	debris.lifetime = 3.2
+	debris.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	debris.emission_box_extents = Vector3(1.0, 1.5, 0.12)
+	debris.direction = Vector3(0.05, -1.0, 0.0)
+	debris.spread = 9.0
+	debris.initial_velocity_min = 0.08
+	debris.initial_velocity_max = 0.28
+	debris.gravity = Vector3(0.0, -0.18, 0.0)
+	debris.scale_amount_min = 0.025
+	debris.scale_amount_max = 0.06
+	var fleck := BoxMesh.new()
+	fleck.size = Vector3(0.055, 0.075, 0.04)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color(tint, 0.52)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fleck.material = material
+	debris.mesh = fleck
+	parent.add_child(debris)
+	debris.emitting = true
 
 
 func _build_region_ground_detail() -> void:
@@ -189,6 +219,52 @@ func _build_region_ground_detail() -> void:
 			mark.position = Vector3(lerpf(x0, x1, fraction), top + 0.014, 0.24 if mark_index == 0 else 0.68)
 			mark.rotation.y = float(zone * 3 + mark_index) * 0.42
 			add_child(mark)
+		# A pair of hairline fractures adds wear without making the surface
+		# busy or suggesting a gap in the collision.
+		for crack_index in 2:
+			var crack := MeshInstance3D.new()
+			var crack_mesh := BoxMesh.new()
+			crack_mesh.size = Vector3(0.36 - float(crack_index) * 0.08, 0.012, 0.018)
+			crack.mesh = crack_mesh
+			var crack_material := StandardMaterial3D.new()
+			crack_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			crack_material.albedo_color = Color(0.045, 0.065, 0.085, 1.0)
+			crack.material_override = crack_material
+			crack.position = Vector3(x0 + (x1 - x0) * (0.46 + 0.025 * crack_index), top + 0.024, 0.43 + 0.08 * crack_index)
+			crack.rotation.y = 0.18 * (zone + crack_index + 1)
+			add_child(crack)
+
+
+func _build_arena_runes() -> void:
+	## Low-contrast circles under the arena arches give each fight space a
+	## readable boundary and tie the floor to the distant rune markers.
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color(0.11, 0.22, 0.31, 0.44)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.emission_enabled = true
+	material.emission = Color(0.025, 0.09, 0.14)
+	for arena_index in 3:
+		var x := 37.5 + float(arena_index) * 40.0
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 3.25
+		torus.outer_radius = 3.29
+		ring.mesh = torus
+		ring.material_override = material
+		ring.position = Vector3(x, ground_height_at(x) + 0.022, 0.45)
+		add_child(ring)
+		for rune_index in 4:
+			var rune := MeshInstance3D.new()
+			var mark := BoxMesh.new()
+			mark.size = Vector3(0.22, 0.014, 0.055)
+			rune.mesh = mark
+			rune.material_override = material
+			var angle := TAU * float(rune_index) / 4.0
+			rune.position = Vector3(x + cos(angle) * 3.0,
+				ground_height_at(x) + 0.032, 0.45 + sin(angle) * 0.8)
+			rune.rotation.y = angle
+			add_child(rune)
 
 
 func _build_portal_guide_lights() -> void:
@@ -336,7 +412,7 @@ func _build_props() -> void:
 		if x1 - x0 < 7.0:
 			continue
 		var prop := INTERACTIVE_PROP_SCRIPT.new() as InteractiveProp
-		prop.kind = index % 3
+		prop.kind = (index % 3) as InteractiveProp.Kind
 		var region := zone_at((x0 + x1) * 0.5)
 		match prop.kind:
 			InteractiveProp.Kind.GRASS:

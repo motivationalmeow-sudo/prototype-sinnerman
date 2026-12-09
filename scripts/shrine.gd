@@ -74,6 +74,45 @@ func spend() -> void:
 	## distance and nobody walks back to it hoping for a second helping.
 	available = false
 	_refresh_visual()
+	_play_activation_burst(_armed, true)
+
+
+func _play_activation_burst(which: int, spent: bool = false) -> void:
+	if which < 0:
+		return
+	var altar: Node3D = mend_altar if which == Purchase.MEND else sharpen_altar
+	var tint := Color(0.48, 1.0, 0.62) if which == Purchase.MEND else Color(1.0, 0.7, 0.34)
+	if spent:
+		tint = Color(1.0, 0.88, 0.58)
+	var burst := CPUParticles3D.new()
+	burst.name = "ShrineActivationBurst"
+	burst.one_shot = true
+	burst.explosiveness = 1.0
+	burst.amount = 18
+	burst.lifetime = 0.56
+	burst.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	burst.emission_sphere_radius = 0.28
+	burst.direction = Vector3(0.0, 1.0, 0.0)
+	burst.spread = 145.0
+	burst.initial_velocity_min = 0.7
+	burst.initial_velocity_max = 2.5
+	burst.gravity = Vector3(0.0, -1.2, 0.0)
+	burst.scale_amount_min = 0.025
+	burst.scale_amount_max = 0.075
+	var mote := SphereMesh.new()
+	mote.radius = 0.045
+	mote.height = 0.09
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = tint
+	material.emission_enabled = true
+	material.emission = tint * 0.65
+	mote.material = material
+	burst.mesh = mote
+	add_child(burst)
+	burst.global_position = altar.global_position + Vector3(0.0, 0.8, 0.0)
+	burst.emitting = true
+	get_tree().create_timer(0.75).timeout.connect(burst.queue_free)
 
 
 func _refresh_visual() -> void:
@@ -138,6 +177,7 @@ func arm(player_position: Vector3, reach: float) -> void:
 		var was_armed: bool = _armed >= 0
 		_armed = which
 		if which >= 0 and not was_armed:
+			_play_activation_burst(which)
 			armed.emit()
 		_refresh_visual()
 
