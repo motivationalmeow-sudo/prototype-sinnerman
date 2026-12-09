@@ -8,9 +8,9 @@ extends StaticBody3D
 ## the Inspector to taste.
 
 const TEXTURES: Array[Texture2D] = [
-	preload("res://assets/sprites/rock_1.png"),
-	preload("res://assets/sprites/rock_2.png"),
-	preload("res://assets/sprites/rock_3.png"),
+	preload("res://assets/placeholders/sprites/rock_1.png"),
+	preload("res://assets/placeholders/sprites/rock_2.png"),
+	preload("res://assets/placeholders/sprites/rock_3.png"),
 ]
 
 

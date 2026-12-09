@@ -17,8 +17,8 @@ signal player_entered
 ## A LIT gate has been stood in: call the Lord out.
 signal player_arrived
 
-const TEX_CLOSED := preload("res://assets/sprites/portal_closed.png")
-const TEX_OPEN := preload("res://assets/sprites/portal_open.png")
+const TEX_CLOSED := preload("res://assets/placeholders/sprites/portal_closed.png")
+const TEX_OPEN := preload("res://assets/placeholders/sprites/portal_open.png")
 
 var is_open: bool = false
 ## The gate is awake but still holding the Lord. Neither shut nor open: this is

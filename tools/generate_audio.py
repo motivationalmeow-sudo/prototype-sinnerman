@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Generate the tiny WAV sound effects in assets/audio/.
+"""Generate the tiny WAV sound effects in assets/placeholders/audio/.
 
 Run:  python3 tools/generate_audio.py
 No dependencies (standard library only). Re-run any time to
 regenerate the sounds, or replace the WAV files with your own
 recordings / Godot-imported audio — AudioManager just loads
-res://assets/audio/*.wav by name.
+res://assets/placeholders/audio/*.wav by name.
 """
 import math
 import os

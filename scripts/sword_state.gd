@@ -34,8 +34,8 @@ signal refused(armed: bool)
 const BARE_HIT_FRAME: int = 8
 
 
-const ARMED_DIR := "res://assets/sprites/character"
-const UNARMED_DIR := "res://assets/sprites/character_unarmed"
+const ARMED_DIR := "res://assets/placeholders/sprites/character"
+const UNARMED_DIR := "res://assets/placeholders/sprites/character_unarmed"
 
 ## How much faster he moves with the sword away.
 ##

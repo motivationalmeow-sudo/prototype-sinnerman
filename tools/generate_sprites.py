@@ -4,8 +4,8 @@
 The game is a real 3D scene (Camera3D looking down at a rock shelf) with
 2D sprites standing in it as camera-facing "billboards":
 
-    assets/sprites/*.png    -> billboards: player, hound, rock, soul, heart, portal
-    assets/textures/*.png   -> ground tiling, sea tiling, edge fade, vignette, particle maps
+    assets/placeholders/sprites/*.png    -> billboards: player, hound, rock, soul, heart, portal
+    assets/placeholders/textures/*.png   -> ground tiling, sea tiling, edge fade, vignette, particle maps
 
 Everything is drawn procedurally with Pillow, so there are no third-party
 art assets in the repo and every pixel can be regenerated / tweaked here.
@@ -27,8 +27,8 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
-SPRITES = ROOT / "assets" / "sprites"
-TEXTURES = ROOT / "assets" / "textures"
+SPRITES = ROOT / "assets" / "placeholders" / "sprites"
+TEXTURES = ROOT / "assets" / "placeholders" / "textures"
 
 # Palette (matches the in-game lighting / UI).
 CLOAK = (36, 26, 58, 255)

@@ -241,7 +241,7 @@ def main() -> int:
     # Souls and hounds are therefore placed at their own natural distance and
     # the camera is panned a little ahead of the player, as it is in a run -
     # look-ahead is what puts the thing you are walking into on screen.
-    SOUL_ART = ROOT / "assets" / "sprites" / "soul.png"
+    SOUL_ART = ROOT / "assets" / "placeholders" / "sprites" / "soul.png"
     soul_art = Image.open(SOUL_ART).convert("RGBA")
     # The soul's size is its own texture times its own pixel_size, not a guess.
     # An earlier version drew it at 0.55 m, which made a 1.63 m sprite look like
@@ -255,11 +255,11 @@ def main() -> int:
         blit(img, soul_art, view, sx, ground + sy - 0.45, pz, soul_h, 1.9)
 
     # The hound, on the same depth plane as the player, closing from ahead.
-    hound = Image.open(ROOT / "assets" / "sprites" / "hound.png").convert("RGBA")
+    hound = Image.open(ROOT / "assets" / "placeholders" / "sprites" / "hound.png").convert("RGBA")
     hound_x = focus + 4.2
     blit(img, hound, view, hound_x, ground, pz, 1.15, 1.35)
 
-    player = ROOT / "assets" / "sprites" / "character_unarmed" / "idle_strip.png"
+    player = ROOT / "assets" / "placeholders" / "sprites" / "character_unarmed" / "idle_strip.png"
     strip = Image.open(player).convert("RGBA")
     frame = strip.crop((0, 0, strip.size[0] // 4, strip.size[1]))
     blit(img, frame, view, focus, ground, play_z(), 2.0, 1.35)

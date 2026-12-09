@@ -108,7 +108,7 @@ def check() -> list[str]:
 def check_strike_frame(code: str) -> list[str]:
     """The burst must fire when the blade connects, on a frame that exists."""
     problems: list[str] = []
-    meta_path = ROOT / "assets" / "sprites" / "character" / "attack.json"
+    meta_path = ROOT / "assets" / "placeholders" / "sprites" / "character" / "attack.json"
     if not meta_path.exists():
         return [f"missing {meta_path.relative_to(ROOT)} - the swing sheet the "
                 f"strike frame is measured against"]
@@ -166,7 +166,7 @@ def check_art_reach(meta: dict) -> list[str]:
     attack_reach = float(reach.group(1))
     body_height = float(body_m.group(1)) if body_m else 1.62
 
-    idle_path = ROOT / "assets" / "sprites" / "character" / "idle.json"
+    idle_path = ROOT / "assets" / "placeholders" / "sprites" / "character" / "idle.json"
     if not idle_path.exists():
         return problems
     idle_meta = json.loads(idle_path.read_text())
@@ -177,7 +177,7 @@ def check_art_reach(meta: dict) -> list[str]:
                         or idle_meta["ink_height_px"])
     metres_per_px = body_height / idle_figure
 
-    strip = ROOT / "assets" / "sprites" / "character" / meta["strip"]
+    strip = ROOT / "assets" / "placeholders" / "sprites" / "character" / meta["strip"]
     if not strip.exists():
         return problems
     img = np.array(Image.open(strip).convert("RGBA"))

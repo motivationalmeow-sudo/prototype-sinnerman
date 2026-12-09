@@ -1,39 +1,39 @@
 class_name AudioManager
 extends Node
 ## Tiny sound effects generated with tools/generate_audio.py and the two music
-## beds from tools/generate_music.py (plain WAV files in assets/audio/). No audio
+## beds from tools/generate_music.py (plain WAV files in assets/placeholders/audio/). No audio
 ## files = no crash: missing sounds are simply skipped. Edit the sounds by
 ## replacing the WAV files, or regenerate them with the Python tools.
 
 const SOUND_PATHS := {
-	"pickup": "res://assets/audio/pickup.wav",
-	"heart": "res://assets/audio/heart.wav",
-	"hit": "res://assets/audio/hit.wav",
-	"dash": "res://assets/audio/dash.wav",
-	"portal": "res://assets/audio/portal.wav",
-	"win": "res://assets/audio/win.wav",
-	"lose": "res://assets/audio/lose.wav",
-	"click": "res://assets/audio/click.wav",
-	"jump": "res://assets/audio/jump.wav",
-	"land": "res://assets/audio/land.wav",
+	"pickup": "res://assets/placeholders/audio/pickup.wav",
+	"heart": "res://assets/placeholders/audio/heart.wav",
+	"hit": "res://assets/placeholders/audio/hit.wav",
+	"dash": "res://assets/placeholders/audio/dash.wav",
+	"portal": "res://assets/placeholders/audio/portal.wav",
+	"win": "res://assets/placeholders/audio/win.wav",
+	"lose": "res://assets/placeholders/audio/lose.wav",
+	"click": "res://assets/placeholders/audio/click.wav",
+	"jump": "res://assets/placeholders/audio/jump.wav",
+	"land": "res://assets/placeholders/audio/land.wav",
 	# The four moments that carried no weight because nothing made a sound:
 	# steel landing, a hound dying, the leap, and the Lord arriving. Plus the
 	# altar arming, which is the "you may" before the "you will".
-	"sword": "res://assets/audio/sword.wav",
-	"kill": "res://assets/audio/kill.wav",
-	"leap": "res://assets/audio/leap.wav",
-	"lord": "res://assets/audio/lord.wav",
-	"arm": "res://assets/audio/arm.wav",
+	"sword": "res://assets/placeholders/audio/sword.wav",
+	"kill": "res://assets/placeholders/audio/kill.wav",
+	"leap": "res://assets/placeholders/audio/leap.wav",
+	"lord": "res://assets/placeholders/audio/lord.wav",
+	"arm": "res://assets/placeholders/audio/arm.wav",
 }
 
 ## Looping beds, played by name through play_music().
 const MUSIC_PATHS := {
-	"chase": "res://assets/audio/chase.wav",
-	"menu": "res://assets/audio/menu.wav",
+	"chase": "res://assets/placeholders/audio/chase.wav",
+	"menu": "res://assets/placeholders/audio/menu.wav",
 	# The boss gets his own bed. He used to fight over the corridor's chase
 	# track, so the most important fight in the game sounded like the walk to
 	# it - the one moment a run should change key, and it didn't.
-	"lord": "res://assets/audio/lord.wav",
+	"lord": "res://assets/placeholders/audio/lord.wav",
 }
 ## Music sits under the effects. Set here rather than in the editor so a fresh
 ## clone sounds the same.

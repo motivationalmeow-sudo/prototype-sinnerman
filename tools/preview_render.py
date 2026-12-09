@@ -299,7 +299,7 @@ def backdrop(img: np.ndarray, view: View, fog: dict) -> None:
     """
     for name, z, ycen, height_m in (("far_plate", -40.0, 6.5, 9.375),
                                     ("mid_plate", -24.0, 3.0, 18.0)):
-        path = ROOT / "assets" / "textures" / "backgrounds" / f"{name}.png"
+        path = ROOT / "assets" / "placeholders" / "textures" / "backgrounds" / f"{name}.png"
         if not path.exists():
             continue
         plate = np.array(Image.open(path).convert("RGBA"))
@@ -341,7 +341,7 @@ def chasm(img: np.ndarray, view: View) -> None:
     cliff_strip.png at the same pixel density as the other plates, so the wall
     is drawn one-to-one and nothing is stretched or borrowed.
     """
-    path = ROOT / "assets" / "textures" / "backgrounds" / "cliff_strip.png"
+    path = ROOT / "assets" / "placeholders" / "textures" / "backgrounds" / "cliff_strip.png"
     if not path.exists():
         return
     strip_img = np.array(Image.open(path).convert("RGBA"))
@@ -373,7 +373,7 @@ def sky(img: np.ndarray, fog: dict) -> None:
 
 def sprite(img: np.ndarray, view: View, x: float, ground: float, lift: float) -> None:
     """The real player frame, standing on `ground` at `x`."""
-    sheet_dir = ROOT / "assets" / "sprites" / "character_unarmed"
+    sheet_dir = ROOT / "assets" / "placeholders" / "sprites" / "character_unarmed"
     meta_path = sheet_dir / "idle.json"
     strip_path = sheet_dir / "idle_strip.png"
     if not strip_path.exists():

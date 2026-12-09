@@ -9,9 +9,9 @@ the plates are plain textures on two quads (far and mid).
     python3 tools/make_backgrounds.py
 
 Writes:
-    assets/textures/backgrounds/far_plate.png   4 screens, one continuous panorama
-    assets/textures/backgrounds/mid_plate.png   rock silhouettes, transparent above
-    assets/textures/backgrounds/cliff_strip.png the cliff face under the corridor
+    assets/placeholders/textures/backgrounds/far_plate.png   4 screens, one continuous panorama
+    assets/placeholders/textures/backgrounds/mid_plate.png   rock silhouettes, transparent above
+    assets/placeholders/textures/backgrounds/cliff_strip.png the cliff face under the corridor
 
 Every run produces identical bytes. check_generators.py enforces that, because
 an asset here is committed and the generator is the thing that has to agree with
@@ -28,7 +28,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "assets" / "textures" / "backgrounds"
+OUT = ROOT / "assets" / "placeholders" / "textures" / "backgrounds"
 
 ## 12 screens at 1152 px = 13824 px, one continuous plate. PIL's default
 ## decompression-bomb guard rejects anything over ~89 Mpx, and 13824x648 is only

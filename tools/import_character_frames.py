@@ -11,9 +11,9 @@ single billboard:
   2. resamples to a consistent on-screen size, using the batch's own ink height
      so attacks, walks and idles all end up the same scale;
   3. writes a *billboard strip* - every frame side by side in one PNG with
-     identical cell size - at `assets/sprites/character/<anim>_strip.png`
+     identical cell size - at `assets/placeholders/sprites/character/<anim>_strip.png`
      (add `--frames` to also write one PNG per frame);
-  4. writes `assets/sprites/character/<anim>.json` describing the strip
+  4. writes `assets/placeholders/sprites/character/<anim>.json` describing the strip
      (frame count, fps, loop, cell size) for `scripts/character_player.gd`,
      which turns each one into an AnimationPlayer clip.
 
@@ -45,7 +45,7 @@ except ImportError:  # pragma: no cover - environment hint
     sys.exit("Pillow is required:  python3 -m pip install --break-system-packages Pillow")
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT_DIR = ROOT / "assets" / "sprites" / "character"
+OUT_DIR = ROOT / "assets" / "placeholders" / "sprites" / "character"
 
 # Every animation is resampled to the same body height so the character does
 # not change size when the animation changes: ~1.62 m of ink at 0.0086 m/px.

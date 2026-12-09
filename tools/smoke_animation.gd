@@ -53,7 +53,7 @@ func _initialize() -> void:
 		# under test is whether clips drive the sprite - not whether Godot calls
 		# _ready() here.
 		var cp := player.get_node_or_null("AnimationPlayer")
-		if cp == null or not cp.load_from_dir("res://assets/sprites/character",
+		if cp == null or not cp.load_from_dir("res://assets/placeholders/sprites/character",
 				sprite):
 			_finish(["load_from_dir returned false: the clips could not be built "
 				+ "even when called directly, which IS a real loading bug"])

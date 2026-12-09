@@ -1,8 +1,8 @@
 [gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/enemy.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/sprites/hound.png" id="2"]
-[ext_resource type="Texture2D" path="res://assets/textures/smoke.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/sprites/hound.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/textures/smoke.png" id="3"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.4

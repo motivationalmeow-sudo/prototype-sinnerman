@@ -67,6 +67,8 @@ var _speed: float = 4.1
 var _stun_left: float = 0.0
 var _wobble_phase: float = 0.0
 var _hop_cooldown: float = 0.0
+var _tell_ring: MeshInstance3D
+var _tell_material: StandardMaterial3D
 ## Whether the billboard is MIRRORED. The strip is drawn facing LEFT, so
 ## `mirrored == false` faces left and `mirrored == true` faces right. Naming it
 ## `_face_left` is how this went wrong twice: flip_h = true means the sprite
@@ -90,6 +92,24 @@ func _ready() -> void:
 	if eyes != null:
 		eyes.light_color = eye_color
 		eyes.light_energy = randf_range(0.7, 1.2)
+	# Ground-level warning ring supplements the crouch and eye flare, making
+	# the bite tell legible when the sprite is small or partially occluded.
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.48
+	ring_mesh.outer_radius = 0.54
+	_tell_ring = MeshInstance3D.new()
+	_tell_ring.name = "BiteTellRing"
+	_tell_ring.mesh = ring_mesh
+	_tell_material = StandardMaterial3D.new()
+	_tell_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_tell_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_tell_material.albedo_color = Color(1.0, 0.22, 0.08, 0.35)
+	_tell_material.emission_enabled = true
+	_tell_material.emission = Color(0.8, 0.08, 0.02)
+	_tell_ring.material_override = _tell_material
+	_tell_ring.position = Vector3(0.0, 0.025, 0.0)
+	_tell_ring.visible = false
+	add_child(_tell_ring)
 
 
 func set_speed(value: float) -> void:
@@ -374,6 +394,11 @@ func _physics_process(delta: float) -> void:
 	if _windup_left > 0.0 and sprite != null:
 		var t: float = 1.0 - (_windup_left / maxf(0.001, windup_time))
 		var pulse: float = 0.5 + 0.5 * sin(t * 26.0)
+		if _tell_ring != null:
+			_tell_ring.visible = true
+			_tell_ring.scale = Vector3.ONE * (0.8 + pulse * 0.25)
+		if _tell_material != null:
+			_tell_material.albedo_color.a = 0.22 + pulse * 0.42
 		sprite.scale = Vector3(1.0 + t * 0.22, 1.0 - t * 0.30, 1.0)
 		# Built through the lift, not from white: the hound is exempt from the
 		# dark grade, so a flash written as Color(1, ...) would be DARKER than
@@ -384,6 +409,8 @@ func _physics_process(delta: float) -> void:
 			eyes.light_energy = 1.4 + t * 3.0 + pulse * 0.8
 	elif eyes != null and not dead:
 		eyes.light_energy = lerpf(eyes.light_energy, 0.9, delta * 6.0)
+	if _windup_left <= 0.0 and _tell_ring != null:
+		_tell_ring.visible = false
 
 	if global_position.y < -12.0:
 		queue_free()

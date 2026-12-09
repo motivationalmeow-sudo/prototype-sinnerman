@@ -40,10 +40,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from import_character_frames import contact_centre as _contact_centre  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-ART = ROOT / "assets" / "sprites" / "character"
+ART = ROOT / "assets" / "placeholders" / "sprites" / "character"
 # The bare-handed drawings. They are live art, not an archive: sheathing the
 # sword loads this set, so a strip that rots here breaks the toggle.
-ART_UNARMED = ROOT / "assets" / "sprites" / "character_unarmed"
+ART_UNARMED = ROOT / "assets" / "placeholders" / "sprites" / "character_unarmed"
 
 try:
     from PIL import Image
@@ -180,7 +180,7 @@ def check_body_offset() -> list[str]:
     import numpy as np
 
     problems: list[str] = []
-    art = ROOT / "assets" / "sprites" / "character"
+    art = ROOT / "assets" / "placeholders" / "sprites" / "character"
     for path in sorted(art.glob("*.json")):
         meta = json.loads(path.read_text())
         strip = art / meta.get("strip", "")
@@ -236,7 +236,7 @@ def check_body_height() -> list[str]:
     body taller than the ink means the measurement is wrong).
     """
     problems: list[str] = []
-    art = ROOT / "assets" / "sprites" / "character"
+    art = ROOT / "assets" / "placeholders" / "sprites" / "character"
     for path in sorted(art.glob("*.json")):
         meta = json.loads(path.read_text())
         if "body_height_px" not in meta:
@@ -313,7 +313,7 @@ def report_weapon_consistency() -> tuple[list[str], list[str]]:
     So the fact is recorded at import time with `--weapon`, where it is simply
     known, and this reads it.
     """
-    art = ROOT / "assets" / "sprites" / "character"
+    art = ROOT / "assets" / "placeholders" / "sprites" / "character"
     armed: list[str] = []
     unarmed: list[str] = []
     for path in sorted(art.glob("*.json")):
@@ -338,7 +338,7 @@ def check_body_height() -> list[str]:
     body taller than the ink means the measurement is wrong).
     """
     problems: list[str] = []
-    art = ROOT / "assets" / "sprites" / "character"
+    art = ROOT / "assets" / "placeholders" / "sprites" / "character"
     for path in sorted(art.glob("*.json")):
         meta = json.loads(path.read_text())
         if "body_height_px" not in meta:
@@ -414,7 +414,7 @@ def check_one_shot_windows() -> list[str]:
     offline and obvious in play.
     """
     problems: list[str] = []
-    art = ROOT / "assets" / "sprites" / "character"
+    art = ROOT / "assets" / "placeholders" / "sprites" / "character"
 
     def length(anim: str) -> float | None:
         path = art / f"{anim}.json"

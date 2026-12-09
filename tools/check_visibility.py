@@ -92,7 +92,7 @@ def const_value(text: str, name: str, what: str = "") -> float:
     return env[name]
 
 def idle_meta() -> dict:
-    return json.loads((ROOT / "assets" / "sprites" / "character" / "idle.json")
+    return json.loads((ROOT / "assets" / "placeholders" / "sprites" / "character" / "idle.json")
                       .read_text())
 
 

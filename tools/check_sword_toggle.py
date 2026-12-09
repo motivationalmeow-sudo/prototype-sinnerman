@@ -28,8 +28,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PLAYER = ROOT / "scripts" / "player.gd"
 SWORD = ROOT / "scripts" / "sword_state.gd"
 MAIN = ROOT / "scripts" / "main.gd"
-ART = ROOT / "assets" / "sprites" / "character"
-BARE = ROOT / "assets" / "sprites" / "character_unarmed"
+ART = ROOT / "assets" / "placeholders" / "sprites" / "character"
+BARE = ROOT / "assets" / "placeholders" / "sprites" / "character_unarmed"
 
 # A swift hound is base_speed * 1.22 = 3.48 m/s. The sheathed bonus keeps him
 # ahead of that, so it buys distance and a better start - but a runaway bonus

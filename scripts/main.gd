@@ -352,22 +352,18 @@ func _place_portal() -> void:
 
 
 func _on_fell_out_of_level() -> void:
-	## Falling is a mistake, not a run-ender: one heart and back to the last
-	## checkpoint. Permadeath is for the hounds.
+	## The gaps are lethal water: once the player reaches its surface, this run ends.
 	if state != State.PLAYING:
 		return
 	# A fall is not a bite, so it must not borrow the hounds' line. This handler
 	# runs BEFORE `hit` is emitted (below), and hud.show_message keeps the last
 	# thing it was told - so the old order printed "The hounds got you!" on a
 	# death that had nothing to do with them.
-	hud.show_message("Down you go.", 1.4)
+	hud.show_message("The water takes you.", 1.4)
 	audio.play("hit")
 	if camera_rig != null:
 		camera_rig.add_shake(0.6)
-	player.fall_damage(FALL_DAMAGE)
-	if player.current_hp <= 0:
-		return                      # died() already ended the run
-	player.reset_player(level.respawn_point_for(player.global_position.x))
+	player.fall_damage(player.current_hp)
 
 
 func _on_vaulted() -> void:

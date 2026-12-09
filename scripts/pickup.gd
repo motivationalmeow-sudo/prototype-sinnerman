@@ -9,8 +9,8 @@ signal collected(pickup: Pickup)
 
 enum Kind { SOUL, HEART }
 
-const SOUL_TEXTURE := preload("res://assets/sprites/soul.png")
-const HEART_TEXTURE := preload("res://assets/sprites/heart.png")
+const SOUL_TEXTURE := preload("res://assets/placeholders/sprites/soul.png")
+const HEART_TEXTURE := preload("res://assets/placeholders/sprites/heart.png")
 
 
 @export var kind: Kind = Kind.SOUL
