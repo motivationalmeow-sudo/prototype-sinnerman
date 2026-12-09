@@ -1,7 +1,7 @@
 [gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/exit_portal.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/sprites/portal_closed.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/sprites/portal_closed.png" id="2"]
 [ext_resource type="Shader" path="res://shaders/portal_surface.gdshader" id="3"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_gate"]

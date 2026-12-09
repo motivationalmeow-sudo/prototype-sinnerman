@@ -46,7 +46,7 @@ const CORRIDOR_MAX_X := 176.0
 const PLAY_Z: float = Level.PLAY_Z
 ## Where the hand-drawn animation JSONs live. Every animation becomes a clip on
 ## the AnimationPlayer at load; these used to be nine separate loads here.
-const DEFAULT_ANIM_DIR := "res://assets/sprites/character"
+const DEFAULT_ANIM_DIR := "res://assets/placeholders/sprites/character"
 ## The same character, drawn empty-handed. Swapping the source, not the pose:
 ## the two sets are separate imports of separate drawings, so nothing here has
 ## to guess which clip has a sword in it.
@@ -54,7 +54,7 @@ const DEFAULT_ANIM_DIR := "res://assets/sprites/character"
 ## the body feeling welded to a rail if a collider nudges it.
 const Z_SNAP_RATE := 14.0
 ## Below this Y he has fallen out of the level.
-const FALL_LINE_Y := -4.0
+const FALL_LINE_Y := -1.25
 
 ## Fallback delay before a swing lands when no sheet is loaded: frame 3 of a
 ## six-frame swing at the authored rate.
@@ -1267,7 +1267,41 @@ func _update_inactive_pose() -> void:
 		_play_airborne(wanted)
 
 
+func _ground_burst(tint: Color, count: int, speed: float) -> void:
+	## A compact burst anchors the jump arc to the platform without a HUD
+	## message or a long-lived effect that distracts from combat.
+	var burst := CPUParticles3D.new()
+	burst.name = "GroundBurst"
+	burst.one_shot = true
+	burst.explosiveness = 1.0
+	burst.amount = count
+	burst.lifetime = 0.38
+	burst.local_coords = false
+	burst.direction = Vector3(0.0, 0.55, 0.0)
+	burst.spread = 82.0
+	burst.initial_velocity_min = speed * 0.45
+	burst.initial_velocity_max = speed
+	burst.gravity = Vector3(0.0, -2.2, 0.0)
+	burst.scale_amount_min = 0.035
+	burst.scale_amount_max = 0.075
+	var dot := SphereMesh.new()
+	dot.radius = 0.045
+	dot.height = 0.09
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = tint
+	mat.emission_enabled = true
+	mat.emission = tint * 0.5
+	dot.material = mat
+	burst.mesh = dot
+	burst.position = Vector3(0.0, 0.08, 0.0)
+	add_child(burst)
+	burst.emitting = true
+	get_tree().create_timer(0.7).timeout.connect(burst.queue_free)
+
+
 func _do_jump() -> void:
+	_ground_burst(Color(0.34, 0.82, 0.92), 12, 1.5)
 	velocity.y = jump_velocity
 	_jump_buffer_left = 0.0
 	_coyote_left = 0.0
@@ -1276,6 +1310,7 @@ func _do_jump() -> void:
 
 
 func _landed() -> void:
+	_ground_burst(Color(0.72, 0.66, 0.49), 16, 2.0)
 	## A landing has weight: the billboard squashes briefly, and the squash is
 	## applied to the DRAWN character (see _apply_squash). The arc is over, so
 	## the release cut is disarmed too.

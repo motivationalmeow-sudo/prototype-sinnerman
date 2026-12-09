@@ -1,8 +1,8 @@
 [gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/sprites/player.png" id="2"]
-[ext_resource type="Texture2D" path="res://assets/textures/soft_dot.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/sprites/player.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/textures/soft_dot.png" id="3"]
 [ext_resource type="Script" path="res://scripts/character_player.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/sword_state.gd" id="5"]
 
@@ -33,15 +33,15 @@ colors = PackedColorArray(1, 0.86, 0.62, 0.95, 1, 0.42, 0.28, 0)
 collision_layer = 1
 collision_mask = 2
 script = ExtResource("1")
-attack_anim_path = "res://assets/sprites/character/attack.json"
-run_anim_path = "res://assets/sprites/character/run.json"
-walk_anim_path = "res://assets/sprites/character/walk.json"
-idle_anim_path = "res://assets/sprites/character/idle.json"
-death_anim_path = "res://assets/sprites/character/death.json"
-hit_anim_path = "res://assets/sprites/character/hit.json"
-jump_anim_path = "res://assets/sprites/character/jump.json"
-roll_anim_path = "res://assets/sprites/character/roll.json"
-slide_anim_path = "res://assets/sprites/character/slide.json"
+attack_anim_path = "res://assets/placeholders/sprites/character/attack.json"
+run_anim_path = "res://assets/placeholders/sprites/character/run.json"
+walk_anim_path = "res://assets/placeholders/sprites/character/walk.json"
+idle_anim_path = "res://assets/placeholders/sprites/character/idle.json"
+death_anim_path = "res://assets/placeholders/sprites/character/death.json"
+hit_anim_path = "res://assets/placeholders/sprites/character/hit.json"
+jump_anim_path = "res://assets/placeholders/sprites/character/jump.json"
+roll_anim_path = "res://assets/placeholders/sprites/character/roll.json"
+slide_anim_path = "res://assets/placeholders/sprites/character/slide.json"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)

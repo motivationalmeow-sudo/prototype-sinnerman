@@ -14,7 +14,7 @@ This gate is the stand-in for that playthrough:
      AudioManager's own tables - a typo is a sound that never plays;
   2. every path in those tables exists on disk and is a real RIFF/WAVE file,
      not a zero-byte placeholder;
-  3. every .wav in assets/audio is referenced by something, so a generated
+  3. every .wav in assets/placeholders/audio is referenced by something, so a generated
      sound cannot be forgotten the way the kill and the sword nearly were;
   4. the moments that carry the run have a sound at all. This is the literal
      list of "the game was silent here" reports: the swing landing, a hound
@@ -34,7 +34,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
-AUDIO_DIR = ROOT / "assets" / "audio"
+AUDIO_DIR = ROOT / "assets" / "placeholders" / "audio"
 MANAGER = SCRIPTS / "audio_manager.gd"
 
 ## The moments that must never be silent, and the cue each one uses.
@@ -111,7 +111,7 @@ def main() -> int:
     for wav in sorted(AUDIO_DIR.glob("*.wav")):
         if wav.name not in declared:
             problems.append(
-                f"assets/audio/{wav.name} is generated but nothing in "
+                f"assets/placeholders/audio/{wav.name} is generated but nothing in "
                 f"AudioManager references it - a sound nobody hears")
 
     # 4. the moments that carry the run

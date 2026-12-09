@@ -88,9 +88,10 @@ const SLAB_DEPTH: float = 1.2
 ## scenes/pickup.tscn; tools/check_lighting.py fails if the two drift apart.
 const HALO_RANGE: float = 2.8
 const HALO_LIFT: float = 0.8
+const INTERACTIVE_PROP_SCRIPT := preload("res://scripts/interactive_prop.gd")
 
 ## Kill planes: falling past these Y values counts as a fall.
-const FALL_Y: float = -4.2
+const FALL_Y: float = -1.25
 
 ## Soul and heart spot positions, read from their Marker3D nodes. Public
 ## because main.gd places pickups at them.
@@ -105,6 +106,127 @@ var _spans: Array[Dictionary] = []
 func _ready() -> void:
 	_read_solids()
 	_read_spots()
+	_build_bridges()
+	_build_props()
+	_build_gap_water()
+
+
+func _build_props() -> void:
+	## Scatter sparse, interactive dressing on broad platforms, away from their
+	## edges. Alternate grass, flowers and loose rubble for a lived-in path.
+	var index := 0
+	for span in _spans:
+		var x0 := float(span["x0"])
+		var x1 := float(span["x1"])
+		if x1 - x0 < 7.0:
+			continue
+		var prop := INTERACTIVE_PROP_SCRIPT.new() as InteractiveProp
+		prop.kind = index % 3
+		var region := zone_at((x0 + x1) * 0.5)
+		match prop.kind:
+			InteractiveProp.Kind.GRASS:
+				prop.tint = [Color(0.27, 0.55, 0.33), Color(0.42, 0.64, 0.67), Color(0.63, 0.52, 0.27), Color(0.27, 0.57, 0.53)][region]
+			InteractiveProp.Kind.FLOWER:
+				prop.tint = [Color(0.78, 0.39, 0.58), Color(0.67, 0.78, 0.87), Color(0.94, 0.56, 0.24), Color(0.65, 0.43, 0.82)][region]
+			InteractiveProp.Kind.RUBBLE:
+				prop.tint = [Color(0.43, 0.48, 0.53), Color(0.48, 0.59, 0.68), Color(0.6, 0.43, 0.29), Color(0.35, 0.51, 0.5)][region]
+		# Repeatable per-platform variation: a little asymmetry without random
+		# placements changing between runs or crowding the jump lane.
+		var variation := fposmod((x0 + 7.0) * 0.173, 1.0)
+		prop.scale = Vector3.ONE * (0.82 + variation * 0.32)
+		prop.rotation.y = variation * TAU
+		prop.position = Vector3(lerpf(x0 + 1.0, x1 - 1.0, 0.35 + variation * 0.3), float(span["top"]), 0.68)
+		add_child(prop)
+		index += 1
+
+
+func _build_bridges() -> void:
+	## A few narrow gaps get rough stone causeways. They are real walkable
+	## platforms, not decoration; the remaining gaps stay lethal-water jumps.
+	if _spans.size() < 2:
+		return
+	var sorted := _spans.duplicate()
+	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["x0"]) < float(b["x0"]))
+	var bridge_count := 0
+	for i in range(sorted.size() - 1):
+		if bridge_count >= 3:
+			break
+		var left: Dictionary = sorted[i]
+		var right: Dictionary = sorted[i + 1]
+		var x0 := float(left["x1"])
+		var x1 := float(right["x0"])
+		var gap := x1 - x0
+		# Leave the level's tiny seams alone; bridges should read as a feature.
+		if gap < 0.65 or gap > 1.15:
+			continue
+		var top := (float(left["top"]) + float(right["top"])) * 0.5
+		var span := gap + 0.12
+		var bridge := StaticBody3D.new()
+		bridge.name = "StoneBridge_%02d" % bridge_count
+		bridge.collision_layer = 2
+		bridge.collision_mask = 0
+		var collision := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(span, 0.18, 0.78)
+		collision.shape = shape
+		collision.position = Vector3(0.0, -0.09, 0.45)
+		bridge.add_child(collision)
+		var deck := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = shape.size
+		deck.mesh = mesh
+		var bridge_region := zone_at((x0 + x1) * 0.5)
+		var stone := StandardMaterial3D.new()
+		stone.albedo_color = [Color(0.25, 0.32, 0.32), Color(0.28, 0.39, 0.46), Color(0.43, 0.34, 0.24), Color(0.24, 0.37, 0.34)][bridge_region]
+		stone.roughness = 0.9
+		deck.material_override = stone
+		deck.position = collision.position
+		bridge.add_child(deck)
+		# Two slim worn coping stones frame the walkable deck and catch the
+		# moonlight, making the narrow crossing legible against the water.
+		var coping_material := StandardMaterial3D.new()
+		coping_material.albedo_color = stone.albedo_color.lightened(0.22)
+		coping_material.roughness = 0.76
+		for side in [-1.0, 1.0]:
+			var coping := MeshInstance3D.new()
+			var coping_mesh := BoxMesh.new()
+			coping_mesh.size = Vector3(span, 0.07, 0.08)
+			coping.mesh = coping_mesh
+			coping.material_override = coping_material
+			coping.position = Vector3(0.0, 0.04, 0.45 + side * 0.36)
+			bridge.add_child(coping)
+		bridge.position = Vector3((x0 + x1) * 0.5, top, 0.0)
+		add_child(bridge)
+		_spans.append({"x0": x0, "x1": x1, "top": top})
+		bridge_count += 1
+
+
+func _build_gap_water() -> void:
+	## Shallow, dark water sits beneath every authored platform gap. It is
+	## scenery rather than a collider: touching it is handled by the fall plane.
+	if _spans.size() < 2:
+		return
+	var sorted := _spans.duplicate()
+	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["x0"]) < float(b["x0"]))
+	var material := ShaderMaterial.new()
+	material.shader = load("res://shaders/gap_water.gdshader") as Shader
+	for i in range(sorted.size() - 1):
+		var left: Dictionary = sorted[i]
+		var right: Dictionary = sorted[i + 1]
+		var x0 := float(left["x1"])
+		var x1 := float(right["x0"])
+		if x1 - x0 < 0.12:
+			continue
+		var water := MeshInstance3D.new()
+		water.name = "LethalWater_%02d" % i
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(x1 - x0, 3.6)
+		water.mesh = plane
+		water.material_override = material
+		water.position = Vector3((x0 + x1) * 0.5, FALL_Y - 0.02, 0.0)
+		add_child(water)
 
 
 func _read_solids() -> void:

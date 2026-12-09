@@ -1,8 +1,8 @@
 [gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/pickup.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/sprites/soul.png" id="2"]
-[ext_resource type="Texture2D" path="res://assets/textures/soft_dot.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/sprites/soul.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/textures/soft_dot.png" id="4"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_body"]
 radius = 0.55

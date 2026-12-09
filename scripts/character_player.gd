@@ -2,7 +2,7 @@ class_name CharacterPlayer
 extends AnimationPlayer
 ## Drives a Sprite3D from hand-drawn strips, using a real AnimationPlayer.
 ##
-## Every animation in assets/sprites/character is a strip PNG plus a small JSON
+## Every animation in assets/placeholders/sprites/character is a strip PNG plus a small JSON
 ## describing it. At load this turns each one into an `Animation` whose single
 ## track keys `Sprite3D:frame` and registers it on this AnimationPlayer, so the
 ## engine owns playback: timing, looping, seeking and blending are the
@@ -19,7 +19,7 @@ extends AnimationPlayer
 ##    which could silently disagree with the art.
 ##
 ## Usage:
-##     char_player.load_from_dir("res://assets/sprites/character", sprite)
+##     char_player.load_from_dir("res://assets/placeholders/sprites/character", sprite)
 ##     char_player.play("run")
 ##     char_player.set_speed_scale(1.3)     # gait follows ground speed
 ##
@@ -27,7 +27,7 @@ extends AnimationPlayer
 ## `animation_finished` signal, so there is no second signal to keep in step.
 
 
-const DEFAULT_DIR := "res://assets/sprites/character"
+const DEFAULT_DIR := "res://assets/placeholders/sprites/character"
 ## Every clip is registered under this library, so names are plainly "run".
 const LIBRARY := ""
 

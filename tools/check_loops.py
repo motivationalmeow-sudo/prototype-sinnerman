@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SPRITES = ROOT / "assets" / "sprites"
+SPRITES = ROOT / "assets" / "placeholders" / "sprites"
 CHAR_PLAYER = ROOT / "scripts" / "character_player.gd"
 PLAYER = ROOT / "scripts" / "player.gd"
 ## The playback half of the player moved out of player.gd (which is at its line

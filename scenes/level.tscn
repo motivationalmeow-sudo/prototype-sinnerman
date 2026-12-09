@@ -3,8 +3,8 @@
 [ext_resource type="Script" path="res://scripts/level.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/shrine.tscn" id="900"]
 [ext_resource type="PackedScene" path="res://scenes/block.tscn" id="2"]
-[ext_resource type="Texture2D" path="res://assets/sprites/ankh.png" id="3"]
-[ext_resource type="Texture2D" path="res://assets/textures/soft_dot.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/sprites/ankh.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/textures/soft_dot.png" id="4"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_shard0"]
 size = Vector3(0.28, 1.1, 0.8)

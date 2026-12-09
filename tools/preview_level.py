@@ -25,8 +25,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-TEX = ROOT / "assets" / "textures"
-SPRITES = ROOT / "assets" / "sprites"
+TEX = ROOT / "assets" / "placeholders" / "textures"
+SPRITES = ROOT / "assets" / "placeholders" / "sprites"
 CHARACTER = SPRITES / "character"
 OUT = ROOT / "preview" / "level_screens.png"
 

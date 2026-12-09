@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the looping music beds in assets/audio/.
+"""Generate the looping music beds in assets/placeholders/audio/.
 
 Run:  python3 tools/generate_music.py
 

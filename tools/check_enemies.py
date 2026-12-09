@@ -285,9 +285,9 @@ def main() -> int:
             "back on the player and reads as walking the wrong way. It must "
             "face the target")
     # --- polarity: computed from the ART, not from a comment ------------
-    facing = art_facing(ROOT / "assets" / "sprites" / "hound.png")
+    facing = art_facing(ROOT / "assets" / "placeholders" / "sprites" / "hound.png")
     if facing is None:
-        problems.append("cannot read assets/sprites/hound.png to determine "
+        problems.append("cannot read assets/placeholders/sprites/hound.png to determine "
                         "which way the hound art faces")
     else:
         # flip_h mirrors, so the mirror must be ON when the target is opposite
