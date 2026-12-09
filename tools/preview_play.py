@@ -67,14 +67,15 @@ def hud_numbers() -> dict:
     }
 
 
-def meters() -> list[dict]:
-    """Every _make_meter(caption, x, y, ...) in the HUD, in order."""
+def ability_badges() -> list[dict]:
+    """Cooldown badge labels, glyphs, positions, and colors from hud.gd."""
     out = []
-    for m in re.finditer(r'_make_meter\("([^"]+)", ([\d.]+), ([\d.]+), '
-                         r'Color\(([\d.]+), ([\d.]+), ([\d.]+)\)', HUD.read_text()):
-        out.append({"caption": m.group(1), "x": float(m.group(2)),
-                    "y": float(m.group(3)),
-                    "tint": tuple(float(m.group(i)) for i in (4, 5, 6))})
+    pattern = (r'_make_cooldown_badge\("([^"]+)", "([^"]+)", ([\d.]+), '
+               r'"([^"]+)", Color\(([\d.]+), ([\d.]+), ([\d.]+)\)\)')
+    for m in re.finditer(pattern, HUD.read_text()):
+        out.append({"caption": m.group(1), "key": m.group(2),
+                    "x": float(m.group(3)), "glyph": m.group(4),
+                    "tint": tuple(float(m.group(i)) for i in (5, 6, 7))})
     return out
 
 
@@ -189,18 +190,32 @@ def draw_hud(over: Image.Image, wave: int, wave_total: int, souls: int) -> None:
     d.text((pr.SCREEN_W / 2 - ww / 2, 32), wave_text, font=f(14),
            fill=(176, 184, 176, 255))
 
-    for mt in meters():
-        cap = d.textlength(mt["caption"], font=f(12))
-        _ = cap
-        d.text((mt["x"], mt["y"] - 13), mt["caption"], font=f(11),
-               fill=(184, 181, 163, 255))
-        # A meter at full is a bar; at part, a shorter one. The first frame is
-        # full for every verb, which is itself worth looking at.
-        colour = tuple(int(c * 255) for c in mt["tint"])
-        d.rounded_rectangle([mt["x"], mt["y"], mt["x"] + 194, mt["y"] + 5], radius=2,
-                            fill=(30, 31, 29, 230), outline=(66, 65, 57, 255))
-        d.rounded_rectangle([mt["x"], mt["y"], mt["x"] + 194, mt["y"] + 5], radius=2,
-                            fill=colour)
+    for badge in ability_badges():
+        x, y = badge["x"], 7
+        tint = tuple(round(c * 255) for c in badge["tint"])
+        edge = (*tint, 90)
+        d.rounded_rectangle([x, y, x + 100, y + 44], radius=5,
+                            fill=(9, 10, 12, 210), outline=edge, width=1)
+        cx, cy = x + 19, y + 21
+        d.ellipse([cx - 12, cy - 12, cx + 12, cy + 12], fill=(7, 8, 10, 255))
+        d.arc([cx - 12, cy - 12, cx + 12, cy + 12], 0, 359,
+              fill=(56, 59, 54, 255), width=2)
+        d.arc([cx - 12, cy - 12, cx + 12, cy + 12], -90, 269,
+              fill=(*tint, 255), width=2)
+        if badge["glyph"] == "roll":
+            d.arc([cx - 6, cy - 6, cx + 6, cy + 6], -135, 80, fill=(*tint, 255), width=2)
+            d.line([cx + 3, cy - 5, cx + 6, cy - 4, cx + 4, cy - 2], fill=(*tint, 255), width=2)
+        elif badge["glyph"] == "leap":
+            d.line([cx, cy + 6, cx, cy - 5, cx - 4, cy - 1], fill=(*tint, 255), width=2)
+            d.line([cx, cy - 5, cx + 4, cy - 1], fill=(*tint, 255), width=2)
+        elif badge["glyph"] == "guard":
+            d.polygon([(cx - 5, cy - 5), (cx + 5, cy - 5), (cx + 4, cy + 2),
+                       (cx, cy + 6), (cx - 4, cy + 2)], fill=(*tint, 255))
+        else:
+            d.line([cx - 5, cy + 5, cx + 5, cy - 5], fill=(*tint, 255), width=2)
+            d.line([cx - 5, cy - 5, cx + 5, cy + 5], fill=(*tint, 255), width=2)
+        d.text((x + 37, y + 6), badge["caption"], font=f(11), fill=(210, 204, 184, 255))
+        d.text((x + 37, y + 23), badge["key"], font=f(10), fill=(150, 151, 140, 255))
 
     legend = legend_text()
     d.text((16, 620), legend, font=f(14), fill=(158, 173, 199, 255))
