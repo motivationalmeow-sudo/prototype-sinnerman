@@ -357,7 +357,7 @@ def draw_shrine_frame(base: Image.Image, cam: SideCam, centre_x: float,
         z - 0.2, z + 0.88, trim, (156, 126, 79, 255))
     for side in (-1, 1):
         x = centre_x + side * 0.87
-        p0, p1 = cam.project((x, ground + 0.94, z + 0.69)), cam.project((x, ground + 2.18, z + 0.69))
+        p0, p1 = cam.project((x, ground + 0.94, z + 0.69)), cam.project((x, ground + 2.31, z + 0.69))
         if p0 is not None and p1 is not None:
             d.line((p0, p1), fill=trim, width=3)
     # Striped hanging valance along the canopy's front edge.
@@ -366,8 +366,8 @@ def draw_shrine_frame(base: Image.Image, cam: SideCam, centre_x: float,
         x0 = centre_x - 1.0 + i * stripe_w
         x1 = x0 + stripe_w
         color = dark if i % 2 == 0 else light
-        poly([(x0, ground + 2.02, z + 0.23), (x1, ground + 2.02, z + 0.23),
-              (x1, ground + 2.28, z + 0.23), (x0, ground + 2.28, z + 0.23)], color, trim)
+        poly([(x0, ground + 2.04, z + 0.23), (x1, ground + 2.04, z + 0.23),
+              (x1, ground + 2.4, z + 0.23), (x0, ground + 2.4, z + 0.23)], color, trim)
     # A couple of tiny wares on the counter read as stock rather than an altar.
     for side in (-1, 1):
         x = centre_x + side * 0.52
