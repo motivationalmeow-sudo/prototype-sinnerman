@@ -13,7 +13,7 @@ same names) and re-run them.
 | `rock_1..3.png` | `scenes/rock.tscn` | `rock.gd` picks one at random per rock |
 | `soul.png` | `scenes/pickup.tscn` | The collectible wisp |
 | `heart.png` | `scenes/pickup.tscn` | Heal pickup (`kind = HEART`) |
-| `portal_closed.png` / `portal_open.png` | `scenes/exit_portal.tscn` | Swapped at runtime |
+| `portal_closed.png` / `portal_open.png` | `scenes/exit_portal.tscn` | Dormant seal and swirling energy membrane inside the modeled gate frame; swapped and shader-animated at runtime |
 | `ankh.png` | `hud.gd` | Small menu accent |
 
 Draw them facing **the camera** (i.e. the viewer). They are pasted on

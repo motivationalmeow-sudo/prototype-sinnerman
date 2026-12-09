@@ -1,7 +1,8 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/exit_portal.gd" id="1"]
 [ext_resource type="Texture2D" path="res://assets/sprites/portal_closed.png" id="2"]
+[ext_resource type="Shader" path="res://shaders/portal_surface.gdshader" id="3"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_gate"]
 size = Vector3(1.6, 2.2, 1.0)
@@ -33,6 +34,14 @@ emission = Color(0.12, 0.065, 0.018, 1)
 emission_energy_multiplier = 0.45
 metallic = 0.58
 roughness = 0.38
+
+[sub_resource type="ShaderMaterial" id="PortalSurface"]
+resource_local_to_scene = true
+shader = ExtResource("3")
+shader_parameter/surface_texture = ExtResource("2")
+shader_parameter/elapsed = 0.0
+shader_parameter/distortion = 0.006
+shader_parameter/energy = 0.16
 
 [node name="ExitPortal" type="Area3D"]
 collision_layer = 8
@@ -86,6 +95,7 @@ shape = SubResource("BoxShape3D_gate")
 [node name="Sprite" type="Sprite3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.42, 0)
 texture = ExtResource("2")
+material_override = SubResource("PortalSurface")
 pixel_size = 0.0092
 alpha_cut = 0
 texture_filter = 3

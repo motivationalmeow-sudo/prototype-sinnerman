@@ -9,8 +9,8 @@ extends Area3D
 ##
 ## It used to open on a soul count. It no longer does: the run's objective is
 ## the fight, so the gate is the fight's release - the last hound dies and the
-## way out appears where the player is already looking. The visible gate is a
-## 2D billboard; the trigger is a box.
+## way out appears where the player is already looking. Its modeled stone frame
+## surrounds an animated 2D energy membrane; the trigger remains a box.
 
 ## An OPEN gate has been stood in: the run is over.
 signal player_entered
@@ -35,6 +35,7 @@ var _player_inside: bool = false
 var _win_announced: bool = false
 
 @onready var sprite: Sprite3D = $Sprite
+@onready var portal_material: ShaderMaterial = sprite.material_override as ShaderMaterial
 @onready var light: OmniLight3D = $Light
 @onready var label: Label3D = $Label
 
@@ -45,18 +46,28 @@ func _ready() -> void:
 	set_closed()
 
 
+func _set_surface(texture: Texture2D, distortion: float, energy: float) -> void:
+	if sprite == null:
+		return
+	sprite.texture = texture
+	if portal_material != null:
+		portal_material.set_shader_parameter("surface_texture", texture)
+		portal_material.set_shader_parameter("distortion", distortion)
+		portal_material.set_shader_parameter("energy", energy)
+
+
 func set_closed() -> void:
 	is_open = false
 	is_lit = false
 	_win_announced = false
 	if sprite != null:
-		sprite.texture = TEX_CLOSED
+		_set_surface(TEX_CLOSED, 0.0015, 0.04)
 		sprite.modulate = Color(0.8, 0.82, 0.92, 1.0)
 	if light != null:
 		light.light_color = Color(0.45, 0.6, 1.0)
 		light.light_energy = 0.25
 	if label != null:
-		label.text = "GATE  -  the waves hold it"
+		label.text = "DORMANT"
 		label.modulate = Color(0.6, 0.62, 0.7, 1.0)
 
 
@@ -67,7 +78,7 @@ func set_lit() -> void:
 	is_open = false
 	is_lit = true
 	if sprite != null:
-		sprite.texture = TEX_OPEN
+		_set_surface(TEX_OPEN, 0.018, 0.42)
 		# Held back: the same texture as open, dimmed and drained of colour.
 		# The gate is showing what is behind it, not letting it through.
 		sprite.modulate = Color(0.62, 0.5, 0.72, 1.0)
@@ -75,7 +86,7 @@ func set_lit() -> void:
 		light.light_color = Color(0.72, 0.5, 1.0)
 		light.light_energy = 1.2
 	if label != null:
-		label.text = "SOMETHING IS BEHIND IT"
+		label.text = "SOMETHING STIRS"
 		label.modulate = Color(1.0, 0.72, 0.86, 1.0)
 	# He may already be standing in it when it lights: that is a summons too.
 	_announce()
@@ -110,18 +121,20 @@ func open_portal() -> void:
 	# except stepping out and back in, which nothing tells the player to do.
 	_announce()
 	if sprite != null:
-		sprite.texture = TEX_OPEN
+		_set_surface(TEX_OPEN, 0.034, 0.78)
 		sprite.modulate = Color(1, 1, 1, 1)
 	if light != null:
 		light.light_color = Color(0.45, 0.95, 1.0)
 		light.light_energy = 2.2
 	if label != null:
-		label.text = "THE GATE IS OPEN"
+		label.text = "GATE OPEN"
 		label.modulate = Color(1.0, 0.94, 0.72, 1.0)
 
 
 func _process(delta: float) -> void:
 	_time += delta
+	if portal_material != null:
+		portal_material.set_shader_parameter("elapsed", _time)
 	if sprite != null:
 		var pulse: float = 1.0 + sin(_time * (4.5 if is_open else 1.8)) * 0.05
 		sprite.scale = Vector3(pulse, pulse, 1.0)

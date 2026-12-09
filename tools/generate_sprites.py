@@ -24,7 +24,7 @@ import math
 import random
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 SPRITES = ROOT / "assets" / "sprites"
@@ -403,54 +403,88 @@ def make_heart(size: int = 192) -> Image.Image:
 # portal: a stone arch with a doorway of light (closed = dark stone)
 # --------------------------------------------------------------------------
 def make_portal_pair(size: int = 320) -> tuple[Image.Image, Image.Image]:
-    s = size / 320.0
-    closed = new_layer((size, size))
-    opened = new_layer((size, size))
+    """A closed seal and an open, animated-looking energy membrane.
 
-    for img, is_open in ((closed, False), (opened, True)):
-        d = ImageDraw.Draw(img)
-        # Stone arch: outer ring + two legs.
-        arch_box = [40 * s, 34 * s, 280 * s, 274 * s]
-        d.ellipse(arch_box, fill=ROCK_MID)
-        d.ellipse([64 * s, 58 * s, 256 * s, 250 * s], fill=ROCK_DARK)
-        d.rectangle([44 * s, 168 * s, 276 * s, 286 * s], fill=ROCK_DARK)
-        d.rectangle([40 * s, 168 * s, 90 * s, 292 * s], fill=ROCK_MID)
-        d.rectangle([230 * s, 168 * s, 280 * s, 292 * s], fill=ROCK_MID)
-        # Stones in the arch.
-        for i in range(12):
-            a0 = math.pi + math.pi * i / 12.0
-            mx = 160 + math.cos(a0) * 120
-            my = 154 + math.sin(a0) * 120
-            d.ellipse([(mx - 6) * s, (my - 6) * s, (mx + 6) * s, (my + 6) * s], fill=ROCK_LIGHT)
-        if is_open:
-            doorway = [86 * s, 96 * s, 234 * s, 280 * s]
-            d.ellipse([86 * s, 96 * s, 234 * s, 244 * s], fill=CYAN)
-            d.rectangle(doorway, fill=CYAN)
-            d.ellipse([108 * s, 118 * s, 212 * s, 222 * s], fill=(235, 255, 255, 255))
-            d.rectangle([108 * s, 170 * s, 212 * s, 268 * s], fill=(235, 255, 255, 255))
-            d.ellipse([130 * s, 140 * s, 190 * s, 200 * s], fill=GOLD)
-        else:
-            d.ellipse([86 * s, 96 * s, 234 * s, 244 * s], fill=(9, 10, 18, 255))
-            d.rectangle([86 * s, 170 * s, 234 * s, 280 * s], fill=(9, 10, 18, 255))
-            # Faint rune glimmer so a closed portal still reads as "the goal".
-            for i in range(7):
-                a = math.tau * i / 7.0
-                mx = 160 + math.cos(a) * 52
-                my = 188 + math.sin(a) * 52
-                d.ellipse([(mx - 3) * s, (my - 3) * s, (mx + 3) * s, (my + 3) * s], fill=(70, 90, 130, 255))
+    The physical obsidian/brass surround is modeled in exit_portal.tscn; these
+    billboards are only the surface inside that frame, not a second arch.
+    """
+    s = size / 320.0
+    box = [62 * s, 38 * s, 258 * s, 286 * s]
+    radius = int(18 * s)
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(box, radius=radius, fill=255)
+
+    closed = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    closed_px = closed.load()
+    cx, cy = 160 * s, 162 * s
+    for y in range(size):
+        for x in range(size):
+            if mask.getpixel((x, y)) == 0:
+                continue
+            r = math.hypot(x - cx, y - cy) / (150 * s)
+            band = (1.0 + math.cos(r * 18.0)) * 0.5
+            closed_px[x, y] = (8 + int(9 * band), 11 + int(12 * band),
+                               24 + int(26 * band), 255)
+    cd = ImageDraw.Draw(closed)
+    cd.rounded_rectangle(box, radius=radius, outline=(57, 79, 112, 235), width=max(2, int(3*s)))
+    # A quiet, sealed sigil: a dormant ring and seven dim stars.
+    cd.ellipse([105*s, 107*s, 215*s, 217*s], outline=(42, 62, 94, 210), width=max(2, int(3*s)))
+    for i in range(7):
+        a = math.tau * i / 7.0 - math.pi / 2
+        x, y = cx + math.cos(a) * 54 * s, cy + math.sin(a) * 54 * s
+        rr = 3.2 * s
+        cd.ellipse([x-rr, y-rr, x+rr, y+rr], fill=(85, 123, 177, 235))
+    cd.line([(130*s, 162*s), (160*s, 146*s), (190*s, 162*s)], fill=(34, 54, 82, 190), width=max(1, int(2*s)))
+
+    opened = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    opx = opened.load()
+    for y in range(size):
+        for x in range(size):
+            if mask.getpixel((x, y)) == 0:
+                continue
+            dx, dy = (x - cx) / s, (y - cy) / s
+            radius_px = math.hypot(dx, dy)
+            angle = math.atan2(dy, dx)
+            flow = math.sin(angle * 4.0 + radius_px * 0.055)
+            vein = max(0.0, 1.0 - abs(flow - 0.72) / 0.36)
+            core = max(0.0, 1.0 - radius_px / 72.0)
+            edge = min(1.0, radius_px / 150.0)
+            red = int(15 + 34 * (0.5 + 0.5 * flow) + 48 * core)
+            green = int(20 + 48 * vein + 160 * core + 15 * edge)
+            blue = int(57 + 95 * vein + 128 * core + 35 * edge)
+            opx[x, y] = (min(255, red), min(255, green), min(255, blue), 255)
+    od = ImageDraw.Draw(opened)
+    # A set of offset spiral filaments suggests motion even in the still frame;
+    # portal_surface.gdshader gives them a slow UV drift in-game.
+    for arm, color in enumerate(((94, 238, 255, 230), (177, 122, 255, 210),
+                                 (73, 179, 255, 190))):
+        pts = []
+        phase = arm * math.tau / 3.0
+        for step in range(260):
+            t = step / 259.0
+            a = phase + t * math.tau * 1.55
+            r = (8 + 88 * t) * s
+            pts.append((cx + math.cos(a) * r, cy + math.sin(a) * r * 0.92))
+        od.line(pts, fill=color, width=max(2, int((4 - arm) * s)), joint="curve")
+    # Luminous core and an off-axis golden aperture, like a destination glimpsed
+    # through deep water rather than a flat doorway pasted inside another one.
+    od.ellipse([128*s, 128*s, 192*s, 192*s], fill=(78, 221, 248, 210))
+    od.ellipse([138*s, 138*s, 182*s, 182*s], fill=(245, 224, 159, 255))
+    od.ellipse([146*s, 143*s, 176*s, 173*s], fill=(255, 248, 215, 255))
+    od.rounded_rectangle(box, radius=radius, outline=(83, 229, 255, 235), width=max(2, int(4*s)))
+    opened.putalpha(ImageChops.multiply(opened.getchannel("A"), mask))
 
     out_closed = new_layer((size, size))
-    out_closed.alpha_composite(glow(closed, 3 * s, 0.5))
+    out_closed.alpha_composite(glow(closed, 3 * s, 0.25))
     out_closed.alpha_composite(closed)
 
-    halo = radial_glow(size, (90, 235, 255), power=1.7)
-    halo.putalpha(halo.getchannel("A").point(lambda a: int(a * 0.55)))
+    halo = radial_glow(size, (72, 177, 255), power=2.1)
+    halo.putalpha(halo.getchannel("A").point(lambda a: int(a * 0.32)))
     out_open = new_layer((size, size))
     out_open.alpha_composite(halo)
-    out_open.alpha_composite(glow(opened, 10 * s, 1.3))
+    out_open.alpha_composite(glow(opened, 8 * s, 0.95))
     out_open.alpha_composite(opened)
     return trim(out_closed), trim(out_open)
-
 
 # --------------------------------------------------------------------------
 # ground: tileable wet rock shelf
