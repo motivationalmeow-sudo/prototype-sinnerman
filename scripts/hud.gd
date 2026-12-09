@@ -108,7 +108,7 @@ func set_weapon(armed: bool) -> void:
 		_weapon_label.modulate = Color(0.91, 0.74, 0.55, 1.0)
 	else:
 		_weapon_label.text = "FISTS  - faster, kills nothing"
-		_weapon_label.modulate = Color(0.72, 0.82, 0.95, 1.0)
+		_weapon_label.modulate = Color(0.68, 0.72, 0.68, 1.0)
 
 
 func set_souls(collected: int, _required: int) -> void:
@@ -127,14 +127,14 @@ func set_wave(index: int, total: int, wave_name: String, hounds: int,
 		return
 	if index < 0 or index >= total:
 		_wave_label.text = "Rooms held  %d / %d - next room ahead" % [held, total]
-		_wave_label.modulate = Color(0.75, 0.8, 0.9, 1.0)
+		_wave_label.modulate = Color(0.69, 0.72, 0.68, 1.0)
 		return
 	_wave_label.text = "Wave %d / %d - %s%s" % [
 		index + 1, total, wave_name,
 		"" if hounds <= 0 else "   %d left" % hounds]
 	# The last wave is the climax, so it is the only one that changes colour.
-	_wave_label.modulate = Color(1.0, 0.62, 0.45, 1.0) if index >= total - 1 \
-			else Color(0.88, 0.93, 1.0, 1.0)
+	_wave_label.modulate = Color(0.86, 0.65, 0.43, 1.0) if index >= total - 1 \
+			else Color(0.69, 0.72, 0.68, 1.0)
 
 
 func set_time(seconds: float) -> void:
@@ -150,13 +150,13 @@ func set_best(text: String) -> void:
 
 
 func set_dash_fraction(fraction: float) -> void:
-	_set_meter(_dash_bar, fraction, Color(0.48, 0.78, 0.86))
+	_set_meter(_dash_bar, fraction, Color(0.42, 0.61, 0.57))
 
 
 func set_ability_fractions(leap: float, brace: float, attack: float) -> void:
-	_set_meter(_leap_bar, leap, Color(0.65, 0.79, 0.93))
-	_set_meter(_brace_bar, brace, Color(0.69, 0.66, 0.88))
-	_set_meter(_attack_bar, attack, Color(0.91, 0.72, 0.52))
+	_set_meter(_leap_bar, leap, Color(0.61, 0.66, 0.61))
+	_set_meter(_brace_bar, brace, Color(0.68, 0.57, 0.37))
+	_set_meter(_attack_bar, attack, Color(0.65, 0.43, 0.39))
 
 
 func _set_meter(bar: ProgressBar, fraction: float, tint: Color) -> void:
@@ -231,7 +231,7 @@ func _make_label(text: String, font_size: int, pos: Vector2, color: Color = Colo
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color(0.015, 0.025, 0.07, 0.96))
-	label.add_theme_constant_override("outline_size", 3)
+	label.add_theme_constant_override("outline_size", 1 if font_size <= 14 else (2 if font_size <= 20 else 3))
 	add_child(label)
 	return label
 
@@ -242,10 +242,10 @@ func _make_hud_card(rect: Rect2, accent: Color) -> void:
 	card.size = rect.size
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.025, 0.04, 0.085, 0.82)
+	style.bg_color = Color(0.018, 0.022, 0.032, 0.72)
 	style.border_color = accent
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(8)
+	style.set_corner_radius_all(6)
 	style.content_margin_left = 8.0
 	style.content_margin_right = 8.0
 	card.add_theme_stylebox_override("panel", style)
@@ -256,32 +256,26 @@ func _build_top_bar() -> void:
 	# Translucent band with a bright hairline underneath, so the 2.5D
 	# diorama reads as the main event and the HUD floats above it.
 	var bar := ColorRect.new()
-	bar.color = Color(0.012, 0.02, 0.055, 0.78)
+	bar.color = Color(0.012, 0.015, 0.03, 0.72)
 	bar.position = Vector2(0, 0)
-	bar.size = Vector2(1152, 74)
+	bar.size = Vector2(1152, 58)
 	add_child(bar)
-	# Three softly framed information groups give the top edge a deliberate
-	# hierarchy instead of letting labels and cooldown bars float on one strip.
-	_make_hud_card(Rect2(12, 5, 250, 64), Color(0.48, 0.72, 0.9, 0.4))
-	_make_hud_card(Rect2(440, 5, 272, 64), Color(0.74, 0.68, 0.94, 0.36))
-	_make_hud_card(Rect2(724, 5, 416, 64), Color(0.48, 0.72, 0.9, 0.4))
+	# Compact, dark glass groups: restrained brass/stone accents sit naturally
+	# against the night palette without competing with the world.
+	_make_hud_card(Rect2(14, 4, 190, 50), Color(0.62, 0.55, 0.4, 0.34))
+	_make_hud_card(Rect2(430, 4, 260, 50), Color(0.58, 0.57, 0.52, 0.3))
+	_make_hud_card(Rect2(704, 4, 436, 50), Color(0.5, 0.57, 0.52, 0.32))
 	var line := ColorRect.new()
-	line.color = Color(0.35, 0.66, 0.82, 0.42)
-	line.position = Vector2(0, 74)
-	line.size = Vector2(1152, 2)
+	line.color = Color(0.56, 0.49, 0.34, 0.35)
+	line.position = Vector2(0, 58)
+	line.size = Vector2(1152, 1)
 	add_child(line)
 
-	_health_label = _make_label("HP  ♥♥♥", 26, Vector2(24, 6), Color(0.96, 0.67, 0.69))
-	_souls_label = _make_label("Souls:  0 / 5", 22, Vector2(24, 42), Color(0.58, 0.85, 0.9))
-	# What is in his hands, permanently. This is a state you can be in for a
-	# whole room, so a message that clears after two seconds is not enough to
-	# tell you: it has to be readable at any moment, beside the health and the
-	# purse. It also names the cost, because "FISTS" alone does not say that a
-	# swing in that state kills nothing.
-	_make_hud_card(Rect2(12, 76, 250, 29), Color(0.8, 0.64, 0.46, 0.3))
-	_weapon_label = _make_label("", 17, Vector2(24, 79), Color(0.91, 0.74, 0.55))
-	_time_label = _make_label("00:00", 30, Vector2(0, 16), Color.WHITE)
-	_wave_label = _make_label("", 17, Vector2(0, 48), Color(0.88, 0.93, 1.0))
+	_health_label = _make_label("HP  ♥♥♥", 21, Vector2(24, 5), Color(0.86, 0.59, 0.59))
+	_souls_label = _make_label("Souls:  0", 16, Vector2(24, 31), Color(0.79, 0.72, 0.56))
+	_weapon_label = _make_label("", 14, Vector2(218, 19), Color(0.82, 0.69, 0.49))
+	_time_label = _make_label("00:00", 25, Vector2(0, 3), Color(0.9, 0.87, 0.78))
+	_wave_label = _make_label("", 14, Vector2(0, 32), Color(0.69, 0.72, 0.69))
 	_wave_label.size = Vector2(1152, 24)
 	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_time_label.size = Vector2(1152, 40)
@@ -300,10 +294,10 @@ func _build_top_bar() -> void:
 	# meter says ROLL and the key that dashes is the key that rolls. Calling it
 	# DASH here while the art rolled - and while RMB did something else - is how
 	# a player ends up being told the roll does not exist.
-	_dash_bar = _make_meter("ROLL  RMB / Shift", 736, 20, Color(0.48, 0.78, 0.86))
-	_leap_bar = _make_meter("LEAP  G", 942, 20, Color(0.65, 0.79, 0.93))
-	_brace_bar = _make_meter("GUARD  hold Q", 736, 46, Color(0.69, 0.66, 0.88))
-	_attack_bar = _make_meter("SWING  LMB / F", 942, 46, Color(0.91, 0.72, 0.52))
+	_dash_bar = _make_meter("ROLL  RMB / Shift", 720, 18, Color(0.42, 0.61, 0.57))
+	_leap_bar = _make_meter("LEAP  G", 930, 18, Color(0.61, 0.66, 0.61))
+	_brace_bar = _make_meter("GUARD  hold Q", 720, 42, Color(0.68, 0.57, 0.37))
+	_attack_bar = _make_meter("SWING  LMB / F", 930, 42, Color(0.65, 0.43, 0.39))
 
 
 func _build_boss_bar() -> void:
@@ -314,7 +308,7 @@ func _build_boss_bar() -> void:
 	# add_child() and aborted the rest of this builder - the bar's code was all
 	# present and the bar never appeared. Take the label out of the tree and
 	# parent it here instead, so this function alone decides what it adds.
-	_boss_caption = _make_label("", 18, Vector2(376, 8), Color(0.85, 0.75, 1.0))
+	_boss_caption = _make_label("", 18, Vector2(376, 8), Color(0.86, 0.75, 0.54))
 	remove_child(_boss_caption)
 	_boss_caption.size = Vector2(400, 24)
 	_boss_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -327,7 +321,7 @@ func _build_boss_bar() -> void:
 	_boss_bar.value = 100.0
 	_boss_bar.show_percentage = false
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(0.62, 0.36, 0.95, 1.0)
+	fill.bg_color = Color(0.69, 0.54, 0.34, 1.0)
 	fill.set_corner_radius_all(3)
 	var back := StyleBoxFlat.new()
 	back.bg_color = Color(0.06, 0.05, 0.1, 0.85)
@@ -340,11 +334,11 @@ func _build_boss_bar() -> void:
 
 
 func _make_meter(caption: String, x: float, y: float, tint: Color) -> ProgressBar:
-	var label := _make_label(caption, 12, Vector2(x, y - 13), Color(0.72, 0.8, 0.9))
+	var label := _make_label(caption, 11, Vector2(x, y - 13), Color(0.72, 0.71, 0.64))
 	label.size = Vector2(194, 12)
 	var bar := ProgressBar.new()
 	bar.position = Vector2(x, y)
-	bar.size = Vector2(194, 8)
+	bar.size = Vector2(194, 5)
 	bar.min_value = 0.0
 	bar.max_value = 100.0
 	bar.value = 100.0

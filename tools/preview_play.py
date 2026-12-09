@@ -164,11 +164,10 @@ def draw_hud(over: Image.Image, wave: int, wave_total: int, souls: int) -> None:
     # Mirror the three rounded panels in HUD._build_top_bar: resource readout,
     # clock/room, and ability controls each have a distinct visual home.
     cards = [
-        (12, 5, 262, 69, (122, 184, 230, 102)),
-        (440, 5, 712, 69, (189, 173, 240, 92)),
-        (724, 5, 1140, 69, (122, 184, 230, 102)),
+        (14, 4, 204, 54, (158, 140, 102, 88)),
+        (430, 4, 690, 54, (148, 145, 132, 76)),
+        (704, 4, 1140, 54, (128, 145, 132, 82)),
     ]
-    cards.append((12, 76, 262, 105, (204, 164, 118, 76)))
     for x0, y0, x1, y1, edge in cards:
         d.rounded_rectangle((x0, y0, x1, y1), radius=7,
                             fill=(7, 12, 26, 225), outline=edge, width=1)
@@ -178,29 +177,30 @@ def draw_hud(over: Image.Image, wave: int, wave_total: int, souls: int) -> None:
     f = lambda n: ImageFont.truetype(FONT, n)
     fb = lambda n: ImageFont.truetype(FONT_BOLD, n)
 
-    d.text((16, 6), "HP  \u2665\u2665\u2665  (3/3)", font=f(26), fill=(255, 115, 128, 255))
-    d.text((16, 42), f"Souls:  {souls} / 5", font=f(22), fill=(115, 230, 255, 255))
-    d.text((24, 79), "SWORD DRAWN  - kills", font=f(17), fill=(232, 189, 140, 255))
+    d.text((24, 5), "HP  \u2665\u2665\u2665  (3/3)", font=f(21), fill=(220, 151, 151, 255))
+    d.text((24, 31), f"Souls:  {souls}", font=f(16), fill=(201, 183, 143, 255))
+    d.text((218, 19), "SWORD DRAWN  - kills", font=f(14), fill=(209, 176, 125, 255))
 
     clock = "00:07"
-    tw = d.textlength(clock, font=f(30))
-    d.text((pr.SCREEN_W / 2 - tw / 2, 16), clock, font=f(30), fill=(255, 255, 255, 255))
+    tw = d.textlength(clock, font=f(25))
+    d.text((pr.SCREEN_W / 2 - tw / 2, 3), clock, font=f(25), fill=(230, 222, 199, 255))
     wave_text = f"WAVE  {wave} / {wave_total}   \u2014   THE FIRST ROOM"
-    ww = d.textlength(wave_text, font=f(17))
-    d.text((pr.SCREEN_W / 2 - ww / 2, 48), wave_text, font=f(17),
-           fill=(224, 237, 255, 255))
+    ww = d.textlength(wave_text, font=f(14))
+    d.text((pr.SCREEN_W / 2 - ww / 2, 32), wave_text, font=f(14),
+           fill=(176, 184, 176, 255))
 
     for mt in meters():
         cap = d.textlength(mt["caption"], font=f(12))
         _ = cap
-        d.text((mt["x"], mt["y"] - 13), mt["caption"], font=f(12),
-               fill=(184, 204, 230, 255))
+        d.text((mt["x"], mt["y"] - 13), mt["caption"], font=f(11),
+               fill=(184, 181, 163, 255))
         # A meter at full is a bar; at part, a shorter one. The first frame is
         # full for every verb, which is itself worth looking at.
         colour = tuple(int(c * 255) for c in mt["tint"])
-        d.rectangle([mt["x"], mt["y"], mt["x"] + 194, mt["y"] + 8],
-                    fill=(30, 36, 52, 200), outline=(70, 80, 104, 255))
-        d.rectangle([mt["x"], mt["y"], mt["x"] + 194, mt["y"] + 8], fill=colour)
+        d.rounded_rectangle([mt["x"], mt["y"], mt["x"] + 194, mt["y"] + 5], radius=2,
+                            fill=(30, 31, 29, 230), outline=(66, 65, 57, 255))
+        d.rounded_rectangle([mt["x"], mt["y"], mt["x"] + 194, mt["y"] + 5], radius=2,
+                            fill=colour)
 
     legend = legend_text()
     d.text((16, 620), legend, font=f(14), fill=(158, 173, 199, 255))
