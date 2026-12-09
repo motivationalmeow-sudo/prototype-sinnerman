@@ -11,6 +11,7 @@ signal restart_requested
 ## Compact radial ability cooldown icons are implemented in cooldown_icon.gd.
 var _health_label: Label
 var _souls_label: Label
+var _souls_icon: TextureRect
 var _wave_label: Label
 var _weapon_label: Label
 var _time_label: Label
@@ -24,6 +25,7 @@ var _attack_icon: CooldownIcon
 ## turns a phase break into a random difficulty spike instead of progress.
 var _boss_bar: ProgressBar
 var _boss_caption: Label
+var _boss_card: Panel
 var _message_label: Label
 var _message_timer: float = 0.0
 ## Hold the message clock while the world is paused. Set by main.gd through
@@ -47,9 +49,8 @@ var _dead_stats: Label
 
 func _ready() -> void:
 	layer = 10
-	_build_top_bar()
+	_build_bottom_bar()
 	_build_boss_bar()
-	_build_title()
 	_build_message()
 	_build_panels()
 	_build_help()
@@ -77,6 +78,9 @@ func set_boss(visible_now: bool, caption: String = "") -> void:
 		_boss_bar.visible = visible_now
 	if _boss_caption != null:
 		_boss_caption.visible = visible_now
+	if _boss_card != null:
+		_boss_card.visible = visible_now
+	if _boss_caption != null:
 		if visible_now:
 			_boss_caption.text = caption
 	set_boss_fraction(1.0)
@@ -88,14 +92,11 @@ func set_boss_fraction(fraction: float) -> void:
 	_boss_bar.value = clampf(fraction, 0.0, 1.0) * 100.0
 
 
-func set_health(current: int, maximum: int) -> void:
+func set_health(current: int, _maximum: int) -> void:
 	var hearts := ""
-	for i in maximum:
-		if i < current:
-			hearts += "♥"
-		else:
-			hearts += "♡"
-	_health_label.text = "HP  " + hearts + "  (%d/%d)" % [current, maximum]
+	for i in 3:
+		hearts += "♥" if i < current else "♡"
+	_health_label.text = hearts
 
 
 func set_weapon(armed: bool) -> void:
@@ -116,7 +117,7 @@ func set_souls(collected: int, _required: int) -> void:
 	## `_required` is kept for the call sites, but souls no longer open anything,
 	## so there is no denominator to show. The shrine prices are what matter, and
 	## those are on the altars themselves.
-	_souls_label.text = "Souls:  %d" % collected
+	_souls_label.text = str(collected)
 
 
 func set_wave(index: int, total: int, wave_name: String, hounds: int,
@@ -233,7 +234,7 @@ func _make_label(text: String, font_size: int, pos: Vector2, color: Color = Colo
 	return label
 
 
-func _make_hud_card(rect: Rect2, accent: Color) -> void:
+func _make_hud_card(rect: Rect2, accent: Color) -> Panel:
 	var card := Panel.new()
 	card.position = rect.position
 	card.size = rect.size
@@ -247,72 +248,72 @@ func _make_hud_card(rect: Rect2, accent: Color) -> void:
 	style.content_margin_right = 8.0
 	card.add_theme_stylebox_override("panel", style)
 	add_child(card)
+	return card
 
 
-func _build_top_bar() -> void:
-	# Translucent band with a bright hairline underneath, so the 2.5D
-	# diorama reads as the main event and the HUD floats above it.
+func _build_bottom_bar() -> void:
+	# Persistent status is kept in one shallow lower-third band so the playfield
+	# above it stays open. The middle cluster is the clock and room progress.
 	var bar := ColorRect.new()
-	bar.color = Color(0.012, 0.015, 0.03, 0.72)
-	bar.position = Vector2(0, 0)
-	bar.size = Vector2(1152, 58)
+	bar.color = Color(0.012, 0.015, 0.03, 0.8)
+	bar.position = Vector2(0, 570)
+	bar.size = Vector2(1152, 78)
 	add_child(bar)
-	# Compact, dark glass groups: restrained brass/stone accents sit naturally
-	# against the night palette without competing with the world.
-	_make_hud_card(Rect2(14, 4, 190, 50), Color(0.62, 0.55, 0.4, 0.34))
-	_make_hud_card(Rect2(430, 4, 260, 50), Color(0.58, 0.57, 0.52, 0.3))
-	_make_hud_card(Rect2(704, 4, 436, 50), Color(0.5, 0.57, 0.52, 0.32))
 	var line := ColorRect.new()
 	line.color = Color(0.56, 0.49, 0.34, 0.35)
-	line.position = Vector2(0, 58)
+	line.position = Vector2(0, 569)
 	line.size = Vector2(1152, 1)
 	add_child(line)
+	_make_hud_card(Rect2(14, 578, 374, 46), Color(0.62, 0.55, 0.4, 0.34))
+	_make_hud_card(Rect2(392, 578, 368, 46), Color(0.58, 0.57, 0.52, 0.3))
+	_make_hud_card(Rect2(778, 578, 362, 46), Color(0.5, 0.57, 0.52, 0.32))
 
-	_health_label = _make_label("HP  ♥♥♥", 21, Vector2(24, 5), Color(0.86, 0.59, 0.59))
-	_souls_label = _make_label("Souls:  0", 16, Vector2(24, 31), Color(0.79, 0.72, 0.56))
-	_weapon_label = _make_label("", 14, Vector2(218, 19), Color(0.82, 0.69, 0.49))
-	_time_label = _make_label("00:00", 25, Vector2(0, 3), Color(0.9, 0.87, 0.78))
-	_wave_label = _make_label("", 14, Vector2(0, 32), Color(0.69, 0.72, 0.69))
-	_wave_label.size = Vector2(1152, 24)
-	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_time_label.size = Vector2(1152, 40)
+	# Exactly three hearts; no health abbreviation or numeric fraction.
+	_health_label = _make_label("♥♥♥", 24, Vector2(26, 585), Color(0.86, 0.59, 0.59))
+	_souls_icon = TextureRect.new()
+	_souls_icon.texture = load("res://assets/sprites/soul.png")
+	_souls_icon.position = Vector2(145, 589)
+	_souls_icon.size = Vector2(20, 24)
+	_souls_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_souls_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_souls_icon.modulate = Color(0.8, 0.9, 0.82, 1.0)
+	add_child(_souls_icon)
+	_souls_label = _make_label("0", 18, Vector2(170, 588), Color(0.82, 0.78, 0.65))
+	_weapon_label = _make_label("", 13, Vector2(218, 592), Color(0.82, 0.69, 0.49))
+	_weapon_label.size = Vector2(160, 24)
+	_weapon_label.clip_text = true
+
+	# Clock and room progress share a viewport-centred column.
+	_time_label = _make_label("00:00", 23, Vector2(0, 578), Color(0.9, 0.87, 0.78))
+	_time_label.size = Vector2(1152, 29)
 	_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Best line sits beside Souls, out of the meters' way, clipped to its slot
-	# so a long save string can never run off the screen or over the timer.
-	# The meters carry the cooldowns, which are the only part that changes
-	# during play, so the save line moves out of the top bar entirely and into
-	# the help line at the bottom of the screen. That frees the whole top-right
-	# block for the 2x2 grid and keeps the controls and the best run on one row.
-	# Four meters, one per verb: roll, leap, guard, swing. Labels carry the key
-	# so the HUD doubles as the control list, in a 2x2 grid with each label
-	# directly above its own bar.
-	#
-	# The roll and the dash are the SAME verb: `dash_style` is Roll, so the
-	# meter says ROLL and the key that dashes is the key that rolls. Calling it
-	# DASH here while the art rolled - and while RMB did something else - is how
-	# a player ends up being told the roll does not exist.
-	_dash_icon = _make_cooldown_badge("ROLL", "RMB / Shift", 712, "roll", Color(0.48, 0.68, 0.61))
-	_leap_icon = _make_cooldown_badge("LEAP", "G", 817, "leap", Color(0.66, 0.69, 0.58))
-	_brace_icon = _make_cooldown_badge("GUARD", "hold Q", 922, "guard", Color(0.75, 0.62, 0.39))
-	_attack_icon = _make_cooldown_badge("SWING", "LMB / F", 1027, "swing", Color(0.72, 0.49, 0.42))
+	_wave_label = _make_label("", 13, Vector2(0, 605), Color(0.69, 0.72, 0.69))
+	_wave_label.size = Vector2(1152, 20)
+	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
+	# Cooldown rings only: the bottom control legend already names the keys.
+	_dash_icon = _make_cooldown_badge(802, "roll", Color(0.48, 0.68, 0.61))
+	_leap_icon = _make_cooldown_badge(883, "leap", Color(0.66, 0.69, 0.58))
+	_brace_icon = _make_cooldown_badge(964, "guard", Color(0.75, 0.62, 0.39))
+	_attack_icon = _make_cooldown_badge(1045, "swing", Color(0.72, 0.49, 0.42))
 
 func _build_boss_bar() -> void:
-	## Top centre, above everything, wider than any player meter so it never
-	## reads as one of his own resources.
+	## Boss status appears just above the lower HUD band, never in the top sky.
 	# _make_label() PARENTS the label, which is why the first version threw
 	# "Can't add child to 'HUD', already has a parent 'HUD'" on its next
 	# add_child() and aborted the rest of this builder - the bar's code was all
 	# present and the bar never appeared. Take the label out of the tree and
 	# parent it here instead, so this function alone decides what it adds.
-	_boss_caption = _make_label("", 18, Vector2(376, 8), Color(0.86, 0.75, 0.54))
+	_boss_card = _make_hud_card(Rect2(376, 534, 400, 38), Color(0.69, 0.54, 0.34, 0.35))
+	_boss_card.hide()
+	_boss_caption = _make_label("", 14, Vector2(376, 536), Color(0.86, 0.75, 0.54))
 	remove_child(_boss_caption)
-	_boss_caption.size = Vector2(400, 24)
+	_boss_caption.size = Vector2(400, 18)
 	_boss_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_boss_caption)
 	_boss_bar = ProgressBar.new()
-	_boss_bar.position = Vector2(376, 34)
-	_boss_bar.size = Vector2(400, 12)
+	_boss_bar.position = Vector2(388, 557)
+	_boss_bar.size = Vector2(376, 10)
 	_boss_bar.min_value = 0.0
 	_boss_bar.max_value = 100.0
 	_boss_bar.value = 100.0
@@ -330,42 +331,14 @@ func _build_boss_bar() -> void:
 	_boss_caption.visible = false
 
 
-func _make_cooldown_badge(caption: String, key: String, x: float,
-		glyph: String, tint: Color) -> CooldownIcon:
-	var badge := Panel.new()
-	badge.position = Vector2(x, 7)
-	badge.size = Vector2(100, 44)
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.035, 0.04, 0.045, 0.66)
-	style.border_color = Color(tint.r, tint.g, tint.b, 0.3)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(5)
-	badge.add_theme_stylebox_override("panel", style)
-	add_child(badge)
-
+func _make_cooldown_badge(x: float, glyph: String, tint: Color) -> CooldownIcon:
 	var icon := CooldownIcon.new()
 	icon.glyph = glyph
 	icon.tint = tint
-	icon.position = Vector2(x + 5, 14)
-	icon.size = Vector2(28, 28)
+	icon.position = Vector2(x, 585)
+	icon.size = Vector2(34, 34)
 	add_child(icon)
-	var title := _make_label(caption, 11, Vector2(x + 37, 11), Color(0.82, 0.8, 0.72))
-	var key_label := _make_label(key, 10, Vector2(x + 37, 27), Color(0.59, 0.6, 0.56))
-	title.size = Vector2(60, 14)
-	key_label.size = Vector2(60, 13)
 	return icon
-
-
-func _build_title() -> void:
-	var ankh := TextureRect.new()
-	ankh.texture = load("res://assets/sprites/ankh.png")
-	ankh.position = Vector2(544, 86)
-	ankh.size = Vector2(64, 64)
-	ankh.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ankh.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ankh.modulate = Color(1, 0.9, 0.6, 0.55)
-	add_child(ankh)
 
 
 func _build_message() -> void:
@@ -392,11 +365,11 @@ func _build_help() -> void:
 		# sort of shorthand that reads as one control doing two things.
 		"A/D move  Ctrl run  RMB roll  Space jump  G leap  hold Q  "
 		+ "F swing  X sword  Esc pause  R restart",
-		14, Vector2(16, 620), Color(0.62, 0.68, 0.78))
-	keys.size = Vector2(736, 20)
+		14, Vector2(16, 628), Color(0.62, 0.68, 0.78))
+	keys.size = Vector2(736, 18)
 	# Best run, clipped into its own slot so a long save string cannot collide
 	# with the control legend on a narrow window.
-	_best_label = _make_label("Best:  —", 13, Vector2(760, 621), Color(0.72, 0.74, 0.82))
+	_best_label = _make_label("Best:  —", 13, Vector2(760, 628), Color(0.72, 0.74, 0.82))
 	_best_label.size = Vector2(376, 18)
 	_best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_best_label.clip_text = true

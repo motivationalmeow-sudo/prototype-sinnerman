@@ -6,14 +6,14 @@ and the player. preview_ui.py draws the panels over a static frame. Neither
 shows the thing the player spends the run looking at: a level with the HUD on
 it, souls to collect and a hound closing.
 
-Every number here is read out of hud.gd and the scene files, not chosen:
+This is a composition preview of the current lower HUD:
 
-  * the top band's height, colour and hairline are _build_top_bar()'s;
-  * the four meters are at x 736 / 942, y 20 / 46, 194x8, with their captions
-    13 px above them, as _make_meter() places them;
-  * the timer and wave line are centred across the full width;
-  * souls come from the authored SoulSpots markers and the hound from
-    scenes/enemy.tscn's sprite.
+  * three hearts, soul icon/count, weapon status, centered clock and room count;
+  * icon-only skill cooldown rings, matching the action glyphs in the game;
+  * the input legend and best-run summary along the bottom edge.
+
+Souls come from the authored SoulSpots markers and the hound from
+scenes/enemy.tscn's sprite.
 
     python3 tools/preview_play.py            # the frame 0 s into a run
     python3 tools/preview_play.py --at 30    # the same, 30 m along
@@ -51,31 +51,14 @@ FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 # ------------------------------------------------------------------ scene read
 
 
-def hud_numbers() -> dict:
-    """The HUD's own layout numbers, so this drawing cannot drift from it."""
-    text = HUD.read_text()
-    def one(pattern: str, default: float) -> float:
-        m = re.search(pattern, text)
-        return float(m.group(1)) if m else default
-    bar = re.search(r"bar\.color = Color\(([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)", text)
-    line = re.search(r"line\.color = Color\(([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)", text)
-    return {
-        "bar_h": one(r"bar\.size = Vector2\(1152, ([\d.]+)\)", 74.0),
-        "bar_color": tuple(float(bar.group(i)) for i in (1, 2, 3, 4)) if bar else (0.02, 0.03, 0.08, 0.62),
-        "line_color": tuple(float(line.group(i)) for i in (1, 2, 3, 4)) if line else (0.35, 0.62, 0.95, 0.35),
-        "legend_y": one(r"_make_label\([^)]*Vector2\(16, ([\d.]+)\)", 620.0),
-    }
-
-
 def ability_badges() -> list[dict]:
-    """Cooldown badge labels, glyphs, positions, and colors from hud.gd."""
+    """Glyphs, positions, and colors for the icon-only cooldown rings."""
     out = []
-    pattern = (r'_make_cooldown_badge\("([^"]+)", "([^"]+)", ([\d.]+), '
-               r'"([^"]+)", Color\(([\d.]+), ([\d.]+), ([\d.]+)\)\)')
+    pattern = (r'_make_cooldown_badge\(([\d.]+), "([^"]+)", '
+               r'Color\(([\d.]+), ([\d.]+), ([\d.]+)\)\)')
     for m in re.finditer(pattern, HUD.read_text()):
-        out.append({"caption": m.group(1), "key": m.group(2),
-                    "x": float(m.group(3)), "glyph": m.group(4),
-                    "tint": tuple(float(m.group(i)) for i in (5, 6, 7))})
+        out.append({"x": float(m.group(1)), "glyph": m.group(2),
+                    "tint": tuple(float(m.group(i)) for i in (3, 4, 5))})
     return out
 
 
@@ -157,72 +140,62 @@ def blit(img: np.ndarray, sprite: Image.Image, view: pr.View,
 
 
 def draw_hud(over: Image.Image, wave: int, wave_total: int, souls: int) -> None:
-    st = hud_numbers()
     d = ImageDraw.Draw(over, "RGBA")
-    # The band and its hairline.
-    d.rectangle([0, 0, pr.SCREEN_W, st["bar_h"]],
-                fill=tuple(int(c * 255) for c in st["bar_color"]))
-    # Mirror the three rounded panels in HUD._build_top_bar: resource readout,
-    # clock/room, and ability controls each have a distinct visual home.
+    d.rectangle([0, 570, pr.SCREEN_W, pr.SCREEN_H], fill=(3, 4, 8, 228))
+    d.rectangle([0, 569, pr.SCREEN_W, 570], fill=(143, 125, 87, 96))
     cards = [
-        (14, 4, 204, 54, (158, 140, 102, 88)),
-        (430, 4, 690, 54, (148, 145, 132, 76)),
-        (704, 4, 1140, 54, (128, 145, 132, 82)),
+        (14, 578, 388, 624, (158, 140, 102, 88)),
+        (392, 578, 760, 624, (148, 145, 132, 76)),
+        (778, 578, 1140, 624, (128, 145, 132, 82)),
     ]
     for x0, y0, x1, y1, edge in cards:
         d.rounded_rectangle((x0, y0, x1, y1), radius=7,
-                            fill=(7, 12, 26, 225), outline=edge, width=1)
-    d.rectangle([0, st["bar_h"], pr.SCREEN_W, st["bar_h"] + 2],
-                fill=tuple(int(c * 255) for c in st["line_color"]))
+                            fill=(7, 8, 10, 230), outline=edge, width=1)
 
     f = lambda n: ImageFont.truetype(FONT, n)
-    fb = lambda n: ImageFont.truetype(FONT_BOLD, n)
-
-    d.text((24, 5), "HP  \u2665\u2665\u2665  (3/3)", font=f(21), fill=(220, 151, 151, 255))
-    d.text((24, 31), f"Souls:  {souls}", font=f(16), fill=(201, 183, 143, 255))
-    d.text((218, 19), "SWORD DRAWN  - kills", font=f(14), fill=(209, 176, 125, 255))
+    heart_text = "♥♥♥"
+    d.text((26, 583), heart_text, font=f(24), fill=(220, 151, 151, 255))
+    soul = Image.open(ROOT / "assets" / "sprites" / "soul.png").convert("RGBA")
+    soul.thumbnail((20, 24), Image.Resampling.LANCZOS)
+    over.alpha_composite(soul, dest=(145, 589))
+    d.text((170, 586), str(souls), font=f(18), fill=(210, 198, 163, 255))
+    d.text((218, 592), "SWORD DRAWN  - kills", font=f(13), fill=(209, 176, 125, 255))
 
     clock = "00:07"
-    tw = d.textlength(clock, font=f(25))
-    d.text((pr.SCREEN_W / 2 - tw / 2, 3), clock, font=f(25), fill=(230, 222, 199, 255))
-    wave_text = f"WAVE  {wave} / {wave_total}   \u2014   THE FIRST ROOM"
-    ww = d.textlength(wave_text, font=f(14))
-    d.text((pr.SCREEN_W / 2 - ww / 2, 32), wave_text, font=f(14),
+    tw = d.textlength(clock, font=f(23))
+    d.text((pr.SCREEN_W / 2 - tw / 2, 578), clock, font=f(23), fill=(230, 222, 199, 255))
+    room_text = f"Rooms held  {wave - 1} / {wave_total} - next room ahead"
+    rw = d.textlength(room_text, font=f(13))
+    d.text((pr.SCREEN_W / 2 - rw / 2, 605), room_text, font=f(13),
            fill=(176, 184, 176, 255))
 
     for badge in ability_badges():
-        x, y = badge["x"], 7
+        x, y = badge["x"], 585
         tint = tuple(round(c * 255) for c in badge["tint"])
-        edge = (*tint, 90)
-        d.rounded_rectangle([x, y, x + 100, y + 44], radius=5,
-                            fill=(9, 10, 12, 210), outline=edge, width=1)
-        cx, cy = x + 19, y + 21
-        d.ellipse([cx - 12, cy - 12, cx + 12, cy + 12], fill=(7, 8, 10, 255))
-        d.arc([cx - 12, cy - 12, cx + 12, cy + 12], 0, 359,
+        cx, cy = x + 17, y + 17
+        d.ellipse([cx - 15, cy - 15, cx + 15, cy + 15], fill=(7, 8, 10, 255))
+        d.arc([cx - 15, cy - 15, cx + 15, cy + 15], 0, 359,
               fill=(56, 59, 54, 255), width=2)
-        d.arc([cx - 12, cy - 12, cx + 12, cy + 12], -90, 269,
+        d.arc([cx - 15, cy - 15, cx + 15, cy + 15], -90, 269,
               fill=(*tint, 255), width=2)
         if badge["glyph"] == "roll":
-            d.arc([cx - 6, cy - 6, cx + 6, cy + 6], -135, 80, fill=(*tint, 255), width=2)
-            d.line([cx + 3, cy - 5, cx + 6, cy - 4, cx + 4, cy - 2], fill=(*tint, 255), width=2)
+            d.arc([cx - 7, cy - 7, cx + 7, cy + 7], -135, 80, fill=(*tint, 255), width=2)
+            d.line([cx + 4, cy - 6, cx + 7, cy - 5, cx + 5, cy - 2], fill=(*tint, 255), width=2)
         elif badge["glyph"] == "leap":
-            d.line([cx, cy + 6, cx, cy - 5, cx - 4, cy - 1], fill=(*tint, 255), width=2)
-            d.line([cx, cy - 5, cx + 4, cy - 1], fill=(*tint, 255), width=2)
+            d.line([cx, cy + 7, cx, cy - 6, cx - 5, cy - 1], fill=(*tint, 255), width=2)
+            d.line([cx, cy - 6, cx + 5, cy - 1], fill=(*tint, 255), width=2)
         elif badge["glyph"] == "guard":
-            d.polygon([(cx - 5, cy - 5), (cx + 5, cy - 5), (cx + 4, cy + 2),
-                       (cx, cy + 6), (cx - 4, cy + 2)], fill=(*tint, 255))
+            d.polygon([(cx - 6, cy - 6), (cx + 6, cy - 6), (cx + 5, cy + 2),
+                       (cx, cy + 7), (cx - 5, cy + 2)], fill=(*tint, 255))
         else:
-            d.line([cx - 5, cy + 5, cx + 5, cy - 5], fill=(*tint, 255), width=2)
-            d.line([cx - 5, cy - 5, cx + 5, cy + 5], fill=(*tint, 255), width=2)
-        d.text((x + 37, y + 6), badge["caption"], font=f(11), fill=(210, 204, 184, 255))
-        d.text((x + 37, y + 23), badge["key"], font=f(10), fill=(150, 151, 140, 255))
+            d.line([cx - 6, cy + 6, cx + 6, cy - 6], fill=(*tint, 255), width=2)
+            d.line([cx - 6, cy - 6, cx + 6, cy + 6], fill=(*tint, 255), width=2)
 
     legend = legend_text()
-    d.text((16, 620), legend, font=f(14), fill=(158, 173, 199, 255))
-    best = "Best:  \u2014"
+    d.text((16, 628), legend, font=f(14), fill=(158, 173, 181, 255))
+    best = "Best:  —"
     bw = d.textlength(best, font=f(13))
-    d.text((1136 - bw, 621), best, font=f(13), fill=(184, 189, 209, 255))
-
+    d.text((1136 - bw, 628), best, font=f(13), fill=(184, 189, 183, 255))
 
 def main() -> int:
     ap = argparse.ArgumentParser()

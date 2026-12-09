@@ -40,18 +40,30 @@ roughness = 0.72
 
 [sub_resource type="StandardMaterial3D" id="CanopyMend"]
 albedo_color = Color(0.19, 0.34, 0.29, 1)
+emission_enabled = true
+emission = Color(0.06, 0.15, 0.1, 1)
+emission_energy_multiplier = 0.55
 roughness = 0.9
 
 [sub_resource type="StandardMaterial3D" id="CanopyMendLight"]
 albedo_color = Color(0.52, 0.48, 0.32, 1)
+emission_enabled = true
+emission = Color(0.17, 0.13, 0.05, 1)
+emission_energy_multiplier = 0.45
 roughness = 0.9
 
 [sub_resource type="StandardMaterial3D" id="CanopySharpen"]
 albedo_color = Color(0.39, 0.2, 0.14, 1)
+emission_enabled = true
+emission = Color(0.14, 0.045, 0.025, 1)
+emission_energy_multiplier = 0.5
 roughness = 0.9
 
 [sub_resource type="StandardMaterial3D" id="CanopySharpenLight"]
 albedo_color = Color(0.62, 0.43, 0.22, 1)
+emission_enabled = true
+emission = Color(0.19, 0.11, 0.035, 1)
+emission_energy_multiplier = 0.42
 roughness = 0.9
 
 [sub_resource type="StandardMaterial3D" id="StockMend"]
@@ -76,7 +88,7 @@ size = Vector3(1.72, 0.62, 0.82)
 size = Vector3(1.98, 0.14, 1.02)
 
 [sub_resource type="BoxMesh" id="BoxMesh_canopy_stripe"]
-size = Vector3(0.44, 0.16, 1.18)
+size = Vector3(0.46, 0.24, 1.42)
 
 [sub_resource type="SphereMesh" id="SphereMesh_stock"]
 radius = 0.13
@@ -125,27 +137,27 @@ mesh = SubResource("BoxMesh_stand_counter")
 material_override = SubResource("StandTrim")
 
 [node name="CanopyStripe0" type="MeshInstance3D" parent="Mend"]
-position = Vector3(-0.88, 2.28, -0.36)
+position = Vector3(-0.92, 2.27, -0.36)
 mesh = SubResource("BoxMesh_canopy_stripe")
 material_override = SubResource("CanopyMend")
 
 [node name="CanopyStripe1" type="MeshInstance3D" parent="Mend"]
-position = Vector3(-0.44, 2.28, -0.36)
+position = Vector3(-0.46, 2.27, -0.36)
 mesh = SubResource("BoxMesh_canopy_stripe")
 material_override = SubResource("CanopyMendLight")
 
 [node name="CanopyStripe2" type="MeshInstance3D" parent="Mend"]
-position = Vector3(0, 2.28, -0.36)
+position = Vector3(0, 2.27, -0.36)
 mesh = SubResource("BoxMesh_canopy_stripe")
 material_override = SubResource("CanopyMend")
 
 [node name="CanopyStripe3" type="MeshInstance3D" parent="Mend"]
-position = Vector3(0.44, 2.28, -0.36)
+position = Vector3(0.46, 2.27, -0.36)
 mesh = SubResource("BoxMesh_canopy_stripe")
 material_override = SubResource("CanopyMendLight")
 
 [node name="CanopyStripe4" type="MeshInstance3D" parent="Mend"]
-position = Vector3(0.88, 2.28, -0.36)
+position = Vector3(0.92, 2.27, -0.36)
 mesh = SubResource("BoxMesh_canopy_stripe")
 material_override = SubResource("CanopyMend")
 
@@ -226,27 +238,27 @@ mesh = SubResource("BoxMesh_stand_counter")
 material_override = SubResource("StandTrim")
 
 [node name="CanopyStripe0" type="MeshInstance3D" parent="Sharpen"]
-position = Vector3(-0.88, 2.28, -0.36)
+position = Vector3(-0.92, 2.27, -0.36)
 mesh = SubResource("BoxMesh_canopy_stripe")
 material_override = SubResource("CanopySharpen")
 
 [node name="CanopyStripe1" type="MeshInstance3D" parent="Sharpen"]
-position = Vector3(-0.44, 2.28, -0.36)
+position = Vector3(-0.46, 2.27, -0.36)
 mesh = SubResource("BoxMesh_canopy_stripe")
 material_override = SubResource("CanopySharpenLight")
 
 [node name="CanopyStripe2" type="MeshInstance3D" parent="Sharpen"]
-position = Vector3(0, 2.28, -0.36)
+position = Vector3(0, 2.27, -0.36)
 mesh = SubResource("BoxMesh_canopy_stripe")
 material_override = SubResource("CanopySharpen")
 
 [node name="CanopyStripe3" type="MeshInstance3D" parent="Sharpen"]
-position = Vector3(0.44, 2.28, -0.36)
+position = Vector3(0.46, 2.27, -0.36)
 mesh = SubResource("BoxMesh_canopy_stripe")
 material_override = SubResource("CanopySharpenLight")
 
 [node name="CanopyStripe4" type="MeshInstance3D" parent="Sharpen"]
-position = Vector3(0.88, 2.28, -0.36)
+position = Vector3(0.92, 2.27, -0.36)
 mesh = SubResource("BoxMesh_canopy_stripe")
 material_override = SubResource("CanopySharpen")
 
