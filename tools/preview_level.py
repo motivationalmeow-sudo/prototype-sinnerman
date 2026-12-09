@@ -95,6 +95,7 @@ def level_numbers() -> dict:
             "foreground": level_scene.foreground_meshes(),
             "shards": level_scene.shard_meshes(),
             "runes": level_scene.arena_runes(),
+            "motes": level_scene.motes(),
             "souls": souls, "hearts": hearts,
             "play_z": play_z, "slab_size_z": size_z}
 
@@ -391,6 +392,11 @@ def render_screen(index: int, data: dict) -> Image.Image:
                          (index + 1) * SCREEN_WIDTH + 5]
     for item in sorted(visible_landmarks, key=lambda m: m["z"]):
         draw_landmark(base, cam, item)
+    for mote in data["motes"]:
+        if index * SCREEN_WIDTH - 2 <= mote["x"] <= (index + 1) * SCREEN_WIDTH + 2:
+            billboard(base, cam, TEX / "soft_dot.png",
+                      (mote["x"], mote["y"], mote["z"]), mote["pixel_size"] * 64,
+                      tint=mote["tint"], glow=(80, 150, 255, 0.12))
     visible_shards = [m for m in data["shards"]
                       if index * SCREEN_WIDTH - 2 <= m["x"] <=
                       (index + 1) * SCREEN_WIDTH + 2]

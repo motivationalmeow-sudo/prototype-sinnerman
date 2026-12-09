@@ -1,9 +1,10 @@
-[gd_scene load_steps=30 format=3]
+[gd_scene load_steps=31 format=3]
 
 [ext_resource type="Script" path="res://scripts/level.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/shrine.tscn" id="900"]
 [ext_resource type="PackedScene" path="res://scenes/block.tscn" id="2"]
 [ext_resource type="Texture2D" path="res://assets/sprites/ankh.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/textures/soft_dot.png" id="4"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_shard0"]
 size = Vector3(0.28, 1.1, 0.8)
@@ -442,6 +443,64 @@ material_override = SubResource("StandardMaterial3D_gate")
 position = Vector3(118.25, 2.875, -5.2)
 mesh = SubResource("BoxMesh_arena_lintel")
 material_override = SubResource("StandardMaterial3D_gate")
+
+[node name="Atmosphere" type="Node3D" parent="."]
+
+[node name="Mote00" type="Sprite3D" parent="Atmosphere"]
+position = Vector3(10, 4.1, -2.6)
+texture = ExtResource("4")
+pixel_size = 0.003
+billboard = 1
+modulate = Color(0.48, 0.68, 1, 0.34)
+
+[node name="Mote01" type="Sprite3D" parent="Atmosphere"]
+position = Vector3(32, 4.8, -2.6)
+texture = ExtResource("4")
+pixel_size = 0.003
+billboard = 1
+modulate = Color(0.42, 0.76, 0.9, 0.3)
+
+[node name="Mote02" type="Sprite3D" parent="Atmosphere"]
+position = Vector3(55, 4.2, -2.6)
+texture = ExtResource("4")
+pixel_size = 0.003
+billboard = 1
+modulate = Color(0.58, 0.62, 1, 0.32)
+
+[node name="Mote03" type="Sprite3D" parent="Atmosphere"]
+position = Vector3(76, 5.0, -2.6)
+texture = ExtResource("4")
+pixel_size = 0.003
+billboard = 1
+modulate = Color(0.42, 0.76, 0.9, 0.3)
+
+[node name="Mote04" type="Sprite3D" parent="Atmosphere"]
+position = Vector3(99, 4.5, -2.6)
+texture = ExtResource("4")
+pixel_size = 0.003
+billboard = 1
+modulate = Color(0.58, 0.62, 1, 0.32)
+
+[node name="Mote05" type="Sprite3D" parent="Atmosphere"]
+position = Vector3(121, 4.1, -2.6)
+texture = ExtResource("4")
+pixel_size = 0.003
+billboard = 1
+modulate = Color(0.48, 0.68, 1, 0.34)
+
+[node name="Mote06" type="Sprite3D" parent="Atmosphere"]
+position = Vector3(145, 4.8, -2.6)
+texture = ExtResource("4")
+pixel_size = 0.003
+billboard = 1
+modulate = Color(0.42, 0.76, 0.9, 0.3)
+
+[node name="Mote07" type="Sprite3D" parent="Atmosphere"]
+position = Vector3(164, 4.3, -2.6)
+texture = ExtResource("4")
+pixel_size = 0.003
+billboard = 1
+modulate = Color(0.58, 0.62, 1, 0.32)
 
 [node name="Tower0" type="MeshInstance3D" parent="Landmarks"]
 position = Vector3(130.0, 1.45, -9.0)
