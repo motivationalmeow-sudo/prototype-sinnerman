@@ -118,6 +118,14 @@ func set_souls(collected: int, _required: int) -> void:
 	## so there is no denominator to show. The shrine prices are what matter, and
 	## those are on the altars themselves.
 	_souls_label.text = str(collected)
+	# A short scale-and-colour pop makes currency gains visible without a
+	# distracting screen-wide notification.
+	if is_node_ready():
+		var tween := create_tween()
+		tween.tween_property(_souls_label, "scale", Vector2(1.28, 1.28), 0.09)
+		tween.tween_property(_souls_label, "scale", Vector2.ONE, 0.18)
+		_souls_label.modulate = Color(0.55, 1.0, 1.0, 1.0)
+		tween.parallel().tween_property(_souls_label, "modulate", Color.WHITE, 0.28)
 
 
 func set_wave(index: int, total: int, wave_name: String, hounds: int,

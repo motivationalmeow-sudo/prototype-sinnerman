@@ -91,6 +91,26 @@ def main() -> int:
                     f"nudge, it is an override, and 0/1 is how the gate ended "
                     f"up drawn through the player")
 
+    # The exit gate shares the player's X lane but must sit behind his sprite.
+    # Its trigger volume still needs to overlap PLAY_Z so the gate can be entered.
+    portal_code = (ROOT / "scripts" / "main.gd").read_text()
+    portal_scene = (SCENES / "exit_portal.tscn").read_text()
+    offset_match = re.search(
+        r"const PORTAL_POSITION := Vector3\([^,]+,\s*[^,]+,\s*Level\.PLAY_Z - ([\d.]+)\)",
+        portal_code)
+    shape_match = re.search(
+        r'\[sub_resource type="BoxShape3D" id="BoxShape3D_gate"\]\s*'
+        r'size = Vector3\([^,]+,\s*[^,]+,\s*([\d.]+)\)', portal_scene)
+    child_z = [float(z) for z in re.findall(
+        r'^position = Vector3\([^,]+,\s*[^,]+,\s*(-?[\d.]+)\)$', portal_scene, re.M)]
+    offset = float(offset_match.group(1)) if offset_match else 0.0
+    trigger_depth = float(shape_match.group(1)) if shape_match else 0.0
+    furthest_forward_child = max(child_z, default=0.0)
+    if not offset_match or offset <= furthest_forward_child + 0.1:
+        problems.append("exit gate render depth must place its frame and membrane behind the play plane")
+    if not shape_match or offset > trigger_depth * 0.5:
+        problems.append("exit gate trigger no longer overlaps the player's play-depth lane")
+
     if problems:
         for p in problems:
             print(f"FAIL {p}")
