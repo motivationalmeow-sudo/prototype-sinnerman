@@ -155,9 +155,9 @@ def draw_hud(over: Image.Image, wave: int, wave_total: int, souls: int) -> None:
     f = lambda n: ImageFont.truetype(FONT, n)
     heart_text = "♥♥♥"
     d.text((26, 583), heart_text, font=f(24), fill=(220, 151, 151, 255))
-    soul = Image.open(ROOT / "assets" / "sprites" / "soul.png").convert("RGBA")
-    soul.thumbnail((20, 24), Image.Resampling.LANCZOS)
-    over.alpha_composite(soul, dest=(145, 589))
+    d.polygon([(155, 587), (162, 598), (155, 610), (148, 598)],
+              fill=(97, 214, 232, 255), outline=(180, 239, 242, 255))
+    d.line([(155, 590), (155, 606)], fill=(208, 247, 241, 255), width=1)
     d.text((170, 586), str(souls), font=f(18), fill=(210, 198, 163, 255))
     d.text((218, 592), "SWORD DRAWN  - kills", font=f(13), fill=(209, 176, 125, 255))
 
