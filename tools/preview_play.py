@@ -161,6 +161,17 @@ def draw_hud(over: Image.Image, wave: int, wave_total: int, souls: int) -> None:
     # The band and its hairline.
     d.rectangle([0, 0, pr.SCREEN_W, st["bar_h"]],
                 fill=tuple(int(c * 255) for c in st["bar_color"]))
+    # Mirror the three rounded panels in HUD._build_top_bar: resource readout,
+    # clock/room, and ability controls each have a distinct visual home.
+    cards = [
+        (12, 5, 262, 69, (122, 184, 230, 102)),
+        (440, 5, 712, 69, (189, 173, 240, 92)),
+        (724, 5, 1140, 69, (122, 184, 230, 102)),
+    ]
+    cards.append((12, 76, 262, 105, (204, 164, 118, 76)))
+    for x0, y0, x1, y1, edge in cards:
+        d.rounded_rectangle((x0, y0, x1, y1), radius=7,
+                            fill=(7, 12, 26, 225), outline=edge, width=1)
     d.rectangle([0, st["bar_h"], pr.SCREEN_W, st["bar_h"] + 2],
                 fill=tuple(int(c * 255) for c in st["line_color"]))
 
@@ -169,7 +180,7 @@ def draw_hud(over: Image.Image, wave: int, wave_total: int, souls: int) -> None:
 
     d.text((16, 6), "HP  \u2665\u2665\u2665  (3/3)", font=f(26), fill=(255, 115, 128, 255))
     d.text((16, 42), f"Souls:  {souls} / 5", font=f(22), fill=(115, 230, 255, 255))
-    d.text((16, 76), "SWORD DRAWN  - kills", font=f(17), fill=(255, 199, 128, 255))
+    d.text((24, 79), "SWORD DRAWN  - kills", font=f(17), fill=(232, 189, 140, 255))
 
     clock = "00:07"
     tw = d.textlength(clock, font=f(30))
