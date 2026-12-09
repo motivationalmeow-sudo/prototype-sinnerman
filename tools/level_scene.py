@@ -109,6 +109,34 @@ def shard_meshes() -> list[dict]:
     return out
 
 
+def foreground_meshes() -> list[dict]:
+    """Screen-edge framing pieces from the separate foreground scene."""
+    path = ROOT / "scenes" / "foreground_frame.tscn"
+    text = path.read_text()
+    node_re = re.compile(
+        r'\[node name="(\w+)" type="MeshInstance3D" parent="\."\]\n'
+        r'position = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n'
+        r'(?:rotation = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n)?'
+        r'scale = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n'
+        r'(?:material_override = SubResource\("(\w+)"\)\n)?'
+        r'mesh = SubResource\("(\w+)"\)')
+    out = []
+    for m in node_re.finditer(text):
+        name, x, y, z, rx, ry, rz, sx, sy, sz, material, mesh_id = m.groups()
+        mesh = re.search(
+            rf'\[sub_resource type="BoxMesh" id="{re.escape(mesh_id)}"\]\n'
+            rf'size = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)', text)
+        if mesh is None:
+            continue
+        out.append({"name": name, "x": float(x), "y": float(y), "z": float(z),
+                    "rx": float(rx or 0), "ry": float(ry or 0),
+                    "rz": float(rz or 0), "w": float(sx) * float(mesh.group(1)),
+                    "h": float(sy) * float(mesh.group(2)),
+                    "d": float(sz) * float(mesh.group(3)),
+                    "material": material or "StandardMaterial3D_silhouette"})
+    return out
+
+
 def landmark_boxes() -> list[dict]:
     """Authored BoxMesh landmarks with dimensions and material identity."""
     text = _text()
@@ -116,18 +144,21 @@ def landmark_boxes() -> list[dict]:
     pattern = re.compile(
         r'\[node name="(\w+)" type="MeshInstance3D" parent="Landmarks"\]\n'
         r'position = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n'
+        r'(?:rotation = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n)?'
         r'mesh = SubResource\("(\w+)"\)\n'
         r'material_override = SubResource\("(\w+)"\)')
     for m in pattern.finditer(text):
-        name, x, y, z, mesh_id, material = m.groups()
+        name, x, y, z, rx, ry, rz, mesh_id, material = m.groups()
         size = re.search(
             rf'\[sub_resource type="BoxMesh" id="{re.escape(mesh_id)}"\]\n'
             rf'size = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)', text)
         if size is None:
             continue
         out.append({"name": name, "x": float(x), "y": float(y), "z": float(z),
-                    "w": float(size.group(1)), "h": float(size.group(2)),
-                    "d": float(size.group(3)), "material": material})
+                    "rx": float(rx or 0), "ry": float(ry or 0),
+                    "rz": float(rz or 0), "w": float(size.group(1)),
+                    "h": float(size.group(2)), "d": float(size.group(3)),
+                    "material": material})
     return out
 
 

@@ -193,6 +193,7 @@ project.godot            Godot 4.7 project (GL Compatibility, 1152x648)
 scenes/
   main.tscn              3D world: camera rig, lights, fog, rock shelf,
                          cliff walls, mist, HUD, vignette, spawn containers
+  foreground_frame.tscn  upper hanging rock and lower rubble screen-edge frame
   player.tscn            CharacterBody3D + Sprite3D billboard + dash trail
   enemy.tscn             Hound: CharacterBody3D + billboard + eye light + smoke
   shrine.tscn            Two Area3D altars + ankh billboards + Label3D prices
@@ -223,11 +224,12 @@ tools/
   generate_sprites.py    regenerates every PNG billboard/texture
   generate_audio.py      regenerates every sound-effect WAV
   generate_music.py      regenerates the two music beds
-  preview_level.py       offline composition render of the four screens
+  preview_level.py       offline 12-screen composition render with scene dressing
   make_backgrounds.py    regenerates the background placeholder plates
   check_level.py         proves every gap is jumpable
   check_lighting.py      keeps decor out of the pickups' halo range
   check_visibility.py    proves no floor is drawn in front of the player
+  check_foreground_frame.py keeps edge fillers out of the player/platform band
   check_waves.py         the wave curve rises, peaks last, and fits the arc
   check_strips.py        strip PNGs vs frame counts and cell sizes
   check_bindings.py      one key per action, one owner for the keyboard
@@ -449,6 +451,7 @@ python3 tools/check_scope.py        # shadowed names: a local or parameter
 python3 tools/check_level.py        # every gap is inside the jump arc
 python3 tools/check_lighting.py     # decor stays out of the pickups' halos
 python3 tools/check_visibility.py   # no floor drawn in front of the player
+python3 tools/check_foreground_frame.py # upper/lower fillers stay at screen edges
 python3 tools/check_strips.py       # strip art vs frame counts and cells
 python3 tools/check_bindings.py     # no key triggers two verbs; one keyboard owner
 python3 tools/check_interact.py     # shrines arm on proximity, buy on E only

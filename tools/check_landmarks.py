@@ -35,6 +35,7 @@ from the ground it stands beside.
 
 from __future__ import annotations
 
+import math
 import re
 import sys
 from pathlib import Path
@@ -62,8 +63,9 @@ def landmarks() -> list[dict]:
     for m in re.finditer(
             r'\[node name="(\w+)" type="MeshInstance3D" parent="Landmarks"\]\n'
             r'position = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n'
+            r'(?:rotation = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n)?'
             r'mesh = SubResource\("(\w+)"\)', text):
-        name, x, y, z, mesh = m.groups()
+        name, x, y, z, rx, ry, rz, mesh = m.groups()
         size = re.search(rf'\[sub_resource type="BoxMesh" id="{mesh}"\]\n'
                          rf'size = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)',
                          text)
@@ -71,7 +73,9 @@ def landmarks() -> list[dict]:
             continue
         w, h, d = (float(v) for v in size.groups())
         out.append({"name": name, "x": float(x), "y": float(y), "z": float(z),
-                    "w": w, "h": h, "d": d, "mesh": mesh})
+                    "rx": float(rx or 0), "ry": float(ry or 0),
+                    "rz": float(rz or 0), "w": w, "h": h, "d": d,
+                    "mesh": mesh})
     return out
 
 
@@ -84,6 +88,13 @@ def absf_ok(other_top: float, base: float) -> bool:
     touch.
     """
     return -0.15 <= (base - other_top) <= 0.15
+
+
+def bounds_xy(it: dict) -> tuple[float, float]:
+    """Axis-aligned X/Y extents of a box after its authored Z lean."""
+    c, s = abs(math.cos(it["rz"])), abs(math.sin(it["rz"]))
+    return (c * it["w"] + s * it["h"],
+            s * it["w"] + c * it["h"])
 
 
 def zone_of(x: float) -> int:
@@ -112,8 +123,8 @@ def main() -> int:
     for it in items:
         zone = zone_of(it["x"])
         zones_seen[zone] = zones_seen.get(zone, 0) + 1
-        heights.add(it["h"])
-
+        _w_bound, h_bound = bounds_xy(it)
+        heights.add(h_bound)
 
         if it["z"] > MIN_DEPTH:
             problems.append(
@@ -121,7 +132,7 @@ def main() -> int:
                 f"depth (needs <= {MIN_DEPTH:+.1f}): it can be drawn over the "
                 f"character, or lit by a soul's halo")
 
-        top = it["y"] + it["h"] * 0.5
+        top = it["y"] + h_bound * 0.5
         # On screen at the player's own x: the camera follows him, so his x is
         # the screen centre and the landmark is directly ahead of that.
         screen_top = cam.screen_y(top, it["z"])
@@ -142,16 +153,18 @@ def main() -> int:
     # is a slab hanging in the 165 px of empty night between the mid backdrop
     # and the near floor.
     for it in items:
-        base = it["y"] - it["h"] * 0.5
+        w_bound, h_bound = bounds_xy(it)
+        base = it["y"] - h_bound * 0.5
         if base < 0.0:
             continue                      # sunk below the floor: rooted
         supported = False
         for other in items:
             if other is it or other["name"] == it["name"]:
                 continue
-            other_top = other["y"] + other["h"] * 0.5
-            overlaps_x = (min(it["x"] + it["w"] / 2, other["x"] + other["w"] / 2)
-                          - max(it["x"] - it["w"] / 2, other["x"] - other["w"] / 2))
+            other_w, other_h = bounds_xy(other)
+            other_top = other["y"] + other_h * 0.5
+            overlaps_x = (min(it["x"] + w_bound / 2, other["x"] + other_w / 2)
+                          - max(it["x"] - w_bound / 2, other["x"] - other_w / 2))
             if overlaps_x > 0.0 and absf_ok(other_top, base):
                 supported = True
                 break
