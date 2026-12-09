@@ -1,6 +1,7 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/block.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/ground.png" id="2"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 resource_local_to_scene = true
@@ -13,6 +14,7 @@ size = Vector3(4, 1.2, 0.85)
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stone"]
 resource_local_to_scene = true
 albedo_color = Color(0.34, 0.37, 0.46, 1)
+albedo_texture = ExtResource("2")
 metallic = 0.08
 roughness = 0.82
 vertex_color_use_as_albedo = false

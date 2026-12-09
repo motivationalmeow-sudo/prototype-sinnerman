@@ -51,6 +51,10 @@ const UNDER_HEIGHT: float = 0.16
 ## direction leaves one surface alone at each plane; at this scale it is
 ## invisible and the edges still read as edges.
 const TRIM_INSET: float = 0.006
+## Each repeat of ground.png contains four flagstones across about 4.25 m.
+## Deriving UV scale from the block size keeps a stone roughly one metre wide
+## on both long arena floors and the narrow stepping platforms.
+const STONE_TEXTURE_REPEAT_METRES: float = 4.25
 
 
 @export var size: Vector3 = Vector3(4.0, 1.2, 1.2):
@@ -171,6 +175,11 @@ func _apply_tint() -> void:
 		return
 	var mat := visual.material_override as StandardMaterial3D
 	if mat != null:
+		mat.uv1_scale = Vector3(
+			maxf(size.x, 0.1) / STONE_TEXTURE_REPEAT_METRES,
+			maxf(size.y, 0.1) / STONE_TEXTURE_REPEAT_METRES,
+			1.0,
+		)
 		mat.albedo_color = tint
 		# A bridge is drawn as rising heat, not as stone: the player must be
 		# able to tell the safe way into a room from the room's own floor.

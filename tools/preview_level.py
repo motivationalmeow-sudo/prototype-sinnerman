@@ -91,6 +91,9 @@ def level_numbers() -> dict:
     return {"solids": solids, "slab_depth": depth, "cam": cam,
             "arenas": [x for x, _n in level_scene.arenas()],
             "shrines": [x for x, _y in level_scene.shrines()],
+            "landmarks": level_scene.landmark_boxes(),
+            "shards": level_scene.shard_meshes(),
+            "runes": level_scene.arena_runes(),
             "souls": souls, "hearts": hearts,
             "play_z": play_z, "slab_size_z": size_z}
 
@@ -201,6 +204,131 @@ def character_at(anim: str, index: int):
 
 
 # ------------------------------------------------------------------ screen
+def draw_stone_texture(base: Image.Image, cam: SideCam, texture: Image.Image,
+                       x0: float, x1: float, top_y: float, bottom_y: float,
+                       z: float) -> None:
+    """Overlay a faint, correctly tiled flagstone pattern on a slab face."""
+    points = [cam.project((x0, bottom_y, z)), cam.project((x1, bottom_y, z)),
+              cam.project((x1, top_y, z)), cam.project((x0, top_y, z))]
+    if any(p is None for p in points):
+        return
+    left = max(0, int(min(p[0] for p in points)))
+    right = min(W, int(max(p[0] for p in points)) + 1)
+    upper = max(0, int(min(p[1] for p in points)))
+    lower = min(H, int(max(p[1] for p in points)) + 1)
+    if right <= left or lower <= upper:
+        return
+    width, height = right - left, lower - upper
+    tile_w = max(2, int(width * 4.25 / max(0.1, x1 - x0)))
+    tile_h = max(2, int(height * 4.25 / max(0.1, top_y - bottom_y)))
+    tile = texture.resize((tile_w, tile_h), Image.Resampling.BILINEAR).convert("RGBA")
+    # Slight cool tint and restrained opacity keep the scene's authored block
+    # tint and lip as the dominant read, while making the real texture legible.
+    pixels = np.asarray(tile, dtype=np.float32).copy()
+    pixels[..., 0] *= 0.68
+    pixels[..., 1] *= 0.78
+    pixels[..., 2] *= 0.96
+    pixels[..., 3] = 92
+    tile = Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8))
+    pattern = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    for py in range(-tile_h, height, tile_h):
+        for px in range(-tile_w, width, tile_w):
+            pattern.alpha_composite(tile, (px, py))
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).polygon(points, fill=255)
+    crop_mask = mask.crop((left, upper, right, lower))
+    base.paste(pattern, (left, upper), crop_mask)
+
+
+def draw_landmark(base: Image.Image, cam: SideCam, item: dict) -> None:
+    """Render a scene BoxMesh as a simple shaded 3D landmark silhouette."""
+    x, y, z = item["x"], item["y"], item["z"]
+    hw, hh, hd = item["w"] * 0.5, item["h"] * 0.5, item["d"] * 0.5
+    x0, x1 = x - hw, x + hw
+    y0, y1 = y - hh, y + hh
+    z0, z1 = z - hd, z + hd
+    front = [cam.project((x0, y0, z1)), cam.project((x1, y0, z1)),
+             cam.project((x1, y1, z1)), cam.project((x0, y1, z1))]
+    top = [cam.project((x0, y1, z0)), cam.project((x1, y1, z0)),
+           cam.project((x1, y1, z1)), cam.project((x0, y1, z1))]
+    side = [cam.project((x1, y0, z0)), cam.project((x1, y0, z1)),
+            cam.project((x1, y1, z1)), cam.project((x1, y1, z0))]
+    if any(p is None for p in front + top + side):
+        return
+    palette = {
+        "StandardMaterial3D_gate": ((23, 34, 51, 255), (39, 55, 77, 255),
+                                    (14, 23, 37, 255), (69, 107, 132, 170)),
+        "StandardMaterial3D_ruin": ((31, 21, 43, 255), (49, 35, 66, 255),
+                                    (19, 14, 29, 255), (105, 75, 136, 165)),
+        "StandardMaterial3D_spire": ((18, 33, 39, 255), (30, 52, 58, 255),
+                                     (12, 23, 28, 255), (68, 123, 128, 165)),
+    }
+    face, top_face, side_face, edge = palette.get(
+        item["material"], ((20, 27, 43, 255), (39, 50, 73, 255),
+                           (12, 18, 31, 255), (74, 91, 125, 150)))
+    d = ImageDraw.Draw(base)
+    d.polygon(side, fill=side_face)
+    d.polygon(top, fill=top_face)
+    d.polygon(front, fill=face, outline=edge)
+
+
+def draw_shard(base: Image.Image, cam: SideCam, item: dict) -> None:
+    """Draw the authored shard box with its yaw and lean from the scene."""
+    x, y, z = item["x"], item["y"], item["z"]
+    cy, sy = math.cos(item["ry"]), math.sin(item["ry"])
+    cz, sz = math.cos(item["rz"]), math.sin(item["rz"])
+
+    def world(dx: float, dy: float, dz: float):
+        # MeshInstance3D's relevant yaw rotates depth into visible width; the
+        # final Z rotation supplies the authored lean in the side-view plane.
+        yaw_x = dx * cy + dz * sy
+        yaw_z = -dx * sy + dz * cy
+        return (x + yaw_x * cz - dy * sz,
+                y + yaw_x * sz + dy * cz,
+                z + yaw_z)
+
+    front = [cam.project(world(dx, dy, item["d"] / 2))
+             for dx, dy in ((-item["w"] / 2, -item["h"] / 2),
+                            (item["w"] / 2, -item["h"] / 2),
+                            (item["w"] / 2, item["h"] / 2),
+                            (-item["w"] / 2, item["h"] / 2))]
+    side = [cam.project(world(item["w"] / 2, dy, dz))
+            for dy, dz in ((-item["h"] / 2, -item["d"] / 2),
+                           (-item["h"] / 2, item["d"] / 2),
+                           (item["h"] / 2, item["d"] / 2),
+                           (item["h"] / 2, -item["d"] / 2))]
+    if any(p is None for p in front + side):
+        return
+    if item["material"] == "StandardMaterial3D_accent":
+        fill, side_fill, outline = ((26, 74, 91, 255), (16, 42, 57, 255),
+                                    (79, 153, 164, 220))
+    else:
+        fill, side_fill, outline = ((28, 34, 49, 255), (17, 22, 34, 255),
+                                    (57, 70, 91, 190))
+    draw = ImageDraw.Draw(base)
+    draw.polygon(side, fill=side_fill)
+    draw.polygon(front, fill=fill, outline=outline)
+
+
+def draw_shrine_frame(base: Image.Image, cam: SideCam, centre_x: float,
+                      ground: float, z: float, warm: bool = False) -> None:
+    """Project the real shrine's narrow emissive three-sided frame."""
+    left, right = centre_x - 0.68, centre_x + 0.68
+    bottom, top = ground + 0.02, ground + 1.22
+    back_z = z - 0.5
+    segments = [((left, bottom, back_z), (left, top, back_z)),
+                ((right, bottom, back_z), (right, top, back_z)),
+                ((left, top, back_z), (right, top, back_z))]
+    d = ImageDraw.Draw(base)
+    under = (125, 75, 25, 175) if warm else (33, 116, 121, 175)
+    highlight = (228, 157, 70, 230) if warm else (86, 190, 175, 230)
+    for a, b in segments:
+        p0, p1 = cam.project(a), cam.project(b)
+        if p0 is not None and p1 is not None:
+            d.line((p0, p1), fill=under, width=4)
+            d.line((p0, p1), fill=highlight, width=2)
+
+
 def ground_of(data: dict, x: float) -> float:
     """Top of the highest solid under x, matching Level.ground_height_at()."""
     top = 0.0
@@ -238,6 +366,30 @@ def render_screen(index: int, data: dict) -> Image.Image:
     mid_slice = mid_slice.resize((W, mid_h), Image.LANCZOS)
     base.alpha_composite(mid_slice, (0, int(H * 0.55)))
 
+    # Scene-authored near-field structures: project real BoxMesh landmarks
+    # before the foreground floor slabs so their bases are properly occluded.
+    visible_landmarks = [m for m in data["landmarks"]
+                         if index * SCREEN_WIDTH - 5 <= m["x"] <=
+                         (index + 1) * SCREEN_WIDTH + 5]
+    for item in sorted(visible_landmarks, key=lambda m: m["z"]):
+        draw_landmark(base, cam, item)
+    visible_shards = [m for m in data["shards"]
+                      if index * SCREEN_WIDTH - 2 <= m["x"] <=
+                      (index + 1) * SCREEN_WIDTH + 2]
+    for item in sorted(visible_shards, key=lambda m: m["z"]):
+        draw_shard(base, cam, item)
+    # The arena rune sprites are authored as billboarded ankhs on the pillars.
+    for x, y, z in data["runes"]:
+        if index * SCREEN_WIDTH - 3 <= x <= (index + 1) * SCREEN_WIDTH + 3:
+            billboard(base, cam, SPRITES / "ankh.png", (x, y, z), 0.0048 * 96,
+                      tint=(0.55, 0.86, 1.0, 1.0), glow=(80, 190, 255, 0.22))
+    for shrine_x in data["shrines"]:
+        for side in (-1.0, 1.0):
+            altar_x = shrine_x + side * 1.6
+            if index * SCREEN_WIDTH - 2 <= altar_x <= (index + 1) * SCREEN_WIDTH + 2:
+                draw_shrine_frame(base, cam, altar_x, ground_of(data, altar_x), 0.45,
+                                  warm=side > 0.0)
+
     solid_top = {}
     for (x0, x1, top) in data["solids"]:
         if x1 < index * SCREEN_WIDTH - 4 or x0 > (index + 1) * SCREEN_WIDTH + 4:
@@ -252,6 +404,7 @@ def render_screen(index: int, data: dict) -> Image.Image:
     # character, however far down the camera tilts.
     z1 = data["play_z"]
     z0 = z1 - data["slab_size_z"]
+    stone_texture = Image.open(TEX / "ground.png").convert("RGBA")
     for (x0, x1, top) in data["solids"]:
         if x1 < index * SCREEN_WIDTH - 4 or x0 > (index + 1) * SCREEN_WIDTH + 4:
             continue
@@ -259,6 +412,7 @@ def render_screen(index: int, data: dict) -> Image.Image:
         # front face
         quad(base, cam, [(x0, bottom, z1), (x1, bottom, z1), (x1, top, z1), (x0, top, z1)],
              (34, 38, 50, 255), (7, 9, 14, 255))
+        draw_stone_texture(base, cam, stone_texture, x0, x1, top, bottom, z1)
         # top face, lit
         quad(base, cam, [(x0, top, z0), (x1, top, z0), (x1, top, z1), (x0, top, z1)],
              (16, 19, 28, 255), (72, 84, 112, 255))

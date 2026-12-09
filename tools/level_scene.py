@@ -84,6 +84,60 @@ def shards() -> list[tuple[float, float, float]]:
     return out
 
 
+def shard_meshes() -> list[dict]:
+    """Detailed shard mesh transforms for the composition preview."""
+    text = _text()
+    out = []
+    node_re = re.compile(
+        r'\[node name="(Shard\d+)" type="MeshInstance3D" parent="Decor"\]\n'
+        r'position = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n'
+        r'(?:rotation = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n)?'
+        r'mesh = SubResource\("(\w+)"\)\n'
+        r'material_override = SubResource\("(\w+)"\)')
+    for m in node_re.finditer(text):
+        name, x, y, z, rx, ry, rz, mesh_id, material = m.groups()
+        mesh = re.search(
+            rf'\[sub_resource type="BoxMesh" id="{re.escape(mesh_id)}"\]\n'
+            rf'size = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)', text)
+        if mesh is None:
+            continue
+        out.append({"name": name, "x": float(x), "y": float(y), "z": float(z),
+                    "rx": float(rx or 0.0), "ry": float(ry or 0.0),
+                    "rz": float(rz or 0.0), "w": float(mesh.group(1)),
+                    "h": float(mesh.group(2)), "d": float(mesh.group(3)),
+                    "material": material})
+    return out
+
+
+def landmark_boxes() -> list[dict]:
+    """Authored BoxMesh landmarks with dimensions and material identity."""
+    text = _text()
+    out = []
+    pattern = re.compile(
+        r'\[node name="(\w+)" type="MeshInstance3D" parent="Landmarks"\]\n'
+        r'position = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n'
+        r'mesh = SubResource\("(\w+)"\)\n'
+        r'material_override = SubResource\("(\w+)"\)')
+    for m in pattern.finditer(text):
+        name, x, y, z, mesh_id, material = m.groups()
+        size = re.search(
+            rf'\[sub_resource type="BoxMesh" id="{re.escape(mesh_id)}"\]\n'
+            rf'size = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)', text)
+        if size is None:
+            continue
+        out.append({"name": name, "x": float(x), "y": float(y), "z": float(z),
+                    "w": float(size.group(1)), "h": float(size.group(2)),
+                    "d": float(size.group(3)), "material": material})
+    return out
+
+
+def arena_runes() -> list[tuple[float, float, float]]:
+    """Rune sprite anchors placed on the arena approach markers."""
+    return [tuple(float(v) for v in m.groups()) for m in re.finditer(
+        r'\[node name="ArenaRune\d+" type="Sprite3D" parent="Landmarks"\]\n'
+        r'position = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)', _text())]
+
+
 def soul_spots() -> list[tuple[float, float]]:
     """Soul markers as (x, y)."""
     return [(x, y) for x, y, _z in _positions("SoulSpots")]
