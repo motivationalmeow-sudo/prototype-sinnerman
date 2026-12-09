@@ -222,6 +222,23 @@ func hide_pause_panel() -> void:
 		wrapper.hide()
 
 
+func flash_end_transition(tint: Color) -> void:
+	## A brief tinted wash punctuates a run ending without leaving a dark veil
+	## over the results card or swallowing menu clicks.
+	var wash := ColorRect.new()
+	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wash.z_index = 100
+	wash.color = Color(tint.r, tint.g, tint.b, 0.0)
+	wash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(wash)
+	var peak := Color(tint.r, tint.g, tint.b, 0.28)
+	var clear := Color(tint.r, tint.g, tint.b, 0.0)
+	var tween := create_tween()
+	tween.tween_property(wash, "color", peak, 0.12)
+	tween.tween_property(wash, "color", clear, 0.42)
+	tween.tween_callback(wash.queue_free)
+
+
 func show_dead_panel(stats_text: String) -> void:
 	hide_panels()
 	_dead_stats.text = stats_text

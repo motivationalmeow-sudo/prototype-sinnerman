@@ -46,6 +46,13 @@ light_color = Color(1, 0.28, 0.16, 1)
 light_energy = 0.9
 omni_range = 2.4
 
+[node name="RimLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.62, -0.32)
+light_color = Color(0.58, 0.28, 0.76, 1)
+light_energy = 0.48
+omni_range = 1.55
+omni_attenuation = 1.8
+
 [node name="Smoke" type="CPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 amount = 18

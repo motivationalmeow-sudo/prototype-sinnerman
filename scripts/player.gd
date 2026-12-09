@@ -1397,12 +1397,53 @@ func _movement_anim(speed: float) -> String:
 
 
 func _strike() -> void:
-	## The moment the swing connects: the burst and the hit are one event.
-	# The arc is the BLADE sweeping; bare-handed there is no blade to draw.
+	## The impact window also draws a short sword arc, whether or not it lands.
+	var armed := SwordState.armed_now(sword)
+	if _smite_pending and armed:
+		_spawn_sword_trail()
 	_apply_attack_hit()
-	if _smite_pending and SwordState.armed_now(sword):
+	if _smite_pending and armed:
 		_smite_pending = false
 		_play_smite_arc()
+
+
+func _spawn_sword_trail() -> void:
+	## A segmented luminous ribbon follows the blade path for a fraction of a
+	## second. It is separate from hit sparks, so misses still read as swings.
+	var direction := signf(_attack_facing.x)
+	if is_zero_approx(direction):
+		direction = 1.0
+	var slash := Node3D.new()
+	slash.name = "SwordTrail"
+	slash.top_level = true
+	add_child(slash)
+	slash.global_position = global_position + Vector3(0.0, 0.0, 0.16)
+	var points: Array[Vector2] = []
+	for i in 9:
+		var t := float(i) / 8.0
+		points.append(Vector2(direction * (0.22 + 1.08 * t), 0.72 + sin(t * PI) * 0.72))
+	for i in range(points.size() - 1):
+		var start := points[i]
+		var finish := points[i + 1]
+		var segment := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		var length := start.distance_to(finish) * 1.3
+		mesh.size = Vector3(length, 0.055, 0.025)
+		segment.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = Color(0.92, 0.78, 0.48, 1.0)
+		material.emission_enabled = true
+		material.emission = Color(0.9, 0.43, 0.12)
+		material.emission_energy_multiplier = 1.35
+		segment.material_override = material
+		segment.position = Vector3((start.x + finish.x) * 0.5, (start.y + finish.y) * 0.5, 0.0)
+		segment.rotation.z = atan2(finish.y - start.y, finish.x - start.x)
+		slash.add_child(segment)
+		var fade := create_tween()
+		fade.tween_interval(0.025 * float(i))
+		fade.tween_property(segment, "transparency", 0.92, 0.18)
+	get_tree().create_timer(0.5).timeout.connect(slash.queue_free)
 
 
 func _apply_attack_hit() -> void:
