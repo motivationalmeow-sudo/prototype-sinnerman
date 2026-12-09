@@ -76,6 +76,53 @@ LINKS = {
 }
 
 
+
+def split_top(inner: str) -> list[str]:
+    """Split a GDScript argument list on commas at bracket depth 0.
+
+    Naive splitting breaks on `take_damage(a + Vector3(2.0, 0.0, 0.0))`, which
+    is one argument containing two commas - and an early version of this check
+    reported that call as passing three.
+    """
+    parts: list[str] = []
+    depth = 0
+    cur = ""
+    for ch in inner:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        parts.append(cur)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def signatures(source: str) -> dict[str, tuple[int, int]]:
+    """name -> (required args, total args) for every func in a script."""
+    out: dict[str, tuple[int, int]] = {}
+    for m in re.finditer(r"^func\s+(\w+)\s*\(", source, re.M):
+        name = m.group(1)
+        i = m.end() - 1
+        depth = 0
+        start = i
+        while i < len(source):
+            if source[i] == "(":
+                depth += 1
+            elif source[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        params = split_top(source[start + 1:i])
+        out[name] = (sum(1 for q in params if "=" not in q), len(params))
+    return out
+
+
 def main() -> int:
     problems: list[str] = []
 
@@ -216,6 +263,7 @@ def main() -> int:
     # measuring nothing. This happened once already with total_waves(), which is
     # a method and silently yielded -1.
     reads = set(re.findall(r'\.get\("(\w+)"\)', stripped))
+    reads |= set(re.findall(r'\.set\("(\w+)"', stripped))
     reads |= set(re.findall(r'\.call\("(\w+)"', stripped))
     sources = {
         "main.gd": ROOT / "scripts" / "main.gd",
@@ -244,6 +292,47 @@ def main() -> int:
             f"Node.get() on a missing name returns null WITHOUT an error, so the "
             f"check that uses it silently passes while measuring nothing")
 
+    # --- every METHOD it calls must exist, and take that many args --------
+    #
+    # This is the blind spot the property check left open, and it is the more
+    # dangerous half: `x.get("nmae")` returns null and the comparison quietly
+    # fails, but `x.call("hurt")` with the wrong arity raises a SCRIPT ERROR -
+    # which the CI step now treats as fatal, so a typo here is a red build
+    # discovered after a round trip that a static read could have caught.
+    #
+    # Arity matters as much as the name: hurt() takes (damage, from_x,
+    # knockback, stun = -1), so calling it with two arguments is a typo that
+    # only the engine would have found.
+    all_sigs: dict[str, tuple[int, int]] = {}
+    for path in sources.values():
+        all_sigs.update(signatures(path.read_text()))
+    call_sites = 0
+    for m in re.finditer(r'(\w+)\.call\("(\w+)"', stripped):
+        owner, method = m.group(1), m.group(2)
+        i = m.end()
+        depth = 1
+        j = i
+        while j < len(stripped) and depth > 0:
+            if stripped[j] == "(":
+                depth += 1
+            elif stripped[j] == ")":
+                depth -= 1
+            j += 1
+        args = split_top(stripped[i:j - 1])
+        call_sites += 1
+        if method not in all_sigs:
+            problems.append(
+                f"tools/smoke_run.gd calls {owner}.call(\"{method}\"): no game "
+                f"script declares a function by that name, so the engine will "
+                f"raise SCRIPT ERROR the moment the stage runs")
+            continue
+        required, total = all_sigs[method]
+        if not required <= len(args) <= total:
+            problems.append(
+                f"tools/smoke_run.gd calls {owner}.call(\"{method}\") with "
+                f"{len(args)} argument(s), but {method}() takes {required} to "
+                f"{total}: the engine raises on the call, not on the assertion")
+
     # --- every harness CI runs must prove it finished --------------------
     #
     # This is the lesson smoke_run.gd taught twice, so it applies to every
@@ -271,10 +360,13 @@ def main() -> int:
         import yaml
         workflow = yaml.safe_load(WORKFLOW.read_text())
         steps = (workflow.get("jobs") or {}).get("gates", {}).get("steps", [])
-    except Exception:                                  # noqa: BLE001
+    except Exception as exc:                           # noqa: BLE001
+        # FAIL, do not skip. A gate that cannot read its input and skips is the
+        # same shape of lie as a font-measuring gate that falls back to an
+        # estimate: it passes for the wrong reason and nobody looks. pyyaml is
+        # installed by the workflow for exactly this.
+        problems.append(f"could not read the steps out of gates.yml ({exc})")
         steps = []
-    if not steps:
-        problems.append("could not read the steps out of gates.yml")
     harnesses = {"smoke_run.gd": "smoke_run: WON",
                  "smoke_animation.gd": "smoke_animation: DONE"}
     seen: set[str] = set()
