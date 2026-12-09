@@ -8,16 +8,17 @@ extends CanvasLayer
 signal start_requested
 signal restart_requested
 
+## Compact radial ability cooldown icons are implemented in cooldown_icon.gd.
 var _health_label: Label
 var _souls_label: Label
 var _wave_label: Label
 var _weapon_label: Label
 var _time_label: Label
 var _best_label: Label
-var _dash_bar: ProgressBar
-var _leap_bar: ProgressBar
-var _brace_bar: ProgressBar
-var _attack_bar: ProgressBar
+var _dash_icon: CooldownIcon
+var _leap_icon: CooldownIcon
+var _brace_icon: CooldownIcon
+var _attack_icon: CooldownIcon
 ## The Lord's health. A boss fight with no bar is a fight you cannot read: the
 ## player has no way to know whether the last ten seconds did anything, which
 ## turns a phase break into a random difficulty spike instead of progress.
@@ -150,21 +151,17 @@ func set_best(text: String) -> void:
 
 
 func set_dash_fraction(fraction: float) -> void:
-	_set_meter(_dash_bar, fraction, Color(0.42, 0.61, 0.57))
+	if _dash_icon != null:
+		_dash_icon.set_charge(fraction)
 
 
 func set_ability_fractions(leap: float, brace: float, attack: float) -> void:
-	_set_meter(_leap_bar, leap, Color(0.61, 0.66, 0.61))
-	_set_meter(_brace_bar, brace, Color(0.68, 0.57, 0.37))
-	_set_meter(_attack_bar, attack, Color(0.65, 0.43, 0.39))
-
-
-func _set_meter(bar: ProgressBar, fraction: float, tint: Color) -> void:
-	if bar == null:
-		return
-	bar.value = clampf(fraction, 0.0, 1.0) * 100.0
-	var dim: Color = tint.darkened(0.45)
-	bar.modulate = tint if fraction >= 1.0 else dim
+	if _leap_icon != null:
+		_leap_icon.set_charge(leap)
+	if _brace_icon != null:
+		_brace_icon.set_charge(brace)
+	if _attack_icon != null:
+		_attack_icon.set_charge(attack)
 
 
 func set_time_frozen(frozen: bool) -> void:
@@ -294,10 +291,10 @@ func _build_top_bar() -> void:
 	# meter says ROLL and the key that dashes is the key that rolls. Calling it
 	# DASH here while the art rolled - and while RMB did something else - is how
 	# a player ends up being told the roll does not exist.
-	_dash_bar = _make_meter("ROLL  RMB / Shift", 720, 18, Color(0.42, 0.61, 0.57))
-	_leap_bar = _make_meter("LEAP  G", 930, 18, Color(0.61, 0.66, 0.61))
-	_brace_bar = _make_meter("GUARD  hold Q", 720, 42, Color(0.68, 0.57, 0.37))
-	_attack_bar = _make_meter("SWING  LMB / F", 930, 42, Color(0.65, 0.43, 0.39))
+	_dash_icon = _make_cooldown_badge("ROLL", "RMB / Shift", 712, "roll", Color(0.48, 0.68, 0.61))
+	_leap_icon = _make_cooldown_badge("LEAP", "G", 817, "leap", Color(0.66, 0.69, 0.58))
+	_brace_icon = _make_cooldown_badge("GUARD", "hold Q", 922, "guard", Color(0.75, 0.62, 0.39))
+	_attack_icon = _make_cooldown_badge("SWING", "LMB / F", 1027, "swing", Color(0.72, 0.49, 0.42))
 
 
 func _build_boss_bar() -> void:
@@ -333,19 +330,31 @@ func _build_boss_bar() -> void:
 	_boss_caption.visible = false
 
 
-func _make_meter(caption: String, x: float, y: float, tint: Color) -> ProgressBar:
-	var label := _make_label(caption, 11, Vector2(x, y - 13), Color(0.72, 0.71, 0.64))
-	label.size = Vector2(194, 12)
-	var bar := ProgressBar.new()
-	bar.position = Vector2(x, y)
-	bar.size = Vector2(194, 5)
-	bar.min_value = 0.0
-	bar.max_value = 100.0
-	bar.value = 100.0
-	bar.show_percentage = false
-	bar.modulate = tint
-	add_child(bar)
-	return bar
+func _make_cooldown_badge(caption: String, key: String, x: float,
+		glyph: String, tint: Color) -> CooldownIcon:
+	var badge := Panel.new()
+	badge.position = Vector2(x, 7)
+	badge.size = Vector2(100, 44)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.035, 0.04, 0.045, 0.66)
+	style.border_color = Color(tint.r, tint.g, tint.b, 0.3)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(5)
+	badge.add_theme_stylebox_override("panel", style)
+	add_child(badge)
+
+	var icon := CooldownIcon.new()
+	icon.glyph = glyph
+	icon.tint = tint
+	icon.position = Vector2(x + 5, 14)
+	icon.size = Vector2(28, 28)
+	add_child(icon)
+	var title := _make_label(caption, 11, Vector2(x + 37, 11), Color(0.82, 0.8, 0.72))
+	var key_label := _make_label(key, 10, Vector2(x + 37, 27), Color(0.59, 0.6, 0.56))
+	title.size = Vector2(60, 14)
+	key_label.size = Vector2(60, 13)
+	return icon
 
 
 func _build_title() -> void:

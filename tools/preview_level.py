@@ -331,21 +331,51 @@ def draw_shard(base: Image.Image, cam: SideCam, item: dict) -> None:
 
 def draw_shrine_frame(base: Image.Image, cam: SideCam, centre_x: float,
                       ground: float, z: float, warm: bool = False) -> None:
-    """Project the real shrine's narrow emissive three-sided frame."""
-    left, right = centre_x - 0.68, centre_x + 0.68
-    bottom, top = ground + 0.02, ground + 1.22
-    back_z = z - 0.5
-    segments = [((left, bottom, back_z), (left, top, back_z)),
-                ((right, bottom, back_z), (right, top, back_z)),
-                ((left, top, back_z), (right, top, back_z))]
+    """Project a compact timber market stall with counter and striped canopy."""
     d = ImageDraw.Draw(base)
-    under = (125, 75, 25, 175) if warm else (33, 116, 121, 175)
-    highlight = (228, 157, 70, 230) if warm else (86, 190, 175, 230)
-    for a, b in segments:
-        p0, p1 = cam.project(a), cam.project(b)
+    wood = (48, 37, 30, 255)
+    trim = (129, 99, 58, 255)
+    dark, light = ((112, 63, 43, 255), (174, 128, 71, 255)) if warm else \
+                  ((53, 100, 76, 255), (150, 143, 95, 255))
+
+    def poly(points: list[tuple[float, float, float]], color: tuple,
+             outline: tuple | None = None) -> None:
+        projected = [cam.project(p) for p in points]
+        if all(p is not None for p in projected):
+            d.polygon(projected, fill=color, outline=outline)
+
+    def box(x0: float, x1: float, y0: float, y1: float,
+            z0: float, z1: float, color: tuple, top_color: tuple | None = None) -> None:
+        poly([(x0,y0,z1),(x1,y0,z1),(x1,y1,z1),(x0,y1,z1)], color, trim)
+        if top_color is not None:
+            poly([(x0,y1,z1),(x1,y1,z1),(x1,y1,z0),(x0,y1,z0)], top_color, trim)
+
+    # Counter box, worktop, and four visible canopy stripes.
+    box(centre_x - 0.88, centre_x + 0.88, ground + 0.14, ground + 0.82,
+        z - 0.12, z + 0.78, wood, trim)
+    box(centre_x - 1.0, centre_x + 1.0, ground + 0.82, ground + 0.96,
+        z - 0.2, z + 0.88, trim, (156, 126, 79, 255))
+    for side in (-1, 1):
+        x = centre_x + side * 0.87
+        p0, p1 = cam.project((x, ground + 0.94, z + 0.69)), cam.project((x, ground + 2.18, z + 0.69))
         if p0 is not None and p1 is not None:
-            d.line((p0, p1), fill=under, width=4)
-            d.line((p0, p1), fill=highlight, width=2)
+            d.line((p0, p1), fill=trim, width=3)
+    # Striped hanging valance along the canopy's front edge.
+    stripe_w = 0.4
+    for i in range(5):
+        x0 = centre_x - 1.0 + i * stripe_w
+        x1 = x0 + stripe_w
+        color = dark if i % 2 == 0 else light
+        poly([(x0, ground + 2.02, z + 0.23), (x1, ground + 2.02, z + 0.23),
+              (x1, ground + 2.28, z + 0.23), (x0, ground + 2.28, z + 0.23)], color, trim)
+    # A couple of tiny wares on the counter read as stock rather than an altar.
+    for side in (-1, 1):
+        x = centre_x + side * 0.52
+        p = cam.project((x, ground + 1.04, z + 0.28))
+        if p is not None:
+            r = 3
+            d.ellipse((p[0]-r, p[1]-r, p[0]+r, p[1]+r),
+                      fill=light, outline=(225, 197, 133, 255))
 
 
 def ground_of(data: dict, x: float) -> float:
@@ -520,10 +550,10 @@ def render_screen(index: int, data: dict) -> Image.Image:
         for (a, b, top) in data["solids"]:
             if a <= shrine_x <= b:
                 ground = max(ground, top)
-        billboard(base, cam, SPRITES / "ankh.png", (shrine_x - 1.6, ground, 0.6), 0.55,
-                  glow=(90, 255, 140, 0.5))
-        billboard(base, cam, SPRITES / "ankh.png", (shrine_x + 1.6, ground, 0.6), 0.55,
-                  glow=(255, 190, 90, 0.5))
+        billboard(base, cam, SPRITES / "ankh.png", (shrine_x - 1.6, ground + 1.28, 1.02), 0.34,
+                  glow=(90, 190, 118, 0.32))
+        billboard(base, cam, SPRITES / "ankh.png", (shrine_x + 1.6, ground + 1.28, 1.02), 0.34,
+                  glow=(207, 150, 82, 0.32))
 
     # Arena markers: a hairline and the room number, so the sheet reads as a
     # plan of the fight rather than as scenery.
