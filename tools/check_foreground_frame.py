@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from check_visibility import Camera, pitch_degrees, SCREEN_H  # noqa: E402
-from level_scene import foreground_meshes  # noqa: E402
+from level_scene import foreground_meshes, motes  # noqa: E402
 
 
 def main() -> int:
@@ -60,12 +60,31 @@ def main() -> int:
 
     if upper == 0 or lower == 0:
         problems.append("foreground needs both upper and lower framing pieces")
+
+    ambient = motes()
+    for i, mote in enumerate(ambient):
+        sy = camera.screen_y(mote["y"], mote["z"])
+        half_h = mote["pixel_size"] * 64 * 0.5
+        top = camera.screen_y(mote["y"] + half_h, mote["z"])
+        bottom = camera.screen_y(mote["y"] - half_h, mote["z"])
+        if mote["z"] > -1.5 or not 0.0 <= mote["x"] <= 170.0:
+            problems.append(f"mote {i} is too close to the play plane or outside the corridor")
+        mote_bottom = max(top, bottom)
+        if min(top, bottom) < 60.0 or mote_bottom > 200.0:
+            problems.append(f"mote {i} projects to {sy:.0f}px; motes must stay in the upper atmosphere band")
+        # Keep a deliberate screen-space buffer between these sky details and
+        # the runner/halo, whose highest authored point is below y=300px.
+        if 300.0 - mote_bottom < 100.0:
+            problems.append(f"mote {i} is too close to the runner/halo screen band")
+    if not ambient:
+        problems.append("atmosphere has no authored high motes")
+
     if problems:
         for issue in problems:
             print(f"FAIL {issue}")
         return 1
-    print(f"check_foreground_frame: {upper} upper and {lower} lower pieces "
-          f"stay outside the play band (upper <=150px, lower >=560px)")
+    print(f"check_foreground_frame: {upper} upper, {lower} lower, and {len(ambient)} "
+          f"high-mote pieces stay outside the play band")
     return 0
 
 

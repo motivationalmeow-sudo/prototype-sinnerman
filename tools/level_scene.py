@@ -162,6 +162,23 @@ def landmark_boxes() -> list[dict]:
     return out
 
 
+def motes() -> list[dict]:
+    """Small atmospheric billboard anchors above the playable band."""
+    out = []
+    for m in re.finditer(
+            r'\[node name="Mote\d+" type="Sprite3D" parent="Atmosphere"\]\n'
+            r'position = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n'
+            r'texture = ExtResource\("4"\)\n'
+            r'pixel_size = ([\d.]+)\n'
+            r'billboard = 1\n'
+            r'modulate = Color\(([-\d.]+), ([-\d.]+), ([-\d.]+), ([-\d.]+)\)', _text()):
+        x, y, z, size, r, g, b, a = m.groups()
+        out.append({"x": float(x), "y": float(y), "z": float(z),
+                    "pixel_size": float(size),
+                    "tint": tuple(float(v) for v in (r, g, b, a))})
+    return out
+
+
 def arena_runes() -> list[tuple[float, float, float]]:
     """Rune sprite anchors placed on the arena approach markers."""
     return [tuple(float(v) for v in m.groups()) for m in re.finditer(
