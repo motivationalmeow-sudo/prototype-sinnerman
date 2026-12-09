@@ -89,6 +89,9 @@ const SLAB_DEPTH: float = 1.2
 const HALO_RANGE: float = 2.8
 const HALO_LIFT: float = 0.8
 const INTERACTIVE_PROP_SCRIPT := preload("res://scripts/interactive_prop.gd")
+const AMBIENT_MOTE_SCRIPT := preload("res://scripts/ambient_mote.gd")
+const GUIDE_LIGHT_SCRIPT := preload("res://scripts/guide_light.gd")
+const STORY_REMNANT_SCRIPT := preload("res://scripts/story_remnant.gd")
 
 ## Kill planes: falling past these Y values counts as a fall.
 const FALL_Y: float = -1.25
@@ -107,8 +110,220 @@ func _ready() -> void:
 	_read_solids()
 	_read_spots()
 	_build_bridges()
+	_build_region_ground_detail()
 	_build_props()
+	_build_region_landmarks()
+	_build_story_remnants()
+	_build_ambient_motes()
+	_build_portal_guide_lights()
 	_build_gap_water()
+
+
+func _build_region_landmarks() -> void:
+	## Each 3-screen palette zone gets one distinct silhouette in the far layer:
+	## broken ruin, crystal grove, twin desert obelisks, then a drowned arch.
+	var colors: Array[Color] = [
+		Color(0.17, 0.22, 0.34), Color(0.18, 0.38, 0.48),
+		Color(0.43, 0.29, 0.19), Color(0.13, 0.35, 0.34),
+	]
+	for zone in 4:
+		var landmark := Node3D.new()
+		landmark.name = "RegionLandmark_%d" % zone
+		landmark.position = Vector3(zone_start(zone) + 21.0, 0.0, -1.8)
+		add_child(landmark)
+		var primary := colors[zone]
+		match zone:
+			0:
+				_add_region_piece(landmark, _pillar_mesh(0.5, 4.4), primary, Vector3(-1.6, 2.2, 0))
+				_add_region_piece(landmark, _pillar_mesh(0.42, 3.2), primary.lightened(0.12), Vector3(1.5, 1.6, 0))
+				_add_region_piece(landmark, _beam_mesh(3.4, 0.34), primary.darkened(0.08), Vector3(-0.05, 4.1, 0))
+			1:
+				for i in 3:
+					var h := 2.8 + float((i * 2) % 3) * 0.85
+					_add_region_piece(landmark, _crystal_mesh(0.52, h), primary.lightened(float(i) * 0.08), Vector3(float(i - 1) * 0.9, h * 0.5, 0))
+			2:
+				_add_region_piece(landmark, _pillar_mesh(0.62, 4.8), primary, Vector3(-1.15, 2.4, 0))
+				_add_region_piece(landmark, _pillar_mesh(0.62, 3.6), primary.lightened(0.14), Vector3(1.2, 1.8, 0))
+				_add_region_piece(landmark, _beam_mesh(2.9, 0.42), primary.darkened(0.12), Vector3(0.0, 4.55, 0))
+			3:
+				_add_region_piece(landmark, _pillar_mesh(0.34, 4.6), primary, Vector3(-1.2, 2.3, 0))
+				_add_region_piece(landmark, _pillar_mesh(0.34, 4.6), primary, Vector3(1.2, 2.3, 0))
+				_add_region_piece(landmark, _beam_mesh(2.7, 0.28), primary.lightened(0.16), Vector3(0.0, 4.35, 0))
+
+
+func _build_region_ground_detail() -> void:
+	## Subtle region-coded surface stains: moss, frost, ochre dust and algae.
+	## Kept sparse and dark enough that they never compete with actors or pickups.
+	var tints: Array[Color] = [
+		Color(0.11, 0.22, 0.17), Color(0.18, 0.32, 0.38),
+		Color(0.31, 0.23, 0.13), Color(0.09, 0.24, 0.2),
+	]
+	for zone in 4:
+		var selected: Dictionary = {}
+		var widest := 0.0
+		for span in _spans:
+			var center := (float(span["x0"]) + float(span["x1"])) * 0.5
+			var width := float(span["x1"]) - float(span["x0"])
+			if zone_at(center) == zone and width > maxf(widest, 9.0):
+				widest = width
+				selected = span
+		if selected.is_empty():
+			continue
+		var x0 := float(selected["x0"])
+		var x1 := float(selected["x1"])
+		var top := float(selected["top"])
+		for mark_index in 2:
+			var mark := MeshInstance3D.new()
+			mark.name = "RegionGroundStain_%d_%d" % [zone, mark_index]
+			var stain := CylinderMesh.new()
+			stain.top_radius = 0.17 + float(mark_index) * 0.035
+			stain.bottom_radius = 0.24 + float(mark_index) * 0.03
+			stain.height = 0.018
+			mark.mesh = stain
+			var material := StandardMaterial3D.new()
+			material.albedo_color = tints[zone]
+			material.roughness = 1.0
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mark.material_override = material
+			var fraction := 0.28 if mark_index == 0 else 0.73
+			mark.position = Vector3(lerpf(x0, x1, fraction), top + 0.014, 0.24 if mark_index == 0 else 0.68)
+			mark.rotation.y = float(zone * 3 + mark_index) * 0.42
+			add_child(mark)
+
+
+func _build_portal_guide_lights() -> void:
+	## A few restrained pools of teal light make the last platforms lead the
+	## eye toward the gate without brightening the whole corridor.
+	var positions: Array[float] = [149.1, 151.1, 154.8, 159.1, 163.3, 166.0]
+	for i in positions.size():
+		var x := positions[i]
+		if not is_solid_at(x):
+			continue
+		var lamp := GUIDE_LIGHT_SCRIPT.new() as GuideLight
+		lamp.name = "PortalGuideLight_%02d" % i
+		lamp.base_energy = 0.2 + float(i % 2) * 0.035
+		lamp.phase = float(i) * 0.72
+		lamp.light_color = Color(0.22, 0.72, 0.84)
+		lamp.omni_range = 3.3
+		lamp.omni_attenuation = 1.6
+		lamp.position = Vector3(x, ground_height_at(x) + 0.24, 0.48)
+		add_child(lamp)
+
+
+func _build_story_remnants() -> void:
+	## Small offerings and broken weapons make the route feel travelled rather
+	## than freshly assembled. One cluster per region, off the centre lane.
+	var metal_tints: Array[Color] = [
+		Color(0.36, 0.39, 0.48), Color(0.28, 0.57, 0.67),
+		Color(0.55, 0.36, 0.19), Color(0.26, 0.49, 0.45),
+	]
+	for zone in 4:
+		var selected: Dictionary = {}
+		var widest := 0.0
+		for span in _spans:
+			var center := (float(span["x0"]) + float(span["x1"])) * 0.5
+			var width := float(span["x1"]) - float(span["x0"])
+			if zone_at(center) == zone and width > maxf(widest, 7.0):
+				widest = width
+				selected = span
+		if selected.is_empty():
+			continue
+		var x := lerpf(float(selected["x0"]), float(selected["x1"]), 0.68)
+		var remnant := Node3D.new()
+		remnant.set_script(STORY_REMNANT_SCRIPT)
+		remnant.name = "RoadsideOffering_%d" % zone
+		remnant.position = Vector3(x, float(selected["top"]) + 0.025, 0.32)
+		_remnant_box(remnant, Vector3(0.58, 0.035, 0.055), Vector3(0.03, 0.035, 0.0), metal_tints[zone], 0.08)
+		_remnant_box(remnant, Vector3(0.22, 0.055, 0.07), Vector3(-0.38, 0.025, 0.0), Color(0.25, 0.16, 0.11), 0.0)
+		_remnant_box(remnant, Vector3(0.07, 0.19, 0.08), Vector3(-0.25, 0.035, 0.0), metal_tints[zone].lightened(0.16), 0.0)
+		_remnant_box(remnant, Vector3(0.21, 0.028, 0.05), Vector3(0.52, 0.025, 0.02), metal_tints[zone].darkened(0.24), -0.12)
+		var token := MeshInstance3D.new()
+		var token_mesh := CylinderMesh.new()
+		token_mesh.top_radius = 0.09
+		token_mesh.bottom_radius = 0.11
+		token_mesh.height = 0.035
+		token.mesh = token_mesh
+		var token_material := StandardMaterial3D.new()
+		token_material.albedo_color = Color(0.62, 0.42, 0.17)
+		token_material.metallic = 0.46
+		token_material.roughness = 0.52
+		token_material.emission_enabled = true
+		token_material.emission = Color(0.18, 0.09, 0.025)
+		token.material_override = token_material
+		token.name = "OfferingToken"
+		token.position = Vector3(-0.62, 0.02, 0.12)
+		remnant.add_child(token)
+		add_child(remnant)
+
+
+func _remnant_box(parent: Node3D, dimensions: Vector3, at: Vector3,
+		color: Color, angle: float) -> void:
+	var piece := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	piece.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.82
+	material.metallic = 0.24 if color.b > color.r else 0.06
+	piece.material_override = material
+	piece.position = at
+	piece.rotation.z = angle
+	parent.add_child(piece)
+
+
+func _build_ambient_motes() -> void:
+	var tints: Array[Color] = [
+		Color(0.3, 0.62, 1.0), Color(0.32, 0.86, 0.92),
+		Color(1.0, 0.66, 0.32), Color(0.35, 0.94, 0.7),
+	]
+	var drifts: Array[float] = [0.16, 0.3, 0.12, 0.23]
+	var pulses: Array[float] = [1.1, 2.3, 0.8, 1.7]
+	var sizes: Array[float] = [0.85, 1.2, 0.72, 1.05]
+	for i in 12:
+		var region := floori(float(i) / 3.0)
+		var mote := AMBIENT_MOTE_SCRIPT.new() as AmbientMote
+		mote.name = "DistantMote_%02d" % i
+		mote.tint = tints[region]
+		mote.drift_rate = drifts[region]
+		mote.pulse_rate = pulses[region]
+		mote.mote_size = sizes[region]
+		mote.phase = float(i) * 1.73
+		mote.position = Vector3(float(i) * 14.0 + 5.0, 2.7 + float(i % 4) * 0.78, -2.7)
+		add_child(mote)
+
+
+func _pillar_mesh(radius: float, height: float) -> CylinderMesh:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius * 0.78
+	mesh.bottom_radius = radius
+	mesh.height = height
+	return mesh
+
+
+func _crystal_mesh(radius: float, height: float) -> PrismMesh:
+	var mesh := PrismMesh.new()
+	mesh.size = Vector3(radius * 2.0, height, radius * 1.6)
+	return mesh
+
+
+func _beam_mesh(width: float, height: float) -> BoxMesh:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(width, height, 0.52)
+	return mesh
+
+
+func _add_region_piece(parent: Node3D, mesh: PrimitiveMesh, color: Color, at: Vector3) -> void:
+	var piece := MeshInstance3D.new()
+	piece.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.88
+	material.emission_enabled = true
+	material.emission = color * 0.16
+	piece.material_override = material
+	piece.position = at
+	parent.add_child(piece)
 
 
 func _build_props() -> void:
@@ -196,6 +411,18 @@ func _build_bridges() -> void:
 			coping.material_override = coping_material
 			coping.position = Vector3(0.0, 0.04, 0.45 + side * 0.36)
 			bridge.add_child(coping)
+		# Narrow recessed joints break the causeway into readable stone blocks.
+		var joint_material := StandardMaterial3D.new()
+		joint_material.albedo_color = Color(0.055, 0.075, 0.09, 1.0)
+		joint_material.roughness = 1.0
+		for joint_index in 2:
+			var joint := MeshInstance3D.new()
+			var joint_mesh := BoxMesh.new()
+			joint_mesh.size = Vector3(0.018, 0.012, 0.58)
+			joint.mesh = joint_mesh
+			joint.material_override = joint_material
+			joint.position = Vector3((float(joint_index) - 0.5) * span * 0.42, 0.006, 0.45)
+			bridge.add_child(joint)
 		bridge.position = Vector3((x0 + x1) * 0.5, top, 0.0)
 		add_child(bridge)
 		_spans.append({"x0": x0, "x1": x1, "top": top})

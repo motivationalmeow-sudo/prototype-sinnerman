@@ -351,6 +351,39 @@ func _place_portal() -> void:
 	portal.set_closed()
 
 
+func _spawn_water_splash() -> void:
+	var splash := CPUParticles3D.new()
+	splash.name = "WaterDeathSplash"
+	splash.one_shot = true
+	splash.explosiveness = 1.0
+	splash.amount = 26
+	splash.lifetime = 0.62
+	splash.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	splash.emission_sphere_radius = 0.28
+	splash.direction = Vector3(0.0, 1.0, 0.0)
+	splash.spread = 155.0
+	splash.initial_velocity_min = 1.4
+	splash.initial_velocity_max = 4.0
+	splash.gravity = Vector3(0.0, -7.0, 0.0)
+	splash.scale_amount_min = 0.025
+	splash.scale_amount_max = 0.085
+	var droplet := SphereMesh.new()
+	droplet.radius = 0.05
+	droplet.height = 0.1
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color(0.22, 0.78, 0.9, 0.88)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.emission_enabled = true
+	material.emission = Color(0.08, 0.48, 0.66)
+	droplet.material = material
+	splash.mesh = droplet
+	level.add_child(splash)
+	splash.global_position = Vector3(player.global_position.x, Level.FALL_Y, player.global_position.z)
+	splash.emitting = true
+	get_tree().create_timer(0.9).timeout.connect(splash.queue_free)
+
+
 func _on_fell_out_of_level() -> void:
 	## The gaps are lethal water: once the player reaches its surface, this run ends.
 	if state != State.PLAYING:
@@ -360,6 +393,7 @@ func _on_fell_out_of_level() -> void:
 	# thing it was told - so the old order printed "The hounds got you!" on a
 	# death that had nothing to do with them.
 	hud.show_message("The water takes you.", 1.4)
+	_spawn_water_splash()
 	audio.play("hit")
 	if camera_rig != null:
 		camera_rig.add_shake(0.6)
@@ -391,7 +425,14 @@ func _on_brace_absorbed() -> void:
 		camera_rig.add_shake(0.3)
 
 
+func _react_lights_to_impact(origin: Vector3) -> void:
+	for light in get_tree().get_nodes_in_group("reactive_lights"):
+		if light.has_method("react_to_combat"):
+			light.react_to_combat(origin)
+
+
 func _on_player_hit() -> void:
+	_react_lights_to_impact(player.global_position)
 	audio.play("hit")
 	if camera_rig != null:
 		camera_rig.add_shake(0.9)
@@ -400,6 +441,7 @@ func _on_player_hit() -> void:
 
 func _on_player_died() -> void:
 	state = State.DEAD
+	hud.flash_end_transition(Color(0.7, 0.19, 0.24))
 	# The fight stops with him. Without this a live arena keeps spawning hounds
 	# behind the death panel, and a restart inherits them.
 	director.active = false
@@ -435,6 +477,7 @@ func _on_portal_entered() -> void:
 	if state != State.PLAYING or not portal.is_open:
 		return
 	state = State.WIN
+	hud.flash_end_transition(Color(0.28, 0.75, 0.93))
 	audio.stop_music()
 	audio.play("win")
 	_wins += 1

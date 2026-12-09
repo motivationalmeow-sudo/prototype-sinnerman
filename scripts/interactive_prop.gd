@@ -8,11 +8,14 @@ enum Kind { GRASS, FLOWER, RUBBLE }
 @export var tint: Color = Color(0.24, 0.48, 0.29)
 
 var _pivot: Node3D
+var _sway: Node3D
 var _rest_rotation: Vector3
 var _busy := false
+var _time := 0.0
 
 
 func _ready() -> void:
+	add_to_group("reactive_props")
 	collision_layer = 0
 	collision_mask = 1 | 4
 	monitoring = true
@@ -25,6 +28,8 @@ func _ready() -> void:
 	_pivot = Node3D.new()
 	_pivot.position = Vector3.ZERO
 	add_child(_pivot)
+	_sway = Node3D.new()
+	_pivot.add_child(_sway)
 	_build_shape()
 	_rest_rotation = _pivot.rotation
 	body_entered.connect(_on_body_entered)
@@ -44,7 +49,7 @@ func _add_mesh(mesh: PrimitiveMesh, color: Color, at: Vector3, tilt: Vector3 = V
 	part.material_override = _material(color)
 	part.position = at
 	part.rotation = tilt
-	_pivot.add_child(part)
+	_sway.add_child(part)
 
 
 func _build_shape() -> void:
@@ -77,11 +82,27 @@ func _build_shape() -> void:
 				_add_mesh(stone, tint.darkened(float(i) * 0.12), Vector3((i - 1) * 0.12, stone.size.y * 0.5, 0), Vector3(0, 0, (i - 1) * 0.16))
 
 
+func _process(delta: float) -> void:
+	_time += delta
+	if kind == Kind.GRASS or kind == Kind.FLOWER:
+		_sway.rotation.z = sin(_time * 1.9 + global_position.x * 0.7) * 0.055
+
+
 func _on_body_entered(body: Node3D) -> void:
-	if not (body is CharacterBody3D) or _busy:
+	if body is CharacterBody3D:
+		_bend_away(body.global_position.x)
+
+
+func react_to_combat(origin: Vector3) -> void:
+	if global_position.distance_to(origin) <= 3.0:
+		_bend_away(origin.x)
+
+
+func _bend_away(from_x: float) -> void:
+	if _busy:
 		return
 	_busy = true
-	var away := signf(global_position.x - body.global_position.x)
+	var away := signf(global_position.x - from_x)
 	if is_zero_approx(away):
 		away = 1.0
 	var tween := create_tween()

@@ -67,6 +67,8 @@ var _speed: float = 4.1
 var _stun_left: float = 0.0
 var _wobble_phase: float = 0.0
 var _hop_cooldown: float = 0.0
+var _stagger_side: float = 1.0
+var _stagger_squash: float = 0.0
 var _tell_ring: MeshInstance3D
 var _tell_material: StandardMaterial3D
 ## Whether the billboard is MIRRORED. The strip is drawn facing LEFT, so
@@ -143,6 +145,7 @@ func hurt(damage: int, from_x: float, knockback: float,
 	_windup_left = 0.0
 	_bite_cooldown_left = maxf(_bite_cooldown_left, bite_cooldown * 0.5)
 	if _hp <= 0:
+		_emit_impact_sparks(signf(global_position.x - from_x))
 		_die()
 		return true
 	var away: float = signf(global_position.x - from_x)
@@ -165,6 +168,10 @@ func _die() -> void:
 	died.emit(self)
 	var tween := create_tween()
 	tween.tween_property(self, "rotation:z", PI * 0.5, 0.35)
+	if sprite != null:
+		tween.parallel().tween_property(sprite, "scale", Vector3(1.18, 0.72, 1.0), 0.28)
+		var death_tint := create_tween()
+		death_tint.tween_property(sprite, "modulate", Color(0.48, 0.52, 0.62, 1.0), 0.28)
 	tween.tween_interval(0.25)
 	tween.tween_callback(queue_free)
 
@@ -176,10 +183,49 @@ func stun(seconds: float = -1.0) -> void:
 	velocity = Vector3.ZERO
 
 
+func _emit_impact_sparks(direction_x: float) -> void:
+	for prop in get_tree().get_nodes_in_group("reactive_props"):
+		if prop.has_method("react_to_combat"):
+			prop.react_to_combat(global_position)
+	for light in get_tree().get_nodes_in_group("reactive_lights"):
+		if light.has_method("react_to_combat"):
+			light.react_to_combat(global_position)
+	var sparks := CPUParticles3D.new()
+	sparks.name = "ImpactSparks"
+	sparks.one_shot = true
+	sparks.explosiveness = 1.0
+	sparks.amount = 10
+	sparks.lifetime = 0.24
+	sparks.direction = Vector3(direction_x, 0.45, 0.0)
+	sparks.spread = 48.0
+	sparks.initial_velocity_min = 1.2
+	sparks.initial_velocity_max = 3.2
+	sparks.gravity = Vector3(0.0, -3.2, 0.0)
+	sparks.scale_amount_min = 0.018
+	sparks.scale_amount_max = 0.055
+	var spark := SphereMesh.new()
+	spark.radius = 0.04
+	spark.height = 0.08
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color(1.0, 0.55, 0.24)
+	material.emission_enabled = true
+	material.emission = Color(0.9, 0.22, 0.05)
+	spark.material = material
+	sparks.mesh = spark
+	sparks.position = Vector3(0.0, 0.58, 0.0)
+	add_child(sparks)
+	sparks.emitting = true
+	get_tree().create_timer(0.45).timeout.connect(sparks.queue_free)
+
+
 func knock(impulse: Vector3, stun_seconds: float = -1.0) -> void:
 	## Shoved by a swing: slide back and reel for a moment.
+	_emit_impact_sparks(signf(impulse.x))
 	var flat := Vector3(impulse.x, 0.0, impulse.z)
 	velocity += flat
+	_stagger_side = signf(impulse.x) if not is_zero_approx(impulse.x) else 1.0
+	_stagger_squash = 1.0
 	stun(stun_seconds)
 
 
@@ -277,14 +323,22 @@ func _physics_process(delta: float) -> void:
 		else:
 			velocity.y = maxf(velocity.y - gravity * delta, -22.0)
 		move_and_slide()
+		_stagger_squash = move_toward(_stagger_squash, 0.0, delta * 1.6)
 		if sprite != null:
-			# Dazed: rock the billboard so the stagger is visible.
-			sprite.rotation.z = sin(Time.get_ticks_msec() * 0.03) * 0.12
+			# Dazed: rock and compress the billboard so hit-stun reads distinctly
+			# from the longer side-fall used on defeat.
+			sprite.rotation.z = sin(Time.get_ticks_msec() * 0.03) * 0.12 \
+				+ _stagger_side * 0.11 * _stagger_squash
+			sprite.scale = Vector3(1.0 + _stagger_squash * 0.12,
+				1.0 - _stagger_squash * 0.14, 1.0)
 		if smoke != null:
 			smoke.emitting = false
 		return
+	_stagger_squash = move_toward(_stagger_squash, 0.0, delta * 2.2)
 	if sprite != null:
 		sprite.rotation.z = 0.0
+		if absf(velocity.x) <= 0.2:
+			sprite.scale = sprite.scale.lerp(Vector3.ONE, delta * 8.0)
 	if not active or target == null or not is_instance_valid(target):
 		velocity.x = move_toward(velocity.x, 0.0, 12.0 * delta)
 		if is_on_floor():
