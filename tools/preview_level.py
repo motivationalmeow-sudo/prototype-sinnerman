@@ -378,6 +378,34 @@ def draw_shrine_frame(base: Image.Image, cam: SideCam, centre_x: float,
                       fill=light, outline=(225, 197, 133, 255))
 
 
+def draw_exit_gate_frame(base: Image.Image, cam: SideCam, centre_x: float,
+                        ground: float, z: float) -> None:
+    """Static preview of the exit's dark-stone posts, brass runes, and crown."""
+    d = ImageDraw.Draw(base)
+    stone = (32, 43, 60, 255)
+    brass = (150, 105, 42, 255)
+    left, right = centre_x - 1.27, centre_x + 1.27
+    for x in (left, right):
+        p0 = cam.project((x, ground + 0.08, z - 0.18))
+        p1 = cam.project((x, ground + 2.65, z - 0.18))
+        if p0 is not None and p1 is not None:
+            d.line((p0, p1), fill=stone, width=8)
+            d.line((p0[0], p0[1], p1[0], p1[1]), fill=brass, width=2)
+        foot0 = cam.project((x - 0.22, ground + 0.18, z - 0.18))
+        foot1 = cam.project((x + 0.22, ground + 0.18, z - 0.18))
+        if foot0 is not None and foot1 is not None:
+            d.line((foot0, foot1), fill=brass, width=5)
+    a = cam.project((left, ground + 2.72, z - 0.18))
+    b = cam.project((right, ground + 2.72, z - 0.18))
+    if a is not None and b is not None:
+        d.line((a, b), fill=stone, width=10)
+        d.line((a[0], a[1] - 1, b[0], b[1] - 1), fill=brass, width=2)
+    crown0 = cam.project((centre_x - 0.5, ground + 2.9, z + 0.08))
+    crown1 = cam.project((centre_x + 0.5, ground + 2.9, z + 0.08))
+    if crown0 is not None and crown1 is not None:
+        d.line((crown0, crown1), fill=(194, 145, 64, 255), width=3)
+
+
 def ground_of(data: dict, x: float) -> float:
     """Top of the highest solid under x, matching Level.ground_height_at()."""
     top = 0.0
@@ -485,7 +513,11 @@ def render_screen(index: int, data: dict) -> Image.Image:
 
     # Props standing on the ground: rocks and the portal on the last screen.
     if index == SCREEN_COUNT - 1:
-        billboard(base, cam, SPRITES / "portal_open.png", (167.0, 0.0, data["play_z"] - 0.9), 2.6,
+        gate_x = 167.0
+        gate_y = ground_of(data, gate_x)
+        gate_z = data["play_z"] - 0.9
+        draw_exit_gate_frame(base, cam, gate_x, gate_y, gate_z)
+        billboard(base, cam, SPRITES / "portal_open.png", (gate_x, gate_y, gate_z), 2.6,
                   glow=(90, 235, 255, 1.0))
     for i, (a, b, _top) in enumerate(data["solids"]):
         x = a + (b - a) * 0.5
