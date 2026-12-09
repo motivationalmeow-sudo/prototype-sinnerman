@@ -311,16 +311,19 @@ material_override = SubResource("StandardMaterial3D_accent")
 
 [node name="Lean0" type="MeshInstance3D" parent="Landmarks"]
 position = Vector3(6.4, 0.45, -4.2)
+rotation = Vector3(0, 0, 0.12)
 mesh = SubResource("BoxMesh_stone_mid")
 material_override = SubResource("StandardMaterial3D_landmark")
 
 [node name="Lean1" type="MeshInstance3D" parent="Landmarks"]
 position = Vector3(13.2, -0.15, -6.4)
+rotation = Vector3(0, 0, -0.1)
 mesh = SubResource("BoxMesh_stone_low")
 material_override = SubResource("StandardMaterial3D_landmark")
 
 [node name="Lean2" type="MeshInstance3D" parent="Landmarks"]
 position = Vector3(21.8, 0.45, -9.0)
+rotation = Vector3(0, 0, 0.09)
 mesh = SubResource("BoxMesh_stone_mid")
 material_override = SubResource("StandardMaterial3D_landmark")
 

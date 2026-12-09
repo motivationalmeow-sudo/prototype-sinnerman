@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the four-screen side-scroller level as a contact strip.
+"""Render the twelve-screen side-scroller level as a contact sheet.
 
 There is no Godot binary in this sandbox, so this reads the real data — the
 SOLIDS profile and camera numbers out of scripts/, the background plates and
@@ -9,7 +9,7 @@ read as a corridor, are the jumps visible, do the four zones differ.
 
     python3 tools/preview_level.py
 
-Writes preview/level_screens.png (four screens side by side, 2x2).
+Writes preview/level_screens.png (twelve screens in a 3x4 sheet).
 """
 
 from __future__ import annotations
@@ -92,6 +92,7 @@ def level_numbers() -> dict:
             "arenas": [x for x, _n in level_scene.arenas()],
             "shrines": [x for x, _y in level_scene.shrines()],
             "landmarks": level_scene.landmark_boxes(),
+            "foreground": level_scene.foreground_meshes(),
             "shards": level_scene.shard_meshes(),
             "runes": level_scene.arena_runes(),
             "souls": souls, "hearts": hearts,
@@ -244,15 +245,22 @@ def draw_landmark(base: Image.Image, cam: SideCam, item: dict) -> None:
     """Render a scene BoxMesh as a simple shaded 3D landmark silhouette."""
     x, y, z = item["x"], item["y"], item["z"]
     hw, hh, hd = item["w"] * 0.5, item["h"] * 0.5, item["d"] * 0.5
-    x0, x1 = x - hw, x + hw
-    y0, y1 = y - hh, y + hh
-    z0, z1 = z - hd, z + hd
-    front = [cam.project((x0, y0, z1)), cam.project((x1, y0, z1)),
-             cam.project((x1, y1, z1)), cam.project((x0, y1, z1))]
-    top = [cam.project((x0, y1, z0)), cam.project((x1, y1, z0)),
-           cam.project((x1, y1, z1)), cam.project((x0, y1, z1))]
-    side = [cam.project((x1, y0, z0)), cam.project((x1, y0, z1)),
-            cam.project((x1, y1, z1)), cam.project((x1, y1, z0))]
+    x0, x1 = -hw, hw
+    y0, y1 = -hh, hh
+    z0, z1 = -hd, hd
+    angle = item.get("rz", 0.0)
+    ca, sa = math.cos(angle), math.sin(angle)
+
+    def project(dx: float, dy: float, dz: float):
+        return cam.project((x + dx * ca - dy * sa,
+                            y + dx * sa + dy * ca, z + dz))
+
+    front = [project(x0, y0, z1), project(x1, y0, z1),
+             project(x1, y1, z1), project(x0, y1, z1)]
+    top = [project(x0, y1, z0), project(x1, y1, z0),
+           project(x1, y1, z1), project(x0, y1, z1)]
+    side = [project(x1, y0, z0), project(x1, y0, z1),
+            project(x1, y1, z1), project(x1, y1, z0)]
     if any(p is None for p in front + top + side):
         return
     palette = {
@@ -262,6 +270,16 @@ def draw_landmark(base: Image.Image, cam: SideCam, item: dict) -> None:
                                     (19, 14, 29, 255), (105, 75, 136, 165)),
         "StandardMaterial3D_spire": ((18, 33, 39, 255), (30, 52, 58, 255),
                                      (12, 23, 28, 255), (68, 123, 128, 165)),
+        "StandardMaterial3D_silhouette": ((4, 6, 11, 255), (5, 8, 15, 255),
+                                           (3, 4, 8, 255), (12, 18, 30, 150)),
+        "StandardMaterial3D_frame_zone0": ((5, 6, 11, 255), (7, 9, 15, 255),
+                                           (3, 4, 8, 255), (13, 17, 28, 150)),
+        "StandardMaterial3D_frame_zone1": ((6, 5, 10, 255), (8, 6, 14, 255),
+                                           (4, 3, 8, 255), (18, 13, 27, 150)),
+        "StandardMaterial3D_frame_zone2": ((4, 5, 13, 255), (6, 7, 18, 255),
+                                           (3, 4, 9, 255), (12, 16, 34, 150)),
+        "StandardMaterial3D_frame_zone3": ((3, 7, 9, 255), (4, 10, 13, 255),
+                                           (2, 5, 6, 255), (10, 22, 25, 150)),
     }
     face, top_face, side_face, edge = palette.get(
         item["material"], ((20, 27, 43, 255), (39, 50, 73, 255),
@@ -527,6 +545,13 @@ def render_screen(index: int, data: dict) -> Image.Image:
         if tex is not None:
             billboard(base, cam, tex, (3.2, 0.0, data["play_z"]), fig_h,
                       glow=(255, 140, 100, 0.5))
+
+    # Screen-edge frame pieces sit in front of the play plane, but their
+    # authored screen-space projection stays above the upper band or below the
+    # boots/platform band. The HUD is a CanvasLayer and remains on top in-game.
+    for item in data["foreground"]:
+        if index * SCREEN_WIDTH - 8 <= item["x"] <= (index + 1) * SCREEN_WIDTH + 8:
+            draw_landmark(base, cam, item)
 
     # Screen label, faint.
     d = ImageDraw.Draw(base)
