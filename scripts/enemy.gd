@@ -114,6 +114,12 @@ func hurt(damage: int, from_x: float, knockback: float,
 	if dead or _dying:
 		return false
 	_hp -= damage
+	# A sharp warm flash marks the exact impact frame; the brief return keeps
+	# enemy silhouettes and telegraphs readable during multi-hound fights.
+	if sprite != null:
+		var flash := create_tween()
+		flash.tween_property(sprite, "modulate", Color(1.8, 1.35, 0.95, 1.0), 0.055)
+		flash.tween_property(sprite, "modulate", Color.WHITE, 0.16)
 	_windup_left = 0.0
 	_bite_cooldown_left = maxf(_bite_cooldown_left, bite_cooldown * 0.5)
 	if _hp <= 0:

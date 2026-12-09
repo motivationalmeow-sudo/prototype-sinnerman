@@ -19,7 +19,9 @@ enum State { MENU, PLAYING, WIN, DEAD, PAUSED }
 ## depth rule does not allow. These said `0.45` - the slab's CENTRE - which put
 ## the player inside the block until the first physics frame snapped him out.
 const PLAYER_SPAWN := Vector3(1.2, 0.1, Level.PLAY_Z)
-const PORTAL_POSITION := Vector3(167.0, 0.0, Level.PLAY_Z)
+# Keep the rendered gate slightly behind the player/enemy depth plane, while
+# the trigger still overlaps the playable Z lane.
+const PORTAL_POSITION := Vector3(167.0, 0.0, Level.PLAY_Z - 0.25)
 ## Souls and hounds are placed along the corridor, never inside a floor.
 const RUN_START_X := 0.5
 const RUN_END_X := 163.0

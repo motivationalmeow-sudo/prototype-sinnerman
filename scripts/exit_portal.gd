@@ -114,6 +114,7 @@ func _announce() -> void:
 
 func open_portal() -> void:
 	is_open = true
+	_play_opening_burst()
 	is_lit = false
 	# The player is usually standing right here - he killed the Lord from
 	# inside the gate. `body_entered` fired minutes ago, so if the gate only
@@ -129,6 +130,35 @@ func open_portal() -> void:
 	if label != null:
 		label.text = "GATE OPEN"
 		label.modulate = Color(1.0, 0.94, 0.72, 1.0)
+
+
+func _play_opening_burst() -> void:
+	# One compact radial burst at the boss-clear moment: a visual punctuation,
+	# not a sustained particle cloud that obscures the exit.
+	var burst := CPUParticles3D.new()
+	burst.name = "OpeningBurst"
+	burst.position = Vector3(0.0, 1.2, 0.0)
+	burst.one_shot = true
+	burst.explosiveness = 1.0
+	burst.amount = 28
+	burst.lifetime = 0.7
+	burst.emitting = true
+	burst.direction = Vector3(0.0, 0.35, 1.0)
+	burst.spread = 180.0
+	burst.initial_velocity_min = 1.0
+	burst.initial_velocity_max = 3.2
+	burst.gravity = Vector3(0.0, 0.35, 0.0)
+	burst.scale_amount_min = 0.035
+	burst.scale_amount_max = 0.09
+	var particle_material := StandardMaterial3D.new()
+	particle_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	particle_material.albedo_color = Color(0.38, 0.88, 1.0, 0.9)
+	particle_material.emission_enabled = true
+	particle_material.emission = Color(0.16, 0.68, 1.0)
+	burst.mesh = SphereMesh.new()
+	burst.mesh.material = particle_material
+	add_child(burst)
+	get_tree().create_timer(1.0).timeout.connect(burst.queue_free)
 
 
 func _process(delta: float) -> void:

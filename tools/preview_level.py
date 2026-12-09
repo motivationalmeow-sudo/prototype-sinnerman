@@ -515,7 +515,7 @@ def render_screen(index: int, data: dict) -> Image.Image:
     if index == SCREEN_COUNT - 1:
         gate_x = 167.0
         gate_y = ground_of(data, gate_x)
-        gate_z = data["play_z"] - 0.9
+        gate_z = data["play_z"] - 0.25
         draw_exit_gate_frame(base, cam, gate_x, gate_y, gate_z)
         billboard(base, cam, SPRITES / "portal_open.png", (gate_x, gate_y, gate_z), 2.6,
                   glow=(90, 235, 255, 1.0))
