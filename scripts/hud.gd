@@ -11,7 +11,7 @@ signal restart_requested
 ## Compact radial ability cooldown icons are implemented in cooldown_icon.gd.
 var _health_label: Label
 var _souls_label: Label
-var _souls_icon: TextureRect
+var _souls_icon: Label
 var _wave_label: Label
 var _weapon_label: Label
 var _time_label: Label
@@ -270,14 +270,10 @@ func _build_bottom_bar() -> void:
 
 	# Exactly three hearts; no health abbreviation or numeric fraction.
 	_health_label = _make_label("♥♥♥", 24, Vector2(26, 585), Color(0.86, 0.59, 0.59))
-	_souls_icon = TextureRect.new()
-	_souls_icon.texture = load("res://assets/sprites/soul.png")
-	_souls_icon.position = Vector2(145, 589)
-	_souls_icon.size = Vector2(20, 24)
-	_souls_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_souls_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_souls_icon.modulate = Color(0.8, 0.9, 0.82, 1.0)
-	add_child(_souls_icon)
+	# A simple faceted gem glyph is much more legible at HUD scale than the
+	# softly blurred pickup sprite, while still reading as the soul currency.
+	_souls_icon = _make_label("◆", 22, Vector2(143, 587), Color(0.38, 0.84, 0.91))
+	_souls_icon.size = Vector2(24, 26)
 	_souls_label = _make_label("0", 18, Vector2(170, 588), Color(0.82, 0.78, 0.65))
 	_weapon_label = _make_label("", 13, Vector2(218, 592), Color(0.82, 0.69, 0.49))
 	_weapon_label.size = Vector2(160, 24)
