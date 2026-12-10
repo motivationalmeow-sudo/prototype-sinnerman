@@ -92,6 +92,7 @@ const INTERACTIVE_PROP_SCRIPT := preload("res://scripts/interactive_prop.gd")
 const AMBIENT_MOTE_SCRIPT := preload("res://scripts/ambient_mote.gd")
 const GUIDE_LIGHT_SCRIPT := preload("res://scripts/guide_light.gd")
 const STORY_REMNANT_SCRIPT := preload("res://scripts/story_remnant.gd")
+const BANNER_SWAY_SCRIPT := preload("res://scripts/banner_sway.gd")
 
 ## Kill planes: falling past these Y values counts as a fall.
 const FALL_Y: float = -1.25
@@ -133,6 +134,7 @@ func _build_region_landmarks() -> void:
 		landmark.position = Vector3(zone_start(zone) + 21.0, 0.0, -1.8)
 		add_child(landmark)
 		var primary := colors[zone]
+		_build_hanging_banner(landmark, primary, zone)
 		match zone:
 			0:
 				_add_region_piece(landmark, _pillar_mesh(0.5, 4.4), primary, Vector3(-1.6, 2.2, 0))
@@ -152,6 +154,48 @@ func _build_region_landmarks() -> void:
 				_add_region_piece(landmark, _beam_mesh(2.7, 0.28), primary.lightened(0.16), Vector3(0.0, 4.35, 0))
 		if zone == 0 or zone == 2:
 			_add_ambient_debris(landmark, primary)
+
+
+func _build_hanging_banner(parent: Node3D, tint: Color, zone: int) -> void:
+	var chain := MeshInstance3D.new()
+	var chain_mesh := CylinderMesh.new()
+	chain_mesh.top_radius = 0.018
+	chain_mesh.bottom_radius = 0.018
+	chain_mesh.height = 0.72
+	chain.mesh = chain_mesh
+	var chain_material := StandardMaterial3D.new()
+	chain_material.albedo_color = Color(0.24, 0.22, 0.2)
+	chain_material.metallic = 0.35
+	chain_material.roughness = 0.72
+	chain.material_override = chain_material
+	chain.position = Vector3(0.0, 4.75, 0.1)
+	parent.add_child(chain)
+	var cloth := Node3D.new()
+	cloth.name = "WornBanner_%d" % zone
+	cloth.set_script(BANNER_SWAY_SCRIPT)
+	cloth.set("phase", float(zone) * 1.4)
+	cloth.position = Vector3(0.0, 4.15, 0.12)
+	parent.add_child(cloth)
+	var panel := MeshInstance3D.new()
+	var panel_mesh := BoxMesh.new()
+	panel_mesh.size = Vector3(0.78, 0.82, 0.035)
+	panel.mesh = panel_mesh
+	var fabric := StandardMaterial3D.new()
+	fabric.albedo_color = tint.lightened(0.14)
+	fabric.roughness = 1.0
+	panel.material_override = fabric
+	cloth.add_child(panel)
+	for stripe_index in 2:
+		var stripe := MeshInstance3D.new()
+		var stripe_mesh := BoxMesh.new()
+		stripe_mesh.size = Vector3(0.12, 0.77, 0.044)
+		stripe.mesh = stripe_mesh
+		var stripe_material := StandardMaterial3D.new()
+		stripe_material.albedo_color = tint.darkened(0.28)
+		stripe_material.roughness = 1.0
+		stripe.material_override = stripe_material
+		stripe.position.x = -0.2 + float(stripe_index) * 0.4
+		cloth.add_child(stripe)
 
 
 func _add_ambient_debris(parent: Node3D, tint: Color) -> void:
