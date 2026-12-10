@@ -56,11 +56,13 @@ func _apply_kind_visuals() -> void:
 		return
 	if kind == Kind.SOUL:
 		sprite.texture = SOUL_TEXTURE
+		sprite.pixel_size = 0.00565
 		if halo != null:
 			halo.light_color = Color(0.35, 0.85, 1.0)
 			halo.light_energy = 1.6
 	else:
 		sprite.texture = HEART_TEXTURE
+		sprite.pixel_size = 0.00565
 		if halo != null:
 			halo.light_color = Color(1.0, 0.3, 0.4)
 			halo.light_energy = 1.2

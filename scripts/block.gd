@@ -180,7 +180,9 @@ func _apply_tint() -> void:
 			maxf(size.y, 0.1) / STONE_TEXTURE_REPEAT_METRES,
 			1.0,
 		)
-		mat.albedo_color = tint
+		# Texture detail needs enough albedo headroom to read in the dark scene;
+		# preserve each region's hue while lifting the old near-black base tint.
+		mat.albedo_color = tint.lightened(0.38)
 		# A bridge is drawn as rising heat, not as stone: the player must be
 		# able to tell the safe way into a room from the room's own floor.
 		mat.emission_enabled = glow > 0.0
