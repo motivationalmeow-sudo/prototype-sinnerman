@@ -116,10 +116,107 @@ func _ready() -> void:
 	_build_arena_runes()
 	_build_props()
 	_build_region_landmarks()
+	_detail_placed_landmarks()
 	_build_story_remnants()
 	_build_ambient_motes()
 	_build_portal_guide_lights()
 	_build_gap_water()
+
+
+func _detail_placed_landmarks() -> void:
+	## The original landmark silhouettes were plain cuboids. Give each broad
+	## ruin a capstone, inset face courses, and a faint carved light channel.
+	## Decorative meshes are non-colliding; the existing gameplay geometry stays.
+	var landmarks := get_node_or_null("Landmarks") as Node3D
+	if landmarks == null:
+		return
+	var seam_material := StandardMaterial3D.new()
+	seam_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	seam_material.albedo_color = Color(0.018, 0.028, 0.06)
+	var trim_material := StandardMaterial3D.new()
+	trim_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	trim_material.albedo_color = Color(0.13, 0.23, 0.37)
+	trim_material.emission_enabled = true
+	trim_material.emission = Color(0.035, 0.085, 0.18)
+	trim_material.emission_energy_multiplier = 0.35
+	var rune_material := StandardMaterial3D.new()
+	rune_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rune_material.albedo_color = Color(0.18, 0.49, 0.82)
+	rune_material.emission_enabled = true
+	rune_material.emission = Color(0.045, 0.2, 0.48)
+	rune_material.emission_energy_multiplier = 0.5
+	for child in landmarks.get_children():
+		var pillar := child as MeshInstance3D
+		if pillar == null:
+			continue
+		var source_box := pillar.mesh as BoxMesh
+		if source_box == null:
+			continue
+		var width := source_box.size.x * pillar.scale.x
+		var height := source_box.size.y * pillar.scale.y
+		var depth := source_box.size.z * pillar.scale.z
+		if height < 2.8 or width < 0.95:
+			continue
+		var center := pillar.position
+		var front_z := center.z + depth * 0.5 + 0.035
+		var cap := BoxMesh.new()
+		cap.size = Vector3(width + 0.16, 0.12, depth + 0.14)
+		_add_landmark_detail(landmarks, cap, trim_material, Vector3(center.x, center.y + height * 0.5 + 0.025, center.z))
+		if height >= 4.0:
+			for crenel_index in 2:
+				var crenel := BoxMesh.new()
+				var crenel_width := minf(0.26, width * 0.22)
+				crenel.size = Vector3(crenel_width, 0.2 + float(crenel_index) * 0.06, depth * 0.74)
+				var offset := -1.0 if crenel_index == 0 else 1.0
+				_add_landmark_detail(landmarks, crenel, seam_material, Vector3(center.x + offset * width * 0.27, center.y + height * 0.5 + 0.16 + float(crenel_index) * 0.03, center.z))
+		var plinth := BoxMesh.new()
+		plinth.size = Vector3(width + 0.22, 0.18, depth + 0.18)
+		_add_landmark_detail(landmarks, plinth, seam_material, Vector3(center.x, center.y - height * 0.5 + 0.09, center.z))
+		# A narrow recessed lancet window makes the mass read as a tower rather
+		# than a blank cuboid. Its sill, side jambs, and lintel are separate stone.
+		var window_y := center.y + minf(height * 0.16, 0.82)
+		var window := BoxMesh.new()
+		window.size = Vector3(minf(width * 0.16, 0.22), minf(height * 0.19, 0.68), 0.024)
+		_add_landmark_detail(landmarks, window, seam_material, Vector3(center.x, window_y, front_z + 0.016))
+		var jamb_width := 0.035
+		for side in [-1.0, 1.0]:
+			var jamb := BoxMesh.new()
+			jamb.size = Vector3(jamb_width, window.size.y + 0.08, 0.04)
+			_add_landmark_detail(landmarks, jamb, trim_material, Vector3(center.x + side * (window.size.x * 0.5 + jamb_width * 0.5), window_y, front_z + 0.026))
+		var sill := BoxMesh.new()
+		sill.size = Vector3(window.size.x + 0.13, 0.045, 0.07)
+		_add_landmark_detail(landmarks, sill, trim_material, Vector3(center.x, window_y - window.size.y * 0.5 - 0.035, front_z + 0.03))
+		var lintel := BoxMesh.new()
+		lintel.size = Vector3(window.size.x + 0.13, 0.045, 0.07)
+		_add_landmark_detail(landmarks, lintel, trim_material, Vector3(center.x, window_y + window.size.y * 0.5 + 0.035, front_z + 0.03))
+		var window_glow := BoxMesh.new()
+		window_glow.size = Vector3(0.025, window.size.y * 0.56, 0.03)
+		_add_landmark_detail(landmarks, window_glow, rune_material, Vector3(center.x, window_y, front_z + 0.035))
+		for band_y in [center.y - height * 0.34, center.y + height * 0.32]:
+			var band := BoxMesh.new()
+			band.size = Vector3(width * 0.82, 0.055, 0.035)
+			_add_landmark_detail(landmarks, band, seam_material, Vector3(center.x, band_y, front_z))
+			var inlay := BoxMesh.new()
+			inlay.size = Vector3(width * 0.78, 0.022, 0.045)
+			_add_landmark_detail(landmarks, inlay, trim_material, Vector3(center.x, band_y + 0.045, front_z + 0.008))
+		# A paired vertical groove and one cyan rune slit add scale and purpose
+		# to each tower, visible even against the very dark night palette.
+		for side in [-1.0, 1.0]:
+			var groove := BoxMesh.new()
+			groove.size = Vector3(0.032, minf(height * 0.58, 3.2), 0.026)
+			_add_landmark_detail(landmarks, groove, seam_material, Vector3(center.x + side * width * 0.28, center.y, front_z + 0.008))
+		var rune := BoxMesh.new()
+		rune.size = Vector3(0.045, minf(height * 0.26, 0.82), 0.035)
+		_add_landmark_detail(landmarks, rune, rune_material, Vector3(center.x, center.y + 0.04, front_z + 0.018))
+
+
+func _add_landmark_detail(parent: Node3D, mesh: PrimitiveMesh, material: Material, at: Vector3) -> void:
+	var detail := MeshInstance3D.new()
+	detail.mesh = mesh
+	detail.material_override = material
+	detail.position = at
+	detail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(detail)
 
 
 func _build_region_landmarks() -> void:

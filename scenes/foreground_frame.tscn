@@ -1,20 +1,26 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/placeholders/textures/ground_detailed.png" id="1"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_frame_zone0"]
 shading_mode = 0
-albedo_color = Color(0.018, 0.024, 0.043, 1)
+albedo_color = Color(0.62, 0.7, 0.95, 1)
+albedo_texture = ExtResource("1")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_frame_zone1"]
 shading_mode = 0
-albedo_color = Color(0.025, 0.018, 0.038, 1)
+albedo_color = Color(0.86, 0.58, 0.82, 1)
+albedo_texture = ExtResource("1")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_frame_zone2"]
 shading_mode = 0
-albedo_color = Color(0.016, 0.02, 0.052, 1)
+albedo_color = Color(0.77, 0.63, 0.46, 1)
+albedo_texture = ExtResource("1")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_frame_zone3"]
 shading_mode = 0
-albedo_color = Color(0.012, 0.027, 0.034, 1)
+albedo_color = Color(0.54, 0.78, 0.69, 1)
+albedo_texture = ExtResource("1")
 
 [sub_resource type="BoxMesh" id="BoxMesh_silhouette"]
 size = Vector3(1, 1, 1)
