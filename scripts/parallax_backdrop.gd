@@ -14,6 +14,7 @@ var _chasm_start := 0.0
 
 
 func _ready() -> void:
+	_build_distant_skyline()
 	_camera_rig = get_node_or_null(camera_rig_path) as Node3D
 	var far := get_node_or_null("Far") as Node3D
 	var mid := get_node_or_null("Mid") as Node3D
@@ -26,6 +27,59 @@ func _ready() -> void:
 		_mid_start = mid.position.x
 	if chasm != null:
 		_chasm_start = chasm.position.x
+
+
+func _build_distant_skyline() -> void:
+	## Layer a quiet ruin-city silhouette over the sky plate. Unshaded materials
+	## keep the towers legible without lighting up the playfield.
+	var skyline := Node3D.new()
+	skyline.name = "DistantRuins"
+	skyline.position = Vector3(0.0, 0.0, -36.0)
+	add_child(skyline)
+	var stone := StandardMaterial3D.new()
+	stone.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	stone.albedo_color = Color(0.008, 0.014, 0.045)
+	stone.roughness = 1.0
+	var edge := StandardMaterial3D.new()
+	edge.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	edge.albedo_color = Color(0.012, 0.04, 0.11)
+	edge.emission_enabled = true
+	edge.emission = Color(0.008, 0.025, 0.08)
+	edge.emission_energy_multiplier = 0.45
+	var window_mat := StandardMaterial3D.new()
+	window_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	window_mat.albedo_color = Color(0.12, 0.36, 0.78)
+	window_mat.emission_enabled = true
+	window_mat.emission = Color(0.035, 0.14, 0.48)
+	window_mat.emission_energy_multiplier = 0.65
+	var towers: Array[float] = [5.0, 16.5, 29.0, 42.5, 57.0, 70.5, 84.0, 98.0, 113.5, 127.0, 143.0, 158.5]
+	for index in towers.size():
+		var x: float = towers[index]
+		var height := 3.2 + float((index * 7) % 6) * 0.62
+		var width := 1.8 + float(index % 3) * 0.55
+		_add_skyline_box(skyline, stone, Vector3(x, 5.5 + height * 0.5, 0.0), Vector3(width, height, 1.0))
+		# Broken shoulders and narrow edge caps turn the plain silhouette into ruins.
+		if index % 2 == 0:
+			_add_skyline_box(skyline, stone, Vector3(x - width * 0.37, 5.5 + height + 0.48, 0.0), Vector3(width * 0.28, 0.95, 1.0))
+		_add_skyline_box(skyline, edge, Vector3(x, 5.5 + height, 0.52), Vector3(width * 0.92, 0.07, 0.035))
+		if index % 3 == 1:
+			_add_skyline_box(skyline, window_mat, Vector3(x + width * 0.12, 6.45 + height * 0.34, 0.56), Vector3(0.11, 0.28, 0.025))
+		# A lower broken wall connects some towers into a distant fortress line.
+		if index < towers.size() - 1 and index % 2 == 0:
+			var next_x: float = towers[index + 1]
+			var span := next_x - x
+			_add_skyline_box(skyline, stone, Vector3((x + next_x) * 0.5, 6.05, 0.0), Vector3(span * 0.72, 1.1, 0.8))
+
+
+func _add_skyline_box(parent: Node3D, material: Material, at: Vector3, dimensions: Vector3) -> void:
+	var piece := MeshInstance3D.new()
+	var block := BoxMesh.new()
+	block.size = dimensions
+	piece.mesh = block
+	piece.material_override = material
+	piece.position = at
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(piece)
 
 
 func _process(_delta: float) -> void:
