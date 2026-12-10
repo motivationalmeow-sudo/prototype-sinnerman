@@ -111,6 +111,7 @@ var _spans: Array[Dictionary] = []
 
 func _ready() -> void:
 	_read_solids()
+	_prune_floating_debris()
 	_read_spots()
 	_build_bridges()
 	_build_platform_masonry()
@@ -875,13 +876,15 @@ func _add_region_piece(parent: Node3D, mesh: PrimitiveMesh, color: Color, at: Ve
 	material.albedo_color = color
 	material.roughness = 0.88
 	material.emission_enabled = true
-	material.emission = color * 0.16
-	if mesh is CylinderMesh:
-		# The old round primitives looked like smooth blue pipes. Facet them,
-		# surface them as cut stone, then dress them as fluted ruin columns.
-		material.albedo_color = color.lightened(0.58)
+	material.emission = color * 0.08
+	if mesh is BoxMesh or mesh is CylinderMesh:
+		# Give the broad architecture a masonry surface instead of large fields
+		# of flat saturated color. Crystals keep their own clean material.
+		material.albedo_color = color.lightened(0.14)
 		material.albedo_texture = DETAILED_STONE_TEXTURE
-		material.emission = color * 0.08
+		material.emission = color * 0.045
+	if mesh is CylinderMesh:
+		# Facet the columns, then dress them as cut-stone ruin supports.
 	piece.material_override = material
 	piece.position = at
 	parent.add_child(piece)
@@ -1079,6 +1082,25 @@ func _read_solids() -> void:
 			"x1": origin.x + box.size.x * 0.5,
 			"top": origin.y + box.size.y * 0.5,
 		})
+
+
+func _prune_floating_debris() -> void:
+	## Remove high, detached placeholder slabs that read as floating cubes in the
+	## final-gate view. Grounded fragments remain; these have no gameplay role.
+	var decor := get_node_or_null("Decor") as Node3D
+	if decor == null:
+		return
+	for child in decor.get_children():
+		var shard := child as MeshInstance3D
+		if shard == null or not shard.name.begins_with("Shard"):
+			continue
+		var shard_mesh := shard.mesh as BoxMesh
+		if shard_mesh == null:
+			continue
+		var ground := ground_height_at(shard.position.x)
+		var bottom := shard.position.y - shard_mesh.size.y * 0.5
+		if bottom > ground + 0.45:
+			shard.visible = false
 
 
 func _collision_box(body: StaticBody3D) -> BoxShape3D:
