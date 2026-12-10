@@ -76,6 +76,18 @@ func add_shake(amount: float) -> void:
 	shake = maxf(shake, amount)
 
 
+func focus_lord() -> void:
+	## Briefly tighten the frame for the Lord's entrance, then return to the
+	## normal exploration lens so traversal never feels permanently zoomed.
+	var camera := get_node_or_null("Camera3D") as Camera3D
+	if camera == null:
+		return
+	var tween := create_tween()
+	tween.tween_property(camera, "fov", maxf(22.0, fov - 2.0), 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(0.38)
+	tween.tween_property(camera, "fov", fov, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
 func _physics_process(delta: float) -> void:
 	## Decide the pan ONCE per physics tick, where the target actually moves.
 	##

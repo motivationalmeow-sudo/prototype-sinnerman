@@ -14,18 +14,18 @@ size = Vector3(1.4, 0.35, 0.9)
 size = Vector3(0.16, 1.2, 0.18)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_frame"]
-albedo_color = Color(0.16, 0.3, 0.32, 1)
+albedo_color = Color(0.12, 0.2, 0.2, 1)
 emission_enabled = true
-emission = Color(0.025, 0.14, 0.14, 1)
-emission_energy_multiplier = 0.5
+emission = Color(0.012, 0.045, 0.04, 1)
+emission_energy_multiplier = 0.24
 metallic = 0.2
 roughness = 0.62
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_frame_warm"]
-albedo_color = Color(0.34, 0.22, 0.1, 1)
+albedo_color = Color(0.22, 0.13, 0.075, 1)
 emission_enabled = true
-emission = Color(0.18, 0.075, 0.018, 1)
-emission_energy_multiplier = 0.38
+emission = Color(0.055, 0.022, 0.006, 1)
+emission_energy_multiplier = 0.22
 metallic = 0.18
 roughness = 0.68
 
@@ -36,52 +36,52 @@ metallic = 0.08
 roughness = 0.86
 
 [sub_resource type="StandardMaterial3D" id="StandTrim"]
-albedo_color = Color(0.43, 0.34, 0.22, 1)
-metallic = 0.12
-roughness = 0.72
+albedo_color = Color(0.28, 0.22, 0.15, 1)
+metallic = 0.22
+roughness = 0.78
 
 [sub_resource type="StandardMaterial3D" id="CanopyMend"]
-albedo_color = Color(0.19, 0.34, 0.29, 1)
+albedo_color = Color(0.07, 0.14, 0.12, 1)
 emission_enabled = true
-emission = Color(0.06, 0.15, 0.1, 1)
-emission_energy_multiplier = 0.55
-roughness = 0.9
+emission = Color(0.012, 0.035, 0.026, 1)
+emission_energy_multiplier = 0.18
+roughness = 0.96
 
 [sub_resource type="StandardMaterial3D" id="CanopyMendLight"]
-albedo_color = Color(0.52, 0.48, 0.32, 1)
+albedo_color = Color(0.19, 0.2, 0.15, 1)
 emission_enabled = true
-emission = Color(0.17, 0.13, 0.05, 1)
-emission_energy_multiplier = 0.45
-roughness = 0.9
+emission = Color(0.028, 0.032, 0.015, 1)
+emission_energy_multiplier = 0.16
+roughness = 0.96
 
 [sub_resource type="StandardMaterial3D" id="CanopySharpen"]
-albedo_color = Color(0.39, 0.2, 0.14, 1)
+albedo_color = Color(0.16, 0.075, 0.065, 1)
 emission_enabled = true
-emission = Color(0.14, 0.045, 0.025, 1)
-emission_energy_multiplier = 0.5
-roughness = 0.9
+emission = Color(0.035, 0.012, 0.006, 1)
+emission_energy_multiplier = 0.18
+roughness = 0.96
 
 [sub_resource type="StandardMaterial3D" id="CanopySharpenLight"]
-albedo_color = Color(0.62, 0.43, 0.22, 1)
+albedo_color = Color(0.24, 0.16, 0.095, 1)
 emission_enabled = true
-emission = Color(0.19, 0.11, 0.035, 1)
-emission_energy_multiplier = 0.42
-roughness = 0.9
+emission = Color(0.042, 0.023, 0.008, 1)
+emission_energy_multiplier = 0.16
+roughness = 0.96
 
 [sub_resource type="StandardMaterial3D" id="StockMend"]
-albedo_color = Color(0.26, 0.65, 0.39, 1)
+albedo_color = Color(0.09, 0.24, 0.17, 1)
 emission_enabled = true
-emission = Color(0.07, 0.2, 0.1, 1)
-emission_energy_multiplier = 0.25
-roughness = 0.32
+emission = Color(0.018, 0.055, 0.03, 1)
+emission_energy_multiplier = 0.12
+roughness = 0.56
 
 [sub_resource type="StandardMaterial3D" id="StockSharpen"]
-albedo_color = Color(0.82, 0.53, 0.22, 1)
+albedo_color = Color(0.34, 0.2, 0.09, 1)
 emission_enabled = true
-emission = Color(0.22, 0.09, 0.025, 1)
-emission_energy_multiplier = 0.22
-metallic = 0.16
-roughness = 0.38
+emission = Color(0.055, 0.024, 0.006, 1)
+emission_energy_multiplier = 0.12
+metallic = 0.2
+roughness = 0.54
 
 [sub_resource type="BoxMesh" id="BoxMesh_stand_body"]
 size = Vector3(1.72, 0.62, 0.82)
@@ -180,12 +180,12 @@ pixel_size = 0.009
 alpha_cut = 0
 texture_filter = 3
 billboard = 1
-modulate = Color(0.7, 1, 0.8, 1)
+modulate = Color(0.45, 0.72, 0.52, 1)
 
 [node name="Light" type="OmniLight3D" parent="Mend"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0.2)
-light_color = Color(0.45, 1, 0.6, 1)
-light_energy = 1.5
+light_color = Color(0.45, 0.68, 0.52, 1)
+light_energy = 0.55
 omni_range = 3
 light_specular = 0.0
 
@@ -198,7 +198,7 @@ text = "MEND  3 souls"
 font_size = 64
 outline_size = 18
 outline_modulate = Color(0.02, 0.02, 0.06, 0.9)
-modulate = Color(0.45, 1, 0.6, 1)
+modulate = Color(0.4, 0.64, 0.47, 1)
 
 [node name="Sharpen" type="Area3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6, 0, 0)
@@ -281,12 +281,12 @@ pixel_size = 0.009
 alpha_cut = 0
 texture_filter = 3
 billboard = 1
-modulate = Color(1, 0.85, 0.55, 1)
+modulate = Color(0.72, 0.5, 0.3, 1)
 
 [node name="Light" type="OmniLight3D" parent="Sharpen"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0.2)
-light_color = Color(1, 0.72, 0.35, 1)
-light_energy = 1.5
+light_color = Color(0.76, 0.52, 0.3, 1)
+light_energy = 0.55
 omni_range = 3
 light_specular = 0.0
 
@@ -299,4 +299,4 @@ text = "SHARPEN  6 souls"
 font_size = 64
 outline_size = 18
 outline_modulate = Color(0.02, 0.02, 0.06, 0.9)
-modulate = Color(1, 0.72, 0.35, 1)
+modulate = Color(0.72, 0.5, 0.3, 1)

@@ -22,9 +22,11 @@ signal smote
 signal brace_absorbed
 signal dashed
 signal hit
+signal damage_direction(direction: float)
 signal died
 signal jumped
 signal landed
+signal footstepped(at: Vector3)
 signal fell_out_of_level
 
 
@@ -260,6 +262,7 @@ var _jump_rising: bool = false
 var _was_on_floor: bool = true
 var _fell: bool = false
 var _fall_report_y: float = 0.0
+var _step_distance: float = 0.0
 ## Smoothed playback rate for the walk/run cycle, fed to AnimationPlayer.speed_scale.
 var _gait_speed: float = 1.0
 ## |velocity.x| this frame was steered toward, i.e. the pace the player ASKED
@@ -426,6 +429,14 @@ func _standing_ink_px() -> float:
 		# every reach and visibility number was 7% off with him.
 		return c.standing_height_px()
 	return 0.0
+
+
+func set_sharpness(level: int) -> void:
+	if sprite == null:
+		return
+	var armor_material := sprite.material_override as ShaderMaterial
+	if armor_material != null:
+		armor_material.set_shader_parameter("sharpness", clampf(float(level), 0.0, 1.0))
 
 
 func _apply_clip(clip_name: String) -> void:
@@ -975,6 +986,7 @@ func take_damage(from_position: Vector3) -> void:
 		recoil.y = 0.0
 		if recoil.length() > 0.05:
 			_knockback = recoil.normalized() * knockback_strength * 0.5
+		damage_direction.emit(signf(from_position.x - global_position.x))
 		# Lower FIRST: _lower_brace() releases the reaction lock.
 		_lower_brace()
 		play_hit(from_position)
@@ -986,6 +998,7 @@ func take_damage(from_position: Vector3) -> void:
 	away.y = 0.0
 	if away.length() > 0.05:
 		_knockback = away.normalized() * knockback_strength
+	damage_direction.emit(signf(from_position.x - global_position.x))
 	play_hit(from_position)
 	health_changed.emit(current_hp, max_hp)
 	hit.emit()
@@ -1095,6 +1108,7 @@ func _physics_process(delta: float) -> void:
 			trail.emitting = false
 
 	move_and_slide()
+	_track_footsteps(delta)
 
 	# Say what stopped him, on screen, when he stalls - after move_and_slide(),
 	# the only moment there is a collision to name. The reporter finds and
@@ -1321,6 +1335,16 @@ func _landed() -> void:
 	_jump_rising = false
 	_squash = 0.88
 	landed.emit()
+
+
+func _track_footsteps(delta: float) -> void:
+	if not active or _dying or not is_on_floor() or absf(velocity.x) < 1.1:
+		_step_distance = 0.0 if not is_on_floor() else _step_distance
+		return
+	_step_distance += absf(velocity.x) * delta
+	if _step_distance >= 0.78:
+		_step_distance = fposmod(_step_distance, 0.78)
+		footstepped.emit(global_position)
 
 
 func _track_fall(_delta: float) -> void:
