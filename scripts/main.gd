@@ -478,6 +478,7 @@ func _on_vaulted() -> void:
 func _on_smote() -> void:
 	## Steel on hide, not a body taking a blow: the swing has its own voice now
 	## so a fight is legible with your eyes on the hound instead of the bar.
+	_trigger_arena_pulse(player.global_position.x)
 	audio.play("sword")
 	if camera_rig != null:
 		camera_rig.add_shake(0.45)
@@ -494,6 +495,26 @@ func _react_lights_to_impact(origin: Vector3) -> void:
 	for light in get_tree().get_nodes_in_group("reactive_lights"):
 		if light.has_method("react_to_combat"):
 			light.react_to_combat(origin)
+
+
+func _trigger_arena_pulse(origin_x: float) -> void:
+	## Make the nearest rune boundary answer a combat impact with a restrained
+	## outward pulse. It is a visual-only tween on the floor ornament.
+	var closest: MeshInstance3D = null
+	var nearest_distance := 8.0
+	for node in get_tree().get_nodes_in_group("arena_marks"):
+		var ring := node as MeshInstance3D
+		if ring == null:
+			continue
+		var distance := absf(ring.global_position.x - origin_x)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			closest = ring
+	if closest == null:
+		return
+	var tween := create_tween()
+	tween.tween_property(closest, "scale", Vector3.ONE * 1.09, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.tween_property(closest, "scale", Vector3.ONE, 0.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _on_player_hit() -> void:

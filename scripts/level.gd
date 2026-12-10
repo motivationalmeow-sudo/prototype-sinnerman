@@ -210,6 +210,28 @@ func _detail_placed_landmarks() -> void:
 		var rune := BoxMesh.new()
 		rune.size = Vector3(0.045, minf(height * 0.26, 0.82), 0.035)
 		_add_landmark_detail(landmarks, rune, rune_material, Vector3(center.x, center.y + 0.04, front_z + 0.018))
+		# Projecting, offset stone bosses break up the remaining broad face into
+		# believable masonry courses. Each tower gets a slightly different rhythm.
+		var course_count := int(clampf(floor(height / 1.35), 2.0, 5.0))
+		for course_index in course_count:
+			var side := -1.0 if (course_index + int(absf(center.x) * 0.1)) % 2 == 0 else 1.0
+			var boss := BoxMesh.new()
+			boss.size = Vector3(minf(0.24, width * 0.19), 0.12 + float(course_index % 2) * 0.04, 0.075)
+			var boss_y := center.y - height * 0.31 + float(course_index) * height * 0.145
+			_add_landmark_detail(landmarks, boss, trim_material, Vector3(center.x + side * width * 0.34, boss_y, front_z + 0.045))
+		# A pair of broken diagonal scars suggests age without painting a noisy
+		# texture over the silhouette or adding any collision geometry.
+		for scar_index in 2:
+			var scar := BoxMesh.new()
+			scar.size = Vector3(0.26 + float(scar_index) * 0.12, 0.035, 0.028)
+			var scar_side := -1.0 if scar_index == 0 else 1.0
+			var scar_piece := MeshInstance3D.new()
+			scar_piece.mesh = scar
+			scar_piece.material_override = seam_material
+			scar_piece.position = Vector3(center.x + scar_side * width * 0.32, center.y - height * 0.22 + float(scar_index) * 0.38, front_z + 0.012)
+			scar_piece.rotation.z = scar_side * 0.28
+			scar_piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			landmarks.add_child(scar_piece)
 
 
 func _add_landmark_detail(parent: Node3D, mesh: PrimitiveMesh, material: Material, at: Vector3) -> void:
@@ -709,6 +731,16 @@ func _build_props() -> void:
 		prop.rotation.y = variation * TAU
 		prop.position = Vector3(lerpf(x0 + 1.0, x1 - 1.0, 0.35 + variation * 0.3), float(span["top"]), 0.68)
 		add_child(prop)
+		# Broad platforms can carry a secondary scrap cluster. Keep it near the
+		# far edge and small so the centre lane stays readable for combat.
+		if x1 - x0 > 12.0 and index % 2 == 0:
+			var scrap := INTERACTIVE_PROP_SCRIPT.new() as InteractiveProp
+			scrap.kind = InteractiveProp.Kind.RUBBLE
+			scrap.tint = [Color(0.36, 0.4, 0.46), Color(0.38, 0.48, 0.53), Color(0.48, 0.36, 0.24), Color(0.3, 0.45, 0.42)][region]
+			scrap.scale = Vector3.ONE * 0.56
+			scrap.rotation.y = variation * TAU + 0.7
+			scrap.position = Vector3(lerpf(x0 + 1.1, x1 - 1.1, 0.83), float(span["top"]), 0.22)
+			add_child(scrap)
 		index += 1
 
 
