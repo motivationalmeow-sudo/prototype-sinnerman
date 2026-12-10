@@ -90,6 +90,7 @@ var _wins: int = 0
 @onready var player: Player = $Player
 @onready var portal: ExitPortal = $ExitPortal
 @onready var hud: HUD = $HUD
+@onready var vignette: TextureRect = $Vignette/Image
 @onready var level: Level = $Level as Level
 @onready var audio: AudioManager = $AudioManager
 @onready var rocks_node: Node3D = $Rocks
@@ -102,6 +103,8 @@ var _wins: int = 0
 func _ready() -> void:
 	_rng.randomize()
 	director.setup(player, enemies_node, EnemyScene, level)
+	_start_soft_title_transition()
+	_start_soft_title_transition()
 	director.wave_started.connect(_on_wave_started)
 	director.wave_cleared.connect(_on_wave_cleared)
 	director.all_waves_cleared.connect(_on_all_waves_cleared)
@@ -539,6 +542,16 @@ func _on_pickup_collected(pickup: Pickup) -> void:
 		player.heal(1)
 		audio.play("heart")
 		hud.show_message("A heart! You feel stronger.", 1.5)
+
+
+func _start_soft_title_transition() -> void:
+	if vignette == null:
+		return
+	var color := vignette.modulate
+	color.a = 1.0
+	vignette.modulate = color
+	var tween := create_tween()
+	tween.tween_property(vignette, "modulate:a", 0.72, 2.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 func _on_wave_started(index: int, total: int, hounds: int) -> void:
