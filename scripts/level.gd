@@ -111,6 +111,7 @@ func _ready() -> void:
 	_read_solids()
 	_read_spots()
 	_build_bridges()
+	_build_platform_masonry()
 	_build_region_ground_detail()
 	_build_arena_runes()
 	_build_props()
@@ -223,6 +224,61 @@ func _add_ambient_debris(parent: Node3D, tint: Color) -> void:
 	debris.mesh = fleck
 	parent.add_child(debris)
 	debris.emitting = true
+
+
+func _build_platform_masonry() -> void:
+	## Turn the exposed platform faces into deliberate courses of old fortress
+	## stone. These are purely visual overlays; the original collision stays intact.
+	var joint_material := StandardMaterial3D.new()
+	joint_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	joint_material.albedo_color = Color(0.025, 0.035, 0.06)
+	var band_material := StandardMaterial3D.new()
+	band_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	band_material.albedo_color = Color(0.085, 0.12, 0.19)
+	band_material.emission_enabled = true
+	band_material.emission = Color(0.012, 0.028, 0.07)
+	band_material.emission_energy_multiplier = 0.3
+	for span in _spans:
+		var x0 := float(span["x0"])
+		var x1 := float(span["x1"])
+		var width := x1 - x0
+		if width < 2.4:
+			continue
+		var top := float(span["top"])
+		var center_z := 0.45 + SLAB_SIZE_Z * 0.5 + 0.022
+		# A thin worn cap and darker footing give the platform a built-stone edge.
+		_add_facade_piece(band_material, Vector3((x0 + x1) * 0.5, top - 0.055, center_z), Vector3(width, 0.065, 0.035))
+		_add_facade_piece(joint_material, Vector3((x0 + x1) * 0.5, top - 1.11, center_z), Vector3(width, 0.045, 0.035))
+		# Vertical joints divide long faces into large masonry blocks, avoiding
+		# tiny noisy lines on narrow stepping stones.
+		var joint_count := int(floor(width / 3.4))
+		for joint_index in range(1, joint_count):
+			var x := x0 + width * float(joint_index) / float(joint_count)
+			_add_facade_piece(joint_material, Vector3(x, top - 0.59, center_z + 0.002), Vector3(0.045, 1.04, 0.038))
+		# Recessed blue-grey inset blocks break the long straight edge into a
+		# legible retaining wall without reading as extra platform collision.
+		if width > 7.0:
+			for inset_index in 2:
+				var t := 0.28 if inset_index == 0 else 0.72
+				var inset := MeshInstance3D.new()
+				inset.name = "FortressFaceStone"
+				var mesh := BoxMesh.new()
+				mesh.size = Vector3(0.68, 0.22, 0.018)
+				inset.mesh = mesh
+				inset.material_override = band_material
+				inset.position = Vector3(lerpf(x0, x1, t), top - 0.38, center_z + 0.025)
+				add_child(inset)
+
+
+func _add_facade_piece(material: Material, at: Vector3, dimensions: Vector3) -> void:
+	var piece := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	piece.mesh = mesh
+	piece.material_override = material
+	piece.position = at
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(piece)
 
 
 func _build_region_ground_detail() -> void:
