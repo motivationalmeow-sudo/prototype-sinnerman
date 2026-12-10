@@ -93,6 +93,7 @@ const AMBIENT_MOTE_SCRIPT := preload("res://scripts/ambient_mote.gd")
 const GUIDE_LIGHT_SCRIPT := preload("res://scripts/guide_light.gd")
 const STORY_REMNANT_SCRIPT := preload("res://scripts/story_remnant.gd")
 const BANNER_SWAY_SCRIPT := preload("res://scripts/banner_sway.gd")
+const FOG_BANK_SCRIPT := preload("res://scripts/fog_bank.gd")
 const DETAILED_STONE_TEXTURE := preload("res://assets/placeholders/textures/ground_detailed.png")
 
 ## Kill planes: falling past these Y values counts as a fall.
@@ -114,6 +115,7 @@ func _ready() -> void:
 	_build_bridges()
 	_build_platform_masonry()
 	_build_region_ground_detail()
+	_build_region_thresholds()
 	_build_arena_runes()
 	_build_props()
 	_build_region_landmarks()
@@ -121,6 +123,7 @@ func _ready() -> void:
 	_build_story_remnants()
 	_build_ambient_motes()
 	_build_region_weather()
+	_build_fog_banks()
 	_build_portal_guide_lights()
 	_build_gap_water()
 
@@ -147,6 +150,7 @@ func _detail_placed_landmarks() -> void:
 	rune_material.emission_enabled = true
 	rune_material.emission = Color(0.045, 0.2, 0.48)
 	rune_material.emission_energy_multiplier = 0.5
+	var zone_trims: Array[Color] = [Color(0.4, 0.58, 0.43), Color(0.42, 0.7, 0.84), Color(0.8, 0.48, 0.25), Color(0.23, 0.61, 0.58)]
 	for child in landmarks.get_children():
 		var pillar := child as MeshInstance3D
 		if pillar == null:
@@ -160,10 +164,17 @@ func _detail_placed_landmarks() -> void:
 		if height < 2.8 or width < 0.95:
 			continue
 		var center := pillar.position
+		var zone := zone_at(center.x)
+		var masonry_trim := trim_material.duplicate() as StandardMaterial3D
+		masonry_trim.albedo_color = zone_trims[zone]
+		masonry_trim.emission = zone_trims[zone] * 0.22
+		var masonry_rune := rune_material.duplicate() as StandardMaterial3D
+		masonry_rune.albedo_color = zone_trims[zone].lightened(0.28)
+		masonry_rune.emission = zone_trims[zone].lightened(0.1) * 0.42
 		var front_z := center.z + depth * 0.5 + 0.035
 		var cap := BoxMesh.new()
 		cap.size = Vector3(width + 0.16, 0.12, depth + 0.14)
-		_add_landmark_detail(landmarks, cap, trim_material, Vector3(center.x, center.y + height * 0.5 + 0.025, center.z))
+		_add_landmark_detail(landmarks, cap, masonry_trim, Vector3(center.x, center.y + height * 0.5 + 0.025, center.z))
 		if height >= 4.0:
 			for crenel_index in 2:
 				var crenel := BoxMesh.new()
@@ -171,6 +182,24 @@ func _detail_placed_landmarks() -> void:
 				crenel.size = Vector3(crenel_width, 0.2 + float(crenel_index) * 0.06, depth * 0.74)
 				var offset := -1.0 if crenel_index == 0 else 1.0
 				_add_landmark_detail(landmarks, crenel, seam_material, Vector3(center.x + offset * width * 0.27, center.y + height * 0.5 + 0.16 + float(crenel_index) * 0.03, center.z))
+			# Alternate crowns lose a few chunks of stone, giving the skyline a
+			# broken profile instead of repeating a clean flat cap.
+			if int(round(absf(center.x))) % 2 == 0:
+				for chip_index in 2:
+					var chip := CylinderMesh.new()
+					chip.bottom_radius = 0.16 - float(chip_index) * 0.025
+					chip.top_radius = 0.035
+					chip.height = 0.28 + float(chip_index) * 0.08
+					chip.radial_segments = 5
+					chip.rings = 1
+					var chip_side := -1.0 if chip_index == 0 else 1.0
+					var chip_piece := MeshInstance3D.new()
+					chip_piece.mesh = chip
+					chip_piece.material_override = seam_material
+					chip_piece.position = Vector3(center.x + chip_side * width * 0.34, center.y + height * 0.5 + 0.11, center.z + chip_side * depth * 0.12)
+					chip_piece.rotation.z = chip_side * 0.24
+					chip_piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					landmarks.add_child(chip_piece)
 		var plinth := BoxMesh.new()
 		plinth.size = Vector3(width + 0.22, 0.18, depth + 0.18)
 		_add_landmark_detail(landmarks, plinth, seam_material, Vector3(center.x, center.y - height * 0.5 + 0.09, center.z))
@@ -184,23 +213,23 @@ func _detail_placed_landmarks() -> void:
 		for side in [-1.0, 1.0]:
 			var jamb := BoxMesh.new()
 			jamb.size = Vector3(jamb_width, window.size.y + 0.08, 0.04)
-			_add_landmark_detail(landmarks, jamb, trim_material, Vector3(center.x + side * (window.size.x * 0.5 + jamb_width * 0.5), window_y, front_z + 0.026))
+			_add_landmark_detail(landmarks, jamb, masonry_trim, Vector3(center.x + side * (window.size.x * 0.5 + jamb_width * 0.5), window_y, front_z + 0.026))
 		var sill := BoxMesh.new()
 		sill.size = Vector3(window.size.x + 0.13, 0.045, 0.07)
-		_add_landmark_detail(landmarks, sill, trim_material, Vector3(center.x, window_y - window.size.y * 0.5 - 0.035, front_z + 0.03))
+		_add_landmark_detail(landmarks, sill, masonry_trim, Vector3(center.x, window_y - window.size.y * 0.5 - 0.035, front_z + 0.03))
 		var lintel := BoxMesh.new()
 		lintel.size = Vector3(window.size.x + 0.13, 0.045, 0.07)
-		_add_landmark_detail(landmarks, lintel, trim_material, Vector3(center.x, window_y + window.size.y * 0.5 + 0.035, front_z + 0.03))
+		_add_landmark_detail(landmarks, lintel, masonry_trim, Vector3(center.x, window_y + window.size.y * 0.5 + 0.035, front_z + 0.03))
 		var window_glow := BoxMesh.new()
 		window_glow.size = Vector3(0.025, window.size.y * 0.56, 0.03)
-		_add_landmark_detail(landmarks, window_glow, rune_material, Vector3(center.x, window_y, front_z + 0.035))
+		_add_landmark_detail(landmarks, window_glow, masonry_rune, Vector3(center.x, window_y, front_z + 0.035))
 		for band_y in [center.y - height * 0.34, center.y + height * 0.32]:
 			var band := BoxMesh.new()
 			band.size = Vector3(width * 0.82, 0.055, 0.035)
 			_add_landmark_detail(landmarks, band, seam_material, Vector3(center.x, band_y, front_z))
 			var inlay := BoxMesh.new()
 			inlay.size = Vector3(width * 0.78, 0.022, 0.045)
-			_add_landmark_detail(landmarks, inlay, trim_material, Vector3(center.x, band_y + 0.045, front_z + 0.008))
+			_add_landmark_detail(landmarks, inlay, masonry_trim, Vector3(center.x, band_y + 0.045, front_z + 0.008))
 		# A paired vertical groove and one cyan rune slit add scale and purpose
 		# to each tower, visible even against the very dark night palette.
 		for side in [-1.0, 1.0]:
@@ -209,7 +238,7 @@ func _detail_placed_landmarks() -> void:
 			_add_landmark_detail(landmarks, groove, seam_material, Vector3(center.x + side * width * 0.28, center.y, front_z + 0.008))
 		var rune := BoxMesh.new()
 		rune.size = Vector3(0.045, minf(height * 0.26, 0.82), 0.035)
-		_add_landmark_detail(landmarks, rune, rune_material, Vector3(center.x, center.y + 0.04, front_z + 0.018))
+		_add_landmark_detail(landmarks, rune, masonry_rune, Vector3(center.x, center.y + 0.04, front_z + 0.018))
 		# Projecting, offset stone bosses break up the remaining broad face into
 		# believable masonry courses. Each tower gets a slightly different rhythm.
 		var course_count := int(clampf(floor(height / 1.35), 2.0, 5.0))
@@ -218,7 +247,7 @@ func _detail_placed_landmarks() -> void:
 			var boss := BoxMesh.new()
 			boss.size = Vector3(minf(0.24, width * 0.19), 0.12 + float(course_index % 2) * 0.04, 0.075)
 			var boss_y := center.y - height * 0.31 + float(course_index) * height * 0.145
-			_add_landmark_detail(landmarks, boss, trim_material, Vector3(center.x + side * width * 0.34, boss_y, front_z + 0.045))
+			_add_landmark_detail(landmarks, boss, masonry_trim, Vector3(center.x + side * width * 0.34, boss_y, front_z + 0.045))
 		# A pair of broken diagonal scars suggests age without painting a noisy
 		# texture over the silhouette or adding any collision geometry.
 		for scar_index in 2:
@@ -276,6 +305,75 @@ func _build_region_landmarks() -> void:
 				_add_region_piece(landmark, _beam_mesh(2.7, 0.28), primary.lightened(0.16), Vector3(0.0, 4.35, 0))
 		if zone == 0 or zone == 2:
 			_add_ambient_debris(landmark, primary)
+			_build_broken_statue(landmark, primary, zone)
+
+
+func _build_broken_statue(parent: Node3D, tint: Color, zone: int) -> void:
+	## Two regional relic statues: deliberately incomplete silhouettes, not solid
+	## gameplay objects. The missing arms and broken base tell the story at a glance.
+	var statue := Node3D.new()
+	statue.name = "BrokenSentinel_%d" % zone
+	statue.position = Vector3(2.5, 0.0, 0.18)
+	parent.add_child(statue)
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = tint.lightened(0.16)
+	stone.roughness = 0.96
+	stone.metallic = 0.02
+	var dark_stone := StandardMaterial3D.new()
+	dark_stone.albedo_color = tint.darkened(0.18)
+	dark_stone.roughness = 1.0
+	var base := BoxMesh.new()
+	base.size = Vector3(1.25, 0.24, 0.55)
+	_add_landmark_detail(statue, base, dark_stone, Vector3(0.0, 0.12, 0.0))
+	var torso := CylinderMesh.new()
+	torso.top_radius = 0.36
+	torso.bottom_radius = 0.5
+	torso.height = 1.25
+	torso.radial_segments = 7
+	torso.rings = 2
+	_add_landmark_detail(statue, torso, stone, Vector3(0.0, 0.86, 0.0))
+	var head := SphereMesh.new()
+	head.radius = 0.34
+	head.height = 0.64
+	var head_piece := MeshInstance3D.new()
+	head_piece.mesh = head
+	head_piece.material_override = stone
+	head_piece.position = Vector3(0.0, 1.88, 0.0)
+	head_piece.scale = Vector3(0.9, 1.15, 0.72)
+	statue.add_child(head_piece)
+	var shoulder := BoxMesh.new()
+	shoulder.size = Vector3(0.92, 0.22, 0.44)
+	_add_landmark_detail(statue, shoulder, stone, Vector3(0.0, 1.48, 0.0))
+	var arm := CylinderMesh.new()
+	arm.top_radius = 0.09
+	arm.bottom_radius = 0.14
+	arm.height = 0.82
+	arm.radial_segments = 6
+	var arm_piece := MeshInstance3D.new()
+	arm_piece.mesh = arm
+	arm_piece.material_override = stone
+	arm_piece.position = Vector3(-0.57, 1.13, 0.0)
+	arm_piece.rotation.z = -0.45
+	statue.add_child(arm_piece)
+	var broken_arm := CylinderMesh.new()
+	broken_arm.top_radius = 0.055
+	broken_arm.bottom_radius = 0.12
+	broken_arm.height = 0.42
+	broken_arm.radial_segments = 5
+	var broken_piece := MeshInstance3D.new()
+	broken_piece.mesh = broken_arm
+	broken_piece.material_override = dark_stone
+	broken_piece.position = Vector3(0.61, 0.96, 0.02)
+	broken_piece.rotation.z = 0.68
+	statue.add_child(broken_piece)
+	var crack := BoxMesh.new()
+	crack.size = Vector3(0.24, 0.025, 0.025)
+	var crack_piece := MeshInstance3D.new()
+	crack_piece.mesh = crack
+	crack_piece.material_override = dark_stone
+	crack_piece.position = Vector3(0.13, 1.91, 0.245)
+	crack_piece.rotation.z = -0.38
+	statue.add_child(crack_piece)
 
 
 func _build_hanging_banner(parent: Node3D, tint: Color, zone: int) -> void:
@@ -318,6 +416,25 @@ func _build_hanging_banner(parent: Node3D, tint: Color, zone: int) -> void:
 		stripe.material_override = stripe_material
 		stripe.position.x = -0.2 + float(stripe_index) * 0.4
 		cloth.add_child(stripe)
+	var sigil := MeshInstance3D.new()
+	sigil.name = "RegionalBannerSigil"
+	var sigil_mesh := BoxMesh.new()
+	sigil_mesh.size = Vector3(0.2, 0.2, 0.052)
+	sigil.mesh = sigil_mesh
+	var sigil_material := StandardMaterial3D.new()
+	sigil_material.albedo_color = tint.lightened(0.28) if zone % 2 == 0 else tint.darkened(0.24)
+	sigil_material.roughness = 1.0
+	sigil.material_override = sigil_material
+	sigil.position = Vector3(0.0, -0.06, 0.035)
+	sigil.rotation.z = PI * 0.25 if zone % 2 == 0 else 0.0
+	cloth.add_child(sigil)
+	var sigil_core := MeshInstance3D.new()
+	var core_mesh := BoxMesh.new()
+	core_mesh.size = Vector3(0.07, 0.07, 0.065)
+	sigil_core.mesh = core_mesh
+	sigil_core.material_override = sigil_material
+	sigil_core.position = Vector3(0.0, -0.06, 0.065)
+	cloth.add_child(sigil_core)
 
 
 func _add_ambient_debris(parent: Node3D, tint: Color) -> void:
@@ -456,6 +573,39 @@ func _build_region_ground_detail() -> void:
 			add_child(crack)
 
 
+func _build_region_thresholds() -> void:
+	## Thin inlaid bands mark the palette shifts without creating a raised lip.
+	var colors: Array[Color] = [Color(0.22, 0.35, 0.24), Color(0.25, 0.46, 0.58), Color(0.58, 0.34, 0.18), Color(0.18, 0.42, 0.38)]
+	for zone in range(1, 4):
+		var x := zone_start(zone)
+		if not is_solid_at(x):
+			continue
+		var top := ground_height_at(x)
+		var band := MeshInstance3D.new()
+		band.name = "RegionThreshold_%d" % zone
+		var band_mesh := BoxMesh.new()
+		band_mesh.size = Vector3(0.14, 0.012, 0.74)
+		band.mesh = band_mesh
+		var band_material := StandardMaterial3D.new()
+		band_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		band_material.albedo_color = Color(colors[zone], 0.62)
+		band_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		band.material_override = band_material
+		band.position = Vector3(x, top + 0.012, FLOOR_Z)
+		band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(band)
+		for mark_index in 3:
+			var inlay := MeshInstance3D.new()
+			var inlay_mesh := BoxMesh.new()
+			inlay_mesh.size = Vector3(0.07, 0.016, 0.035)
+			inlay.mesh = inlay_mesh
+			inlay.material_override = band_material
+			inlay.position = Vector3(x, top + 0.019, FLOOR_Z - 0.2 + float(mark_index) * 0.2)
+			inlay.rotation.y = PI * 0.25 if mark_index == 1 else 0.0
+			inlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(inlay)
+
+
 func _build_arena_runes() -> void:
 	## Low-contrast circles under the arena arches give each fight space a
 	## readable boundary and tie the floor to the distant rune markers.
@@ -553,20 +703,57 @@ func _build_story_remnants() -> void:
 		token.name = "OfferingToken"
 		token.position = Vector3(-0.62, 0.02, 0.12)
 		remnant.add_child(token)
+		_add_region_relic(remnant, zone)
 		add_child(remnant)
+
+
+func _add_region_relic(parent: Node3D, zone: int) -> void:
+	## A small, distinct remnant makes each offering cluster belong to its biome.
+	var relic := MeshInstance3D.new()
+	relic.name = "RegionalRelic"
+	var material := StandardMaterial3D.new()
+	material.roughness = 0.82
+	material.albedo_color = [Color(0.42, 0.36, 0.27), Color(0.34, 0.58, 0.68), Color(0.5, 0.31, 0.18), Color(0.22, 0.48, 0.44)][zone]
+	var at := Vector3(0.92, 0.08, 0.18)
+	match zone:
+		0:
+			var bowl := CylinderMesh.new()
+			bowl.top_radius = 0.18
+			bowl.bottom_radius = 0.1
+			bowl.height = 0.14
+			bowl.radial_segments = 7
+			relic.mesh = bowl
+		1:
+			relic.mesh = _crystal_mesh(0.18, 0.38)
+			at.y = 0.2
+		2:
+			var urn := SphereMesh.new()
+			urn.radius = 0.16
+			urn.height = 0.3
+			relic.mesh = urn
+			relic.scale = Vector3(1.0, 1.2, 0.72)
+		3:
+			var shell := TorusMesh.new()
+			shell.inner_radius = 0.1
+			shell.outer_radius = 0.18
+			relic.mesh = shell
+			relic.rotation.x = PI * 0.5
+	relic.material_override = material
+	relic.position = at
+	parent.add_child(relic)
 
 
 func _remnant_box(parent: Node3D, dimensions: Vector3, at: Vector3,
 		color: Color, angle: float) -> void:
 	var piece := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = dimensions
-	piece.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.82
-	material.metallic = 0.24 if color.b > color.r else 0.06
-	piece.material_override = material
+	var remnant_mesh := BoxMesh.new()
+	remnant_mesh.size = dimensions
+	piece.mesh = remnant_mesh
+	var remnant_material := StandardMaterial3D.new()
+	remnant_material.albedo_color = color
+	remnant_material.roughness = 0.82
+	remnant_material.metallic = 0.24 if color.b > color.r else 0.06
+	piece.material_override = remnant_material
 	piece.position = at
 	piece.rotation.z = angle
 	parent.add_child(piece)
@@ -612,6 +799,8 @@ func _build_region_weather() -> void:
 	for zone in 4:
 		var weather := CPUParticles3D.new()
 		weather.name = ["DriftingAsh", "FallingSnow", "RisingCinders", "SlantedRain"][zone]
+		weather.add_to_group("environment_particles")
+		weather.set_meta("default_amount", 26 if zone != 3 else 34)
 		weather.position = Vector3(zone_start(zone) + 21.25, 4.2, -1.35)
 		weather.amount = 26 if zone != 3 else 34
 		weather.lifetime = 8.0 if zone != 3 else 3.8
@@ -639,6 +828,22 @@ func _build_region_weather() -> void:
 		fleck.material = material
 		weather.mesh = fleck
 		add_child(weather)
+
+
+func _build_fog_banks() -> void:
+	## Low-opacity smoke veils soften the lower horizon in two pockets per zone.
+	var tints: Array[Color] = [Color(0.32, 0.43, 0.48), Color(0.48, 0.68, 0.82), Color(0.65, 0.37, 0.22), Color(0.25, 0.52, 0.52)]
+	for zone in 4:
+		for bank_index in 2:
+			var x := zone_start(zone) + 10.5 + float(bank_index) * 21.0
+			var bank := FOG_BANK_SCRIPT.new() as FogBank
+			bank.name = "RegionalFog_%d_%d" % [zone, bank_index]
+			bank.tint = tints[zone]
+			bank.phase = float(zone * 2 + bank_index) * 1.7
+			bank.drift = 0.045 + float((zone + bank_index) % 3) * 0.018
+			bank.width = 1.7 if bank_index == 0 else 2.2
+			bank.position = Vector3(x, ground_height_at(x) + 0.38, -1.65)
+			add_child(bank)
 
 
 func _pillar_mesh(radius: float, height: float) -> CylinderMesh:

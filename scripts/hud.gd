@@ -8,6 +8,12 @@ extends CanvasLayer
 signal start_requested
 signal restart_requested
 
+static var reduced_flashes: bool = false
+static var reduced_particles: bool = false
+static var reduced_glow: bool = false
+static var reduced_motion: bool = false
+const VISUAL_SETTINGS_PATH := "user://visual_settings.cfg"
+
 ## Compact radial ability cooldown icons are implemented in cooldown_icon.gd.
 var _health_label: Label
 var _souls_label: Label
@@ -29,6 +35,9 @@ var _boss_card: Panel
 var _message_label: Label
 var _message_timer: float = 0.0
 var _low_health_tween: Tween
+var _last_boss_fraction: float = 1.0
+var _region_label: Label
+var _region_tween: Tween
 ## Hold the message clock while the world is paused. Set by main.gd through
 ## set_time_frozen().
 var _message_frozen: bool = false
@@ -46,16 +55,19 @@ var _pause_panel: PanelContainer
 var _panel_wrappers: Dictionary = {}
 var _win_stats: Label
 var _dead_stats: Label
+var _visual_toggles: Dictionary = {}
 
 
 func _ready() -> void:
 	layer = 10
+	_load_visual_settings()
 	_build_bottom_bar()
 	_build_boss_bar()
 	_build_message()
 	_build_panels()
 	_build_help()
 	show_start_panel("")
+	_apply_visual_settings()
 
 
 func _process(delta: float) -> void:
@@ -90,7 +102,78 @@ func set_boss(visible_now: bool, caption: String = "") -> void:
 func set_boss_fraction(fraction: float) -> void:
 	if _boss_bar == null or not _boss_bar.visible:
 		return
-	_boss_bar.value = clampf(fraction, 0.0, 1.0) * 100.0
+	var current := clampf(fraction, 0.0, 1.0)
+	if current < _last_boss_fraction and not reduced_flashes and not reduced_motion:
+		var hit_tween := create_tween()
+		_boss_bar.modulate = Color(1.0, 0.68, 0.42, 1.0)
+		hit_tween.tween_property(_boss_bar, "modulate", Color.WHITE, 0.24)
+	_last_boss_fraction = current
+	_boss_bar.value = current * 100.0
+
+
+func show_region_title(title: String, tint: Color) -> void:
+	if _region_label == null:
+		_region_label = _make_label("", 23, Vector2(0, 64), tint)
+		_region_label.size = Vector2(1152, 36)
+		_region_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_region_label.add_theme_color_override("font_outline_color", Color(0.01, 0.02, 0.04, 0.95))
+		_region_label.add_theme_constant_override("outline_size", 4)
+	if _region_tween != null and _region_tween.is_running():
+		_region_tween.kill()
+	_region_label.text = title
+	if reduced_motion:
+		_region_label.modulate = Color(tint, 0.88)
+		get_tree().create_timer(2.6).timeout.connect(func() -> void:
+			if _region_label != null and _region_label.text == title:
+				_region_label.modulate.a = 0.0)
+		return
+	_region_label.modulate = Color(tint, 0.0)
+	_region_tween = create_tween()
+	_region_tween.tween_property(_region_label, "modulate:a", 0.88, 0.35)
+	_region_tween.tween_interval(2.0)
+	_region_tween.tween_property(_region_label, "modulate:a", 0.0, 0.75)
+
+
+func _load_visual_settings() -> void:
+	var config := ConfigFile.new()
+	if config.load(VISUAL_SETTINGS_PATH) != OK:
+		return
+	reduced_flashes = bool(config.get_value("visual", "reduced_flashes", false))
+	reduced_particles = bool(config.get_value("visual", "reduced_particles", false))
+	reduced_glow = bool(config.get_value("visual", "reduced_glow", false))
+	reduced_motion = bool(config.get_value("visual", "reduced_motion", false))
+
+
+func _save_visual_settings() -> void:
+	var config := ConfigFile.new()
+	config.set_value("visual", "reduced_flashes", reduced_flashes)
+	config.set_value("visual", "reduced_particles", reduced_particles)
+	config.set_value("visual", "reduced_glow", reduced_glow)
+	config.set_value("visual", "reduced_motion", reduced_motion)
+	config.save(VISUAL_SETTINGS_PATH)
+	_apply_visual_settings()
+
+
+func _apply_visual_settings() -> void:
+	if _health_label != null:
+		var hearts_visible := _health_label.text.count("♥")
+		if reduced_flashes:
+			if _low_health_tween != null and _low_health_tween.is_running():
+				_low_health_tween.kill()
+			_health_label.modulate = Color(0.92, 0.52, 0.54, 1.0) if hearts_visible <= 1 else Color(0.86, 0.59, 0.59, 1.0)
+		elif hearts_visible <= 1:
+			set_health(hearts_visible, 3)
+	var current_scene := get_tree().current_scene
+	if current_scene != null:
+		var world_environment := current_scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
+		if world_environment != null and world_environment.environment != null:
+			world_environment.environment.glow_intensity = 0.42 if reduced_glow else 1.05
+	for node in get_tree().get_nodes_in_group("environment_particles"):
+		var particles := node as CPUParticles3D
+		if particles == null or not particles.has_meta("default_amount"):
+			continue
+		var full_amount := int(particles.get_meta("default_amount"))
+		particles.amount = maxi(1, int(round(float(full_amount) * (0.4 if reduced_particles else 1.0))))
 
 
 func set_health(current: int, _maximum: int) -> void:
@@ -98,7 +181,7 @@ func set_health(current: int, _maximum: int) -> void:
 	for i in 3:
 		hearts += "♥" if i < current else "♡"
 	_health_label.text = hearts
-	if current <= 1:
+	if current <= 1 and not reduced_flashes:
 		if _low_health_tween == null or not _low_health_tween.is_running():
 			_low_health_tween = create_tween().set_loops()
 			_low_health_tween.tween_property(_health_label, "modulate", Color(1.0, 0.24, 0.28, 1.0), 0.34).set_trans(Tween.TRANS_SINE)
@@ -110,6 +193,8 @@ func set_health(current: int, _maximum: int) -> void:
 
 
 func flash_damage_direction(direction: float) -> void:
+	if reduced_flashes:
+		return
 	## A thin red edge flash points back toward the hit source without obscuring
 	## the playfield or adding text to the bottom HUD.
 	var strip := ColorRect.new()
@@ -155,6 +240,10 @@ func set_souls(collected: int, _required: int) -> void:
 	## so there is no denominator to show. The shrine prices are what matter, and
 	## those are on the altars themselves.
 	_souls_label.text = str(collected)
+	if reduced_motion:
+		_souls_label.modulate = Color.WHITE
+		_souls_label.scale = Vector2.ONE
+		return
 	# A short scale-and-colour pop makes currency gains visible without a
 	# distracting screen-wide notification.
 	if is_node_ready():
@@ -260,6 +349,8 @@ func hide_pause_panel() -> void:
 
 
 func flash_end_transition(tint: Color) -> void:
+	if reduced_flashes:
+		return
 	## A brief tinted wash punctuates a run ending without leaving a dark veil
 	## over the results card or swallowing menu clicks.
 	var wash := ColorRect.new()
@@ -385,6 +476,14 @@ func _build_boss_bar() -> void:
 	_boss_bar.add_theme_stylebox_override("fill", fill)
 	_boss_bar.add_theme_stylebox_override("background", back)
 	add_child(_boss_bar)
+	for phase_cut in 2:
+		var marker := ColorRect.new()
+		marker.name = "BossPhaseMarker_%d" % phase_cut
+		marker.color = Color(0.018, 0.02, 0.032, 0.9)
+		marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		marker.position = Vector2(376.0 * float(phase_cut + 1) / 3.0 - 1.0, -1.0)
+		marker.size = Vector2(2.0, 12.0)
+		_boss_bar.add_child(marker)
 	_boss_bar.visible = false
 	_boss_caption.visible = false
 
@@ -539,18 +638,25 @@ func _build_panels() -> void:
 		+ "Somewhere down here, a run has to end.",
 		"▶   Start Run", true)
 	_start_panel = start["panel"] as PanelContainer
+	var start_box := _start_panel.get_child(0) as VBoxContainer
+	_make_visual_toggle(start_box, "Reduce screen flashes", "flashes", reduced_flashes)
+	_make_visual_toggle(start_box, "Reduce particles", "particles", reduced_particles)
+	_make_visual_toggle(start_box, "Reduce glow", "glow", reduced_glow)
+	_make_visual_toggle(start_box, "Reduce motion", "motion", reduced_motion)
 
 	var win := _make_panel(
 		"The gate opens",
 		"", "↻   New Run  (R)", false)
 	_win_panel = win["panel"] as PanelContainer
 	_win_stats = win["body"] as Label
+	_style_result_panel(_win_panel, "✦  The gate opens", Color(0.78, 0.62, 0.34), Color(1.0, 0.88, 0.58))
 
 	var dead := _make_panel(
 		"Caught by the hounds",
 		"", "↻   Try Again  (R)", false)
 	_dead_panel = dead["panel"] as PanelContainer
 	_dead_stats = dead["body"] as Label
+	_style_result_panel(_dead_panel, "✕  Caught by the hounds", Color(0.62, 0.25, 0.3), Color(0.9, 0.59, 0.6))
 
 	# The pause card. Esc both opens and closes it; R is the only way out of a
 	# run, so the card says so rather than making the player find out.
@@ -560,3 +666,53 @@ func _build_panels() -> void:
 		+ "The clock is stopped, and so are the hounds.",
 		"▶   Resume  (Esc)", false)
 	_pause_panel = paused["panel"] as PanelContainer
+	var pause_box := _pause_panel.get_child(0) as VBoxContainer
+	_make_visual_toggle(pause_box, "Reduce screen flashes", "flashes", reduced_flashes)
+	_make_visual_toggle(pause_box, "Reduce particles", "particles", reduced_particles)
+	_make_visual_toggle(pause_box, "Reduce glow", "glow", reduced_glow)
+	_make_visual_toggle(pause_box, "Reduce motion", "motion", reduced_motion)
+
+
+func _style_result_panel(panel: PanelContainer, title: String,
+		border: Color, title_tint: Color) -> void:
+	var style := panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if style != null:
+		var result_style := style.duplicate() as StyleBoxFlat
+		result_style.border_color = border
+		panel.add_theme_stylebox_override("panel", result_style)
+	var panel_box := panel.get_child(0) as VBoxContainer
+	if panel_box != null and panel_box.get_child_count() > 0:
+		var title_label := panel_box.get_child(0) as Label
+		if title_label != null:
+			title_label.text = title
+			title_label.add_theme_color_override("font_color", title_tint)
+
+
+func _make_visual_toggle(parent: VBoxContainer, caption: String,
+		setting: String, enabled_now: bool) -> void:
+	var toggle := CheckButton.new()
+	toggle.text = caption
+	toggle.tooltip_text = {
+		"flashes": "Suppress screen flashes and pulsing health feedback.",
+		"particles": "Reduce weather, smoke, footsteps, and brief combat bursts.",
+		"glow": "Lower bloom and emissive light intensity.",
+		"motion": "Reduce camera shake, bobbing, and environmental sway.",
+	}.get(setting, "Visual accessibility option.")
+	toggle.button_pressed = enabled_now
+	toggle.focus_mode = Control.FOCUS_ALL
+	toggle.add_theme_font_size_override("font_size", 16)
+	toggle.add_theme_color_override("font_color", Color(0.84, 0.87, 0.94))
+	if not _visual_toggles.has(setting):
+		_visual_toggles[setting] = []
+	(_visual_toggles[setting] as Array).append(toggle)
+	toggle.toggled.connect(func(enabled: bool) -> void:
+		match setting:
+			"flashes": reduced_flashes = enabled
+			"particles": reduced_particles = enabled
+			"glow": reduced_glow = enabled
+			"motion": reduced_motion = enabled
+		for peer in _visual_toggles[setting] as Array:
+			if peer != toggle:
+				(peer as CheckButton).set_pressed_no_signal(enabled)
+		_save_visual_settings())
+	parent.add_child(toggle)

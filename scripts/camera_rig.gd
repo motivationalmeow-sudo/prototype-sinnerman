@@ -73,10 +73,14 @@ func configure_bounds(min_x: float, max_x: float) -> void:
 
 
 func add_shake(amount: float) -> void:
+	if HUD.reduced_motion:
+		return
 	shake = maxf(shake, amount)
 
 
 func focus_lord() -> void:
+	if HUD.reduced_motion:
+		return
 	## Briefly tighten the frame for the Lord's entrance, then return to the
 	## normal exploration lens so traversal never feels permanently zoomed.
 	var camera := get_node_or_null("Camera3D") as Camera3D
@@ -158,7 +162,7 @@ func _process(delta: float) -> void:
 	# rather than anything that reads as motion. It also lifts the dead zone's
 	# frozen-focus moment and the levelling-off at either end of the level, both
 	# of which still read as still.
-	position.y = _base_position.y + sin(_time * 0.31) * 0.05
+	position.y = _base_position.y + (sin(_time * 0.31) * 0.05 if not HUD.reduced_motion else 0.0)
 
 	if shake > 0.0:
 		shake = maxf(0.0, shake - shake_decay * delta)
