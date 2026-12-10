@@ -35,6 +35,7 @@ var _player_inside: bool = false
 var _win_announced: bool = false
 var _rune_energy: float = 0.14
 var _rune_tint: Color = Color(0.34, 0.43, 0.58)
+var _surface_energy: float = 0.04
 
 @onready var sprite: Sprite3D = $Sprite
 @onready var portal_material: ShaderMaterial = sprite.material_override as ShaderMaterial
@@ -43,6 +44,7 @@ var _rune_tint: Color = Color(0.34, 0.43, 0.58)
 
 
 func _ready() -> void:
+	add_to_group("portal_attractors")
 	body_entered.connect(_on_body_entered)
 	body_exited.connect(_on_body_exited)
 	set_closed()
@@ -52,10 +54,11 @@ func _set_surface(texture: Texture2D, distortion: float, energy: float) -> void:
 	if sprite == null:
 		return
 	sprite.texture = texture
+	_surface_energy = energy
 	if portal_material != null:
 		portal_material.set_shader_parameter("surface_texture", texture)
 		portal_material.set_shader_parameter("distortion", distortion)
-		portal_material.set_shader_parameter("energy", energy)
+		portal_material.set_shader_parameter("energy", energy * (0.45 if HUD.reduced_glow else 1.0))
 
 
 func _set_rune_state(energy: float, tint: Color) -> void:
@@ -68,7 +71,7 @@ func _set_rune_state(energy: float, tint: Color) -> void:
 		var material := rune.material_override as StandardMaterial3D
 		if material != null:
 			material.emission = tint
-			material.emission_energy_multiplier = energy
+			material.emission_energy_multiplier = energy * (0.45 if HUD.reduced_glow else 1.0)
 			material.albedo_color = Color(tint, 0.58 if rune_name.begins_with("Ground") else 1.0)
 
 
@@ -152,6 +155,8 @@ func open_portal() -> void:
 
 
 func _play_opening_burst() -> void:
+	if HUD.reduced_particles:
+		return
 	# One compact radial burst at the boss-clear moment: a visual punctuation,
 	# not a sustained particle cloud that obscures the exit.
 	var burst := CPUParticles3D.new()
@@ -184,21 +189,23 @@ func _process(delta: float) -> void:
 	_time += delta
 	if portal_material != null:
 		portal_material.set_shader_parameter("elapsed", _time)
-	var rune_pulse := 0.82 + sin(_time * (4.8 if is_open else 2.6)) * 0.18
+		portal_material.set_shader_parameter("energy", _surface_energy * (0.45 if HUD.reduced_glow else 1.0))
+	var motion_amount := 0.2 if HUD.reduced_motion else 1.0
+	var rune_pulse := 1.0 + sin(_time * (4.8 if is_open else 2.6)) * 0.18 * motion_amount
 	for rune_name in ["RuneLeft", "RuneRight", "CrownMark", "GroundRuneRing", "GroundRuneLeft", "GroundRuneRight"]:
 		var rune := get_node_or_null(rune_name) as MeshInstance3D
 		if rune == null:
 			continue
 		var rune_material := rune.material_override as StandardMaterial3D
 		if rune_material != null:
-			rune_material.emission_energy_multiplier = _rune_energy * rune_pulse
+			rune_material.emission_energy_multiplier = _rune_energy * rune_pulse * (0.45 if HUD.reduced_glow else 1.0)
 	if sprite != null:
-		var pulse: float = 1.0 + sin(_time * (4.5 if is_open else 1.8)) * 0.05
+		var pulse: float = 1.0 + sin(_time * (4.5 if is_open else 1.8)) * 0.05 * motion_amount
 		sprite.scale = Vector3(pulse, pulse, 1.0)
 	if light != null:
 		var base_energy: float = 2.2 if is_open else (1.2 if is_lit else 0.25)
 		var pace: float = 5.0 if is_open else (3.4 if is_lit else 2.0)
-		light.light_energy = base_energy * (0.9 + sin(_time * pace) * 0.18)
+		light.light_energy = base_energy * (0.9 + sin(_time * pace) * 0.18 * motion_amount) * (0.45 if HUD.reduced_glow else 1.0)
 	if label != null and (is_open or is_lit):
 		label.position.y = 3.15 + sin(_time * 2.5) * 0.06
 

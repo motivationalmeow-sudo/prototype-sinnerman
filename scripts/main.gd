@@ -85,6 +85,8 @@ var _best_souls: int = 0
 var _best_time: float = 0.0  # 0 = no win yet
 var _runs_played: int = 0
 var _wins: int = 0
+var _last_zone: int = -1
+var _breath_timer: float = 0.0
 
 @onready var camera_rig = $CameraRig
 @onready var player: Player = $Player
@@ -104,7 +106,6 @@ func _ready() -> void:
 	_rng.randomize()
 	director.setup(player, enemies_node, EnemyScene, level)
 	_start_soft_title_transition()
-	_start_soft_title_transition()
 	director.wave_started.connect(_on_wave_started)
 	director.wave_cleared.connect(_on_wave_cleared)
 	director.all_waves_cleared.connect(_on_all_waves_cleared)
@@ -113,6 +114,7 @@ func _ready() -> void:
 	_load_best()
 
 	player.health_changed.connect(hud.set_health)
+	player.health_changed.connect(_on_health_changed)
 	# The sword is the only toggle in the game, so its state is announced rather
 	# than left to a HUD indicator nobody would find: show_message() already owns
 	# a timed line under the top bar.
@@ -121,6 +123,7 @@ func _ready() -> void:
 	player.sword.changed.connect(
 		func(armed: bool) -> void:
 			hud.set_weapon(armed)
+			player.play_sword_glint()
 			hud.show_message(player.sword.state_text(), 2.2))
 	# Pressing the key when it is already in that state is silent otherwise, and
 	# silence reads as a dead control.
@@ -179,6 +182,19 @@ func _process(delta: float) -> void:
 	if state != State.PLAYING:
 		return
 	run_time += delta
+	var current_zone := level.zone_at(player.global_position.x)
+	if current_zone != _last_zone:
+		_last_zone = current_zone
+		var zone_titles: Array[String] = ["◆  THE BROKEN MARCH", "❄  THE PALE FROST", "✦  THE ASHEN WASTE", "≈  THE DROWNED REACH"]
+		var zone_tints: Array[Color] = [Color(0.72, 0.82, 0.67), Color(0.56, 0.82, 0.96), Color(0.97, 0.68, 0.4), Color(0.42, 0.82, 0.76)]
+		hud.show_region_title(zone_titles[current_zone], zone_tints[current_zone])
+	if current_zone == 1 and player.is_on_floor() and absf(player.velocity.x) < 0.15:
+		_breath_timer -= delta
+		if _breath_timer <= 0.0:
+			_spawn_cold_breath()
+			_breath_timer = 4.2
+	else:
+		_breath_timer = 0.0
 	hud.set_time(run_time)
 	hud.set_dash_fraction(player.dash_cooldown_fraction())
 	hud.set_ability_fractions(
@@ -302,6 +318,7 @@ func start_run() -> void:
 
 	souls_collected = 0
 	run_time = 0.0
+	_last_zone = -1
 	_lord = null
 	hud.set_boss(false)
 	_runs_played += 1
@@ -358,9 +375,30 @@ func _place_portal() -> void:
 
 
 func _on_player_footstep(at: Vector3) -> void:
+	if HUD.reduced_particles:
+		return
 	if level == null:
 		return
 	var zone := level.zone_at(at.x)
+	var print_mesh := SphereMesh.new()
+	print_mesh.radius = 0.09
+	print_mesh.height = 0.04
+	var print_material := StandardMaterial3D.new()
+	print_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	print_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	print_material.albedo_color = Color(0.06, 0.075, 0.09, 0.2)
+	var footprint := MeshInstance3D.new()
+	footprint.name = "FadingFootprint"
+	footprint.mesh = print_mesh
+	footprint.material_override = print_material
+	footprint.scale = Vector3(1.0, 0.25, 0.62)
+	footprint.position = Vector3(at.x, level.ground_height_at(at.x) + 0.018, at.z + 0.12)
+	footprint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level.add_child(footprint)
+	var print_fade := create_tween()
+	print_fade.tween_interval(1.0)
+	print_fade.tween_property(print_material, "albedo_color:a", 0.0, 4.0)
+	print_fade.tween_callback(footprint.queue_free)
 	var tints: Array[Color] = [
 		Color(0.56, 0.59, 0.66, 0.72), Color(0.56, 0.78, 0.9, 0.72),
 		Color(0.72, 0.52, 0.32, 0.74), Color(0.26, 0.62, 0.68, 0.68),
@@ -397,7 +435,42 @@ func _on_player_footstep(at: Vector3) -> void:
 	get_tree().create_timer(0.8).timeout.connect(puff.queue_free)
 
 
+func _spawn_cold_breath() -> void:
+	if HUD.reduced_particles:
+		return
+	var breath := CPUParticles3D.new()
+	breath.name = "ColdBreathWisp"
+	breath.one_shot = true
+	breath.explosiveness = 1.0
+	breath.amount = 5
+	breath.lifetime = 0.82
+	breath.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	breath.emission_sphere_radius = 0.035
+	breath.direction = Vector3(signf(player.velocity.x) * 0.16, 0.42, 0.0)
+	breath.spread = 24.0
+	breath.initial_velocity_min = 0.06
+	breath.initial_velocity_max = 0.18
+	breath.gravity = Vector3(0.0, 0.04, 0.0)
+	breath.scale_amount_min = 0.45
+	breath.scale_amount_max = 1.1
+	var mist := SphereMesh.new()
+	mist.radius = 0.07
+	mist.height = 0.12
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(0.66, 0.82, 0.95, 0.2)
+	mist.material = material
+	breath.mesh = mist
+	level.add_child(breath)
+	breath.global_position = player.global_position + Vector3(0.18, 1.35, 0.16)
+	breath.emitting = true
+	get_tree().create_timer(1.0).timeout.connect(breath.queue_free)
+
+
 func _spawn_water_splash() -> void:
+	if HUD.reduced_particles:
+		return
 	var splash := CPUParticles3D.new()
 	splash.name = "WaterDeathSplash"
 	splash.one_shot = true
@@ -485,6 +558,7 @@ func _on_smote() -> void:
 
 
 func _on_brace_absorbed() -> void:
+	player.play_brace_flash()
 	audio.play("hit")
 	hud.show_message("Braced!", 0.8)
 	if camera_rig != null:
@@ -515,6 +589,17 @@ func _trigger_arena_pulse(origin_x: float) -> void:
 	var tween := create_tween()
 	tween.tween_property(closest, "scale", Vector3.ONE * 1.09, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tween.tween_property(closest, "scale", Vector3.ONE, 0.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _on_health_changed(current: int, _maximum: int) -> void:
+	if vignette == null:
+		return
+	var target := Color(1.0, 0.48, 0.52, 0.88) if current <= 1 else Color(1.0, 1.0, 1.0, 0.72)
+	if HUD.reduced_flashes:
+		vignette.modulate = target
+		return
+	var tween := create_tween()
+	tween.tween_property(vignette, "modulate", target, 0.28).set_trans(Tween.TRANS_SINE)
 
 
 func _on_player_hit() -> void:

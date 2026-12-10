@@ -13,6 +13,7 @@ var _rest_rotation: Vector3
 var _busy := false
 var _time := 0.0
 var _flame: MeshInstance3D
+var _torch_light: OmniLight3D
 
 
 func _ready() -> void:
@@ -178,9 +179,10 @@ func _build_shape() -> void:
 			flame.height = 0.3
 			var fire_mat := StandardMaterial3D.new()
 			fire_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			fire_mat.albedo_color = Color(0.78, 0.28, 0.07)
+			var flame_tint := tint.lightened(0.22).lerp(Color(0.95, 0.38, 0.12), 0.55)
+			fire_mat.albedo_color = flame_tint
 			fire_mat.emission_enabled = true
-			fire_mat.emission = Color(0.72, 0.16, 0.025)
+			fire_mat.emission = flame_tint.lerp(Color(1.0, 0.25, 0.035), 0.4)
 			fire_mat.emission_energy_multiplier = 0.7
 			_flame = MeshInstance3D.new()
 			_flame.mesh = flame
@@ -188,9 +190,22 @@ func _build_shape() -> void:
 			_flame.position = Vector3(0.0, 0.67, 0.0)
 			_flame.scale = Vector3(0.65, 1.25, 0.65)
 			_sway.add_child(_flame)
+			_torch_light = OmniLight3D.new()
+			_torch_light.name = "TorchGlow"
+			_torch_light.position = Vector3(0.0, 0.72, 0.02)
+			_torch_light.light_color = tint.lerp(Color(1.0, 0.48, 0.18), 0.62).lightened(0.1)
+			_torch_light.light_energy = 0.62
+			_torch_light.omni_range = 2.4
+			_torch_light.omni_attenuation = 1.7
+			_torch_light.shadow_enabled = false
+			_sway.add_child(_torch_light)
 			var smoke := CPUParticles3D.new()
 			smoke.name = "ThinTorchSmoke"
 			smoke.amount = 7
+			smoke.add_to_group("environment_particles")
+			smoke.set_meta("default_amount", 7)
+			if HUD.reduced_particles:
+				smoke.amount = 3
 			smoke.lifetime = 1.8
 			smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 			smoke.emission_sphere_radius = 0.035
@@ -208,7 +223,7 @@ func _build_shape() -> void:
 			var smoke_material := StandardMaterial3D.new()
 			smoke_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			smoke_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			smoke_material.albedo_color = Color(0.12, 0.15, 0.2, 0.22)
+			smoke_material.albedo_color = Color(tint.darkened(0.42), 0.22)
 			smoke_mesh.material = smoke_material
 			smoke.mesh = smoke_mesh
 			_sway.add_child(smoke)
@@ -219,8 +234,12 @@ func _process(delta: float) -> void:
 	if kind == Kind.GRASS or kind == Kind.FLOWER:
 		_sway.rotation.z = sin(_time * 1.9 + global_position.x * 0.7) * 0.055
 	elif kind == Kind.TORCH and _flame != null:
-		var pulse := 1.0 + sin(_time * 12.0 + global_position.x) * 0.11
+		var motion_amount := 0.2 if HUD.reduced_motion else 1.0
+		var pulse := 1.0 + sin(_time * 12.0 + global_position.x) * 0.11 * motion_amount
 		_flame.scale = Vector3(0.65 * pulse, 1.25 / pulse, 0.65 * pulse)
+		if _torch_light != null:
+			var glow_scale := 0.38 if HUD.reduced_glow else 1.0
+			_torch_light.light_energy = (0.54 + sin(_time * 9.0 + global_position.x * 1.7) * 0.11 * motion_amount) * glow_scale
 
 
 func _on_body_entered(body: Node3D) -> void:

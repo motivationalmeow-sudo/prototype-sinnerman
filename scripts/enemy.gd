@@ -86,6 +86,9 @@ var _mirrored: bool = false
 
 func _ready() -> void:
 	add_to_group("enemies")
+	if smoke != null:
+		smoke.add_to_group("environment_particles")
+		smoke.set_meta("default_amount", smoke.amount)
 	# Every hound is slightly different — a small roguelike touch.
 	_hp = max_hp
 	_speed = base_speed * speed_multiplier * randf_range(0.85, 1.15)
@@ -100,6 +103,8 @@ func _ready() -> void:
 		]
 		_base_sprite_tint = SpriteTint.lift(coat_tints[randi() % coat_tints.size()])
 		sprite.modulate = _base_sprite_tint
+		if smoke != null:
+			smoke.color = _base_sprite_tint
 		# Swift hounds are lean and tall; ordinary ones get small chunky variants.
 		# Shape variation survives the billboard animation and improves pack reads.
 		if speed_multiplier > 1.1:
@@ -122,9 +127,10 @@ func _ready() -> void:
 	_tell_material = StandardMaterial3D.new()
 	_tell_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_tell_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_tell_material.albedo_color = Color(1.0, 0.22, 0.08, 0.35)
+	_tell_material.albedo_color = Color(eye_color, 0.35)
 	_tell_material.emission_enabled = true
-	_tell_material.emission = Color(0.8, 0.08, 0.02)
+	_tell_material.emission = eye_color
+	_tell_material.emission_energy_multiplier = 0.65
 	_tell_ring.material_override = _tell_material
 	_tell_ring.position = Vector3(0.0, 0.025, 0.0)
 	_tell_ring.visible = false
@@ -207,6 +213,8 @@ func _emit_impact_sparks(direction_x: float) -> void:
 	for light in get_tree().get_nodes_in_group("reactive_lights"):
 		if light.has_method("react_to_combat"):
 			light.react_to_combat(global_position)
+	if HUD.reduced_particles:
+		return
 	var sparks := CPUParticles3D.new()
 	sparks.name = "ImpactSparks"
 	sparks.one_shot = true
@@ -225,9 +233,9 @@ func _emit_impact_sparks(direction_x: float) -> void:
 	spark.height = 0.08
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = Color(1.0, 0.55, 0.24)
+	material.albedo_color = eye_color.lightened(0.18)
 	material.emission_enabled = true
-	material.emission = Color(0.9, 0.22, 0.05)
+	material.emission = eye_color
 	spark.material = material
 	sparks.mesh = spark
 	sparks.position = Vector3(0.0, 0.58, 0.0)
@@ -470,6 +478,8 @@ func _physics_process(delta: float) -> void:
 			_tell_ring.scale = Vector3.ONE * (0.8 + pulse * 0.25)
 		if _tell_material != null:
 			_tell_material.albedo_color.a = 0.22 + pulse * 0.42
+			var glow_scale := 0.35 if HUD.reduced_glow else 1.0
+			_tell_material.emission_energy_multiplier = (0.5 + pulse * 1.35) * glow_scale
 		sprite.scale = Vector3(1.0 + t * 0.22, 1.0 - t * 0.30, 1.0)
 		# Built through the lift, not from white: the hound is exempt from the
 		# dark grade, so a flash written as Color(1, ...) would be DARKER than
@@ -477,7 +487,8 @@ func _physics_process(delta: float) -> void:
 		var tell_tint := SpriteTint.lift(Color(1.0, 1.0 - t * 0.35, 1.0 - t * 0.35, 1.0))
 		sprite.modulate = tell_tint * _base_sprite_tint
 		if eyes != null:
-			eyes.light_energy = 1.4 + t * 3.0 + pulse * 0.8
+			var eye_glow_scale := 0.35 if HUD.reduced_glow else 1.0
+			eyes.light_energy = (1.4 + t * 3.0 + pulse * 0.8) * eye_glow_scale
 	elif eyes != null and not dead:
 		eyes.light_energy = lerpf(eyes.light_energy, 0.9, delta * 6.0)
 	if _windup_left <= 0.0 and _tell_ring != null:

@@ -134,7 +134,7 @@ func _set_phase(phase: int) -> void:
 		][3 - phase]
 	if eyes != null:
 		eyes.light_color = sprite.modulate if sprite != null else Color.WHITE
-		eyes.light_energy = 2.4 + float(3 - phase) * 0.9
+		eyes.light_energy = (2.4 + float(3 - phase) * 0.9) * (0.45 if HUD.reduced_glow else 1.0)
 
 
 func hurt(damage: int, from_x: float, _knockback: float,
@@ -196,12 +196,12 @@ func _tick_charge(delta: float) -> void:
 		_charge_dir = 1.0
 	# A charge he can be seen committing to: eyes flare and the body leans.
 	if eyes != null:
-		eyes.light_energy = 4.2
+		eyes.light_energy = 4.2 * (0.45 if HUD.reduced_glow else 1.0)
 
 
 func _restore_eye_energy() -> void:
 	if eyes != null:
-		eyes.light_energy = 2.4 + float(3 - _phase) * 0.9
+		eyes.light_energy = (2.4 + float(3 - _phase) * 0.9) * (0.45 if HUD.reduced_glow else 1.0)
 
 
 func _tick_summon() -> void:

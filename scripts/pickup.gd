@@ -19,8 +19,10 @@ var _time: float = 0.0
 var _collected: bool = false
 var _base_y: float = 0.95
 var _trail: MeshInstance3D
+var _heart_orbits: Array[MeshInstance3D] = []
 var _player_target: Node3D
 var _attraction: float = 0.0
+var _next_sparkle: float = 2.4
 
 @onready var sprite: Sprite3D = $Sprite
 @onready var halo: OmniLight3D = $Halo
@@ -28,6 +30,7 @@ var _attraction: float = 0.0
 
 func _ready() -> void:
 	_base_y = sprite.position.y if sprite != null else 0.95
+	_next_sparkle = randf_range(1.6, 3.4)
 	body_entered.connect(_on_body_entered)
 	_apply_kind_visuals()
 	if kind == Kind.SOUL:
@@ -49,6 +52,27 @@ func _ready() -> void:
 		mesh.rotation.x = PI * 0.5
 		add_child(mesh)
 		_trail = mesh
+	else:
+		# The heart gets a pair of crossed metal aureoles rather than the soul's
+		# single ground ring, making the rarer heal readable as a distinct relic.
+		for orbit_index in 2:
+			var orbit_mesh := TorusMesh.new()
+			orbit_mesh.inner_radius = 0.27
+			orbit_mesh.outer_radius = 0.305
+			var orbit_material := StandardMaterial3D.new()
+			orbit_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			orbit_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			orbit_material.albedo_color = Color(0.95, 0.31, 0.42, 0.72) if orbit_index == 0 else Color(0.82, 0.58, 0.25, 0.68)
+			orbit_material.emission_enabled = true
+			orbit_material.emission = Color(0.75, 0.12, 0.2) if orbit_index == 0 else Color(0.42, 0.23, 0.05)
+			var orbit := MeshInstance3D.new()
+			orbit.mesh = orbit_mesh
+			orbit.material_override = orbit_material
+			orbit.position.y = 0.95
+			orbit.rotation.z = 0.42 if orbit_index == 0 else -0.42
+			orbit.rotation.y = 0.22 if orbit_index == 0 else -0.22
+			add_child(orbit)
+			_heart_orbits.append(orbit)
 
 
 func _apply_kind_visuals() -> void:
@@ -70,6 +94,9 @@ func _apply_kind_visuals() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if kind == Kind.HEART and not HUD.reduced_motion and _time >= _next_sparkle:
+		_spawn_rare_sparkle()
+		_next_sparkle = _time + randf_range(2.4, 4.2)
 	if _player_target == null or not is_instance_valid(_player_target):
 		var players := get_tree().get_nodes_in_group("players")
 		if not players.is_empty():
@@ -80,20 +107,60 @@ func _process(delta: float) -> void:
 		_attraction = move_toward(_attraction, 1.0 if distance < 2.6 else 0.0, delta * 1.8)
 		if distance < 2.6:
 			global_position = global_position.move_toward(target_point, delta * (2.8 if kind == Kind.SOUL else 2.2))
-	# Bob + tilt + pulse. Cheap, readable, no animation frames needed.
+	# Bob + tilt + pulse. Reduced-motion mode preserves a quiet idle shimmer.
+	var motion_scale := 0.2 if HUD.reduced_motion else 1.0
 	if sprite != null:
-		sprite.position.y = _base_y + sin(_time * 2.4) * 0.13
-		sprite.rotation.y = sin(_time * 1.4) * 0.12
-		var pulse: float = 1.0 + sin(_time * 3.6) * 0.08 + _attraction * 0.14
+		sprite.position.y = _base_y + sin(_time * 2.4) * 0.13 * motion_scale
+		sprite.rotation.y = sin(_time * 1.4) * 0.12 * motion_scale
+		var pulse: float = 1.0 + sin(_time * 3.6) * 0.08 * motion_scale + _attraction * 0.14
 		sprite.scale = Vector3(pulse, pulse, 1.0)
 	if halo != null:
-		halo.light_energy = (1.6 if kind == Kind.SOUL else 1.2) * (0.85 + sin(_time * 4.2) * 0.2)
+		var glow_scale := 0.4 if HUD.reduced_glow else 1.0
+		halo.light_energy = (1.6 if kind == Kind.SOUL else 1.2) * (0.85 + sin(_time * 4.2) * 0.2) * glow_scale
 	if _trail != null:
-		_trail.rotation.y = _time * 1.8
-		_trail.scale = Vector3.ONE * (0.92 + sin(_time * 3.0) * 0.08)
+		_trail.rotation.y = _time * 1.8 * motion_scale
+		_trail.scale = Vector3.ONE * (0.92 + sin(_time * 3.0) * 0.08 * motion_scale)
+	for orbit_index in _heart_orbits.size():
+		var orbit := _heart_orbits[orbit_index]
+		var side := 1.0 if orbit_index == 0 else -1.0
+		orbit.rotation.z = side * (0.42 + sin(_time * 1.6 + float(orbit_index)) * 0.08 * motion_scale)
+		orbit.rotation.y = side * (0.22 + sin(_time * 1.2 + float(orbit_index)) * 0.1 * motion_scale)
+		var orbit_material := orbit.material_override as StandardMaterial3D
+		if orbit_material != null:
+			orbit_material.emission_energy_multiplier = 0.45 if HUD.reduced_glow else 1.0
+
+
+func _spawn_rare_sparkle() -> void:
+	if HUD.reduced_particles or HUD.reduced_glow:
+		return
+	var sparkle := Node3D.new()
+	sparkle.name = "HeartRelicGlint"
+	sparkle.position = Vector3(randf_range(-0.28, 0.28), 1.25 + randf_range(-0.12, 0.12), 0.14)
+	add_child(sparkle)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(1.0, 0.86, 0.52, 0.88)
+	material.emission_enabled = true
+	material.emission = Color(1.0, 0.62, 0.22)
+	material.emission_energy_multiplier = 1.2
+	for i in 2:
+		var ray := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.025, 0.18 if i == 0 else 0.035, 0.025)
+		ray.mesh = mesh
+		ray.material_override = material
+		ray.rotation.z = PI * 0.25 if i == 1 else 0.0
+		sparkle.add_child(ray)
+	var tween := create_tween()
+	tween.tween_property(sparkle, "scale", Vector3.ONE * 1.25, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.tween_property(material, "albedo_color:a", 0.0, 0.3)
+	tween.tween_callback(sparkle.queue_free)
 
 
 func _play_collect_effect() -> void:
+	if HUD.reduced_particles:
+		return
 	var parent := get_parent()
 	if parent == null:
 		return

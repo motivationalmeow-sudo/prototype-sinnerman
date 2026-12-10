@@ -33,7 +33,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	position = _origin + Vector3(sin(_time * drift_rate + phase) * 0.72,
-		cos(_time * drift_rate * 1.55 + phase) * 0.28, 0.0)
-	var pulse := 0.72 + (sin(_time * pulse_rate + phase) + 1.0) * 0.14
+	var motion_amount := 0.2 if HUD.reduced_motion else 1.0
+	position = _origin + Vector3(sin(_time * drift_rate + phase) * 0.72 * motion_amount,
+		cos(_time * drift_rate * 1.55 + phase) * 0.28 * motion_amount, 0.0)
+	var portal := get_tree().get_first_node_in_group("portal_attractors") as ExitPortal
+	if portal != null and (portal.is_lit or portal.is_open) and absf(_origin.x - portal.global_position.x) < 20.0:
+		position.x = move_toward(position.x, portal.global_position.x, delta * 0.55 * motion_amount)
+	var pulse := 0.86 + (sin(_time * pulse_rate + phase) + 1.0) * 0.07 * motion_amount
 	_orb.scale = Vector3.ONE * pulse

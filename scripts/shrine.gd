@@ -163,6 +163,27 @@ func _play_activation_burst(which: int, spent: bool = false) -> void:
 		return
 	var altar: Node3D = mend_altar if which == Purchase.MEND else sharpen_altar
 	var tint := Color(0.38, 0.62, 0.45) if which == Purchase.MEND else Color(0.72, 0.48, 0.28)
+	var glint := MeshInstance3D.new()
+	glint.name = "PurchaseConfirmationGlint"
+	var glint_mesh := TorusMesh.new()
+	glint_mesh.inner_radius = 0.24
+	glint_mesh.outer_radius = 0.28
+	glint.mesh = glint_mesh
+	var glint_material := StandardMaterial3D.new()
+	glint_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glint_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glint_material.albedo_color = Color(tint, 0.8)
+	glint_material.emission_enabled = true
+	glint_material.emission = tint * 0.7
+	glint_material.emission_energy_multiplier = 0.4 if HUD.reduced_glow else 1.0
+	glint.material_override = glint_material
+	glint.position.y = 0.82
+	glint.rotation.x = PI * 0.5
+	altar.add_child(glint)
+	var glint_tween := create_tween()
+	glint_tween.tween_property(glint, "scale", Vector3.ONE * 1.7, 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	glint_tween.parallel().tween_property(glint_material, "albedo_color:a", 0.0, 0.42)
+	glint_tween.tween_callback(glint.queue_free)
 	if spent:
 		tint = Color(0.72, 0.59, 0.4)
 	var burst := CPUParticles3D.new()

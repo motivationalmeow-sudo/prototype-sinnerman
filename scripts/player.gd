@@ -431,6 +431,57 @@ func _standing_ink_px() -> float:
 	return 0.0
 
 
+func play_brace_flash() -> void:
+	if HUD.reduced_particles or HUD.reduced_flashes or HUD.reduced_motion:
+		return
+	var shield_ring := MeshInstance3D.new()
+	shield_ring.name = "BraceImpactRing"
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.32
+	ring_mesh.outer_radius = 0.38
+	shield_ring.mesh = ring_mesh
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(0.52, 0.82, 0.98, 0.75)
+	material.emission_enabled = true
+	material.emission = Color(0.12, 0.55, 0.92)
+	material.emission_energy_multiplier = 0.7 if HUD.reduced_glow else 1.2
+	shield_ring.material_override = material
+	shield_ring.position = Vector3(0.0, 0.84, 0.17)
+	add_child(shield_ring)
+	var tween := create_tween()
+	shield_ring.scale = Vector3.ONE * 0.45
+	tween.tween_property(shield_ring, "scale", Vector3.ONE * 1.25, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(material, "albedo_color:a", 0.0, 0.3)
+	tween.tween_callback(shield_ring.queue_free)
+
+
+func play_sword_glint() -> void:
+	if HUD.reduced_particles or HUD.reduced_motion or sword == null or not sword.is_armed():
+		return
+	var glint := MeshInstance3D.new()
+	glint.name = "SwordDrawGlint"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.045
+	torus.outer_radius = 0.085
+	glint.mesh = torus
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(1.0, 0.88, 0.56, 0.95)
+	material.emission_enabled = true
+	material.emission = Color(1.0, 0.64, 0.22)
+	material.emission_energy_multiplier = 1.1 if not HUD.reduced_glow else 0.4
+	glint.material_override = material
+	glint.position = Vector3(signf(_facing) * 0.42, 0.9, 0.18)
+	add_child(glint)
+	var tween := create_tween()
+	tween.tween_property(glint, "scale", Vector3.ONE * 1.7, 0.22)
+	tween.parallel().tween_property(material, "albedo_color:a", 0.0, 0.22)
+	tween.tween_callback(glint.queue_free)
+
+
 func set_sharpness(level: int) -> void:
 	if sprite == null:
 		return
@@ -1286,6 +1337,8 @@ func _update_inactive_pose() -> void:
 
 
 func _ground_burst(tint: Color, count: int, speed: float) -> void:
+	if HUD.reduced_particles:
+		return
 	## A compact burst anchors the jump arc to the platform without a HUD
 	## message or a long-lived effect that distracts from combat.
 	var burst := CPUParticles3D.new()
@@ -1436,6 +1489,8 @@ func _strike() -> void:
 
 
 func _spawn_sword_trail() -> void:
+	if HUD.reduced_particles or HUD.reduced_motion:
+		return
 	## A segmented luminous ribbon follows the blade path for a fraction of a
 	## second. It is separate from hit sparks, so misses still read as swings.
 	var direction := signf(_attack_facing.x)
@@ -1456,7 +1511,9 @@ func _spawn_sword_trail() -> void:
 		var segment := MeshInstance3D.new()
 		var mesh := BoxMesh.new()
 		var length := start.distance_to(finish) * 1.3
-		mesh.size = Vector3(length, 0.055, 0.025)
+		var segment_t := float(i) / float(maxi(1, points.size() - 2))
+		var ribbon_width := lerpf(0.09, 0.025, segment_t)
+		mesh.size = Vector3(length, ribbon_width, 0.025)
 		segment.mesh = mesh
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1467,10 +1524,27 @@ func _spawn_sword_trail() -> void:
 		segment.material_override = material
 		segment.position = Vector3((start.x + finish.x) * 0.5, (start.y + finish.y) * 0.5, 0.0)
 		segment.rotation.z = atan2(finish.y - start.y, finish.x - start.x)
+		var slash_glow := MeshInstance3D.new()
+		var glow_mesh := BoxMesh.new()
+		glow_mesh.size = Vector3(length * 1.12, ribbon_width * 2.2, 0.03)
+		slash_glow.mesh = glow_mesh
+		var glow_material := StandardMaterial3D.new()
+		glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow_material.albedo_color = Color(0.92, 0.39, 0.12, 0.28)
+		glow_material.emission_enabled = true
+		glow_material.emission = Color(0.82, 0.2, 0.035)
+		slash_glow.material_override = glow_material
+		slash_glow.position = segment.position + Vector3(0.0, 0.0, -0.018)
+		slash_glow.rotation.z = segment.rotation.z
+		slash.add_child(slash_glow)
 		slash.add_child(segment)
 		var fade := create_tween()
 		fade.tween_interval(0.025 * float(i))
 		fade.tween_property(segment, "transparency", 0.92, 0.18)
+		var glow_fade := create_tween()
+		glow_fade.tween_interval(0.025 * float(i))
+		glow_fade.tween_property(slash_glow, "transparency", 0.97, 0.2)
 	get_tree().create_timer(0.5).timeout.connect(slash.queue_free)
 
 
