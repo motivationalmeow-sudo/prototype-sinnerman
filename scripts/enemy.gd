@@ -69,6 +69,7 @@ var _wobble_phase: float = 0.0
 var _hop_cooldown: float = 0.0
 var _stagger_side: float = 1.0
 var _stagger_squash: float = 0.0
+var _base_sprite_tint: Color = Color.WHITE
 var _silhouette_scale := Vector3.ONE
 var _tell_ring: MeshInstance3D
 var _tell_material: StandardMaterial3D
@@ -91,6 +92,14 @@ func _ready() -> void:
 	_wobble_phase = randf_range(0.0, TAU)
 	if sprite != null:
 		SpriteTint.set_key_lift(sprite)
+		# Give each hound a restrained coat cast so a pack reads as individuals,
+		# not copies of one flat sprite. Keep the color near-neutral for clarity.
+		var coat_tints: Array[Color] = [
+			Color(0.84, 0.88, 0.98), Color(0.92, 0.78, 0.68),
+			Color(0.72, 0.86, 0.92), Color(0.82, 0.92, 0.78),
+		]
+		_base_sprite_tint = SpriteTint.lift(coat_tints[randi() % coat_tints.size()])
+		sprite.modulate = _base_sprite_tint
 		# Swift hounds are lean and tall; ordinary ones get small chunky variants.
 		# Shape variation survives the billboard animation and improves pack reads.
 		if speed_multiplier > 1.1:
@@ -148,8 +157,8 @@ func hurt(damage: int, from_x: float, knockback: float,
 	# enemy silhouettes and telegraphs readable during multi-hound fights.
 	if sprite != null:
 		var flash := create_tween()
-		flash.tween_property(sprite, "modulate", Color(1.8, 1.35, 0.95, 1.0), 0.055)
-		flash.tween_property(sprite, "modulate", Color.WHITE, 0.16)
+		flash.tween_property(sprite, "modulate", Color(1.8, 1.35, 0.95, 1.0) * _base_sprite_tint, 0.055)
+		flash.tween_property(sprite, "modulate", _base_sprite_tint, 0.16)
 	_windup_left = 0.0
 	_bite_cooldown_left = maxf(_bite_cooldown_left, bite_cooldown * 0.5)
 	if _hp <= 0:
@@ -179,7 +188,7 @@ func _die() -> void:
 	if sprite != null:
 		tween.parallel().tween_property(sprite, "scale", _silhouette_scale * Vector3(1.18, 0.72, 1.0), 0.28)
 		var death_tint := create_tween()
-		death_tint.tween_property(sprite, "modulate", Color(0.48, 0.52, 0.62, 1.0), 0.28)
+		death_tint.tween_property(sprite, "modulate", Color(0.48, 0.52, 0.62, 1.0) * _base_sprite_tint, 0.28)
 	tween.tween_interval(0.25)
 	tween.tween_callback(queue_free)
 
@@ -465,8 +474,8 @@ func _physics_process(delta: float) -> void:
 		# Built through the lift, not from white: the hound is exempt from the
 		# dark grade, so a flash written as Color(1, ...) would be DARKER than
 		# its own resting sprite and would read as a shadow, not a warning.
-		sprite.modulate = SpriteTint.lift(
-			Color(1.0, 1.0 - t * 0.35, 1.0 - t * 0.35, 1.0))
+		var tell_tint := SpriteTint.lift(Color(1.0, 1.0 - t * 0.35, 1.0 - t * 0.35, 1.0))
+		sprite.modulate = tell_tint * _base_sprite_tint
 		if eyes != null:
 			eyes.light_energy = 1.4 + t * 3.0 + pulse * 0.8
 	elif eyes != null and not dead:

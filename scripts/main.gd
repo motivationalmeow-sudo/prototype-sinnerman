@@ -138,8 +138,10 @@ func _ready() -> void:
 		hud.show_message("Blocked by %s at x=%.1f" % [what, at.x], 4.0))
 	player.brace_absorbed.connect(_on_brace_absorbed)
 	player.hit.connect(_on_player_hit)
+	player.damage_direction.connect(hud.flash_damage_direction)
 	player.jumped.connect(func() -> void: audio.play("jump"))
 	player.landed.connect(func() -> void: audio.play("land"))
+	player.footstepped.connect(_on_player_footstep)
 	player.died.connect(_on_player_died)
 	player.fell_out_of_level.connect(_on_fell_out_of_level)
 	portal.player_entered.connect(_on_portal_entered)
@@ -310,6 +312,7 @@ func start_run() -> void:
 	director.active = true
 	sharpen_level = 0
 	player.attack_damage = 1
+	player.set_sharpness(0)
 	_reset_shrines()
 
 	_place_portal()
@@ -352,6 +355,46 @@ func _place_portal() -> void:
 	var ground: float = level.ground_height_at(PORTAL_POSITION.x)
 	portal.global_position = PORTAL_POSITION + Vector3(0.0, ground, 0.0)
 	portal.set_closed()
+
+
+func _on_player_footstep(at: Vector3) -> void:
+	if level == null:
+		return
+	var zone := level.zone_at(at.x)
+	var tints: Array[Color] = [
+		Color(0.56, 0.59, 0.66, 0.72), Color(0.56, 0.78, 0.9, 0.72),
+		Color(0.72, 0.52, 0.32, 0.74), Color(0.26, 0.62, 0.68, 0.68),
+	]
+	var puff := CPUParticles3D.new()
+	puff.name = "FootstepSurface_%d" % zone
+	puff.one_shot = true
+	puff.explosiveness = 0.85
+	puff.amount = 7 if zone != 3 else 9
+	puff.lifetime = 0.42 if zone != 1 else 0.62
+	puff.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	puff.emission_sphere_radius = 0.055
+	puff.direction = Vector3(0.0, 0.8, 0.0)
+	puff.spread = 68.0
+	puff.initial_velocity_min = 0.18
+	puff.initial_velocity_max = 0.72 if zone != 3 else 0.95
+	puff.gravity = Vector3(0.0, -0.72 if zone != 1 else -0.12, 0.0)
+	puff.scale_amount_min = 0.55
+	puff.scale_amount_max = 1.25
+	var fleck := SphereMesh.new()
+	fleck.radius = 0.035
+	fleck.height = 0.07
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = tints[zone]
+	material.emission_enabled = true
+	material.emission = Color(tints[zone].r, tints[zone].g, tints[zone].b) * 0.18
+	fleck.material = material
+	puff.mesh = fleck
+	level.add_child(puff)
+	puff.global_position = Vector3(at.x, level.ground_height_at(at.x) + 0.035, at.z)
+	puff.emitting = true
+	get_tree().create_timer(0.8).timeout.connect(puff.queue_free)
 
 
 func _spawn_water_splash() -> void:
@@ -455,6 +498,7 @@ func _react_lights_to_impact(origin: Vector3) -> void:
 
 func _on_player_hit() -> void:
 	_react_lights_to_impact(player.global_position)
+	_trigger_arena_pulse(player.global_position.x)
 	audio.play("hit")
 	if camera_rig != null:
 		camera_rig.add_shake(0.9)
@@ -624,6 +668,8 @@ func _summon_lord() -> void:
 	# pays out a soul AND opens the gate, and 14 hp at a soul a kill made the
 	# purse grow fastest for the one fight that is the point of the run.
 	enemies_node.add_child(lord)
+	if camera_rig != null:
+		camera_rig.focus_lord()
 	hud.set_boss(true, "THE LORD")
 	portal.set_closed()
 	audio.play("hit")
@@ -770,6 +816,7 @@ func _on_shrine_purchase(kind: int, cost: int) -> void:
 		souls_collected -= cost
 		sharpen_level += 1
 		player.attack_damage = 1 + sharpen_level
+		player.set_sharpness(sharpen_level)
 		hud.show_message("The edge takes. A hound dies in one blow now.", 2.8)
 
 	shrine.spend()

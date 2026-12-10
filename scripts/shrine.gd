@@ -66,11 +66,11 @@ func _dress_counter(altar: Node3D, accent: Color) -> void:
 	if altar == null:
 		return
 	var brass := StandardMaterial3D.new()
-	brass.albedo_color = accent.lightened(0.18)
+	brass.albedo_color = accent.darkened(0.18)
 	brass.metallic = 0.72
 	brass.roughness = 0.3
 	brass.emission_enabled = true
-	brass.emission = accent * 0.16
+	brass.emission = accent * 0.06
 	var dark_inlay := StandardMaterial3D.new()
 	dark_inlay.albedo_color = Color(0.055, 0.07, 0.09)
 	dark_inlay.metallic = 0.3
@@ -110,6 +110,34 @@ func _dress_counter(altar: Node3D, accent: Color) -> void:
 		band.material_override = brass
 		band.position = Vector3(0.0, level, 0.43)
 		altar.add_child(band)
+	# Weathered hanging cloth turns the bright striped canopy into a worn
+	# roadside stall. Uneven lengths and angles make the tears deliberate.
+	var frayed_cloth := StandardMaterial3D.new()
+	frayed_cloth.albedo_color = accent.darkened(0.62)
+	frayed_cloth.roughness = 1.0
+	var tail_xs: Array[float] = [-0.72, -0.18, 0.51, 0.91]
+	var tail_heights: Array[float] = [0.19, 0.27, 0.16, 0.23]
+	for index in tail_xs.size():
+		var tail := MeshInstance3D.new()
+		tail.name = "TornCanopyTail_%d" % index
+		var tail_mesh := BoxMesh.new()
+		tail_mesh.size = Vector3(0.18, tail_heights[index], 0.035)
+		tail.mesh = tail_mesh
+		tail.material_override = frayed_cloth
+		tail.position = Vector3(tail_xs[index], 2.12 - tail_heights[index] * 0.5, 0.385)
+		tail.rotation.z = [-0.1, 0.06, -0.13, 0.09][index]
+		altar.add_child(tail)
+	for side in [-1.0, 1.0]:
+		var hanger := MeshInstance3D.new()
+		var hanger_mesh := CylinderMesh.new()
+		hanger_mesh.top_radius = 0.012
+		hanger_mesh.bottom_radius = 0.018
+		hanger_mesh.height = 0.26
+		hanger_mesh.radial_segments = 6
+		hanger.mesh = hanger_mesh
+		hanger.material_override = dark_inlay
+		hanger.position = Vector3(side * 1.02, 2.05, 0.34)
+		altar.add_child(hanger)
 
 
 func reset() -> void:
@@ -134,9 +162,9 @@ func _play_activation_burst(which: int, spent: bool = false) -> void:
 	if which < 0:
 		return
 	var altar: Node3D = mend_altar if which == Purchase.MEND else sharpen_altar
-	var tint := Color(0.48, 1.0, 0.62) if which == Purchase.MEND else Color(1.0, 0.7, 0.34)
+	var tint := Color(0.38, 0.62, 0.45) if which == Purchase.MEND else Color(0.72, 0.48, 0.28)
 	if spent:
-		tint = Color(1.0, 0.88, 0.58)
+		tint = Color(0.72, 0.59, 0.4)
 	var burst := CPUParticles3D.new()
 	burst.name = "ShrineActivationBurst"
 	burst.one_shot = true
@@ -172,10 +200,10 @@ func _refresh_visual() -> void:
 	## The armed altar leads with the key, so what E will do is never a guess.
 	var live: bool = available
 	_set_altar(mend_light, mend_prompt, live, _armed == Purchase.MEND,
-		"MEND  %d souls" % COST_MEND, Color(0.45, 1.0, 0.6))
+		"MEND  %d souls" % COST_MEND, Color(0.4, 0.64, 0.47))
 	_set_altar(sharpen_light, sharpen_prompt, live,
 		_armed == Purchase.SHARPEN,
-		"SHARPEN  %d souls" % COST_SHARPEN, Color(1.0, 0.72, 0.35))
+		"SHARPEN  %d souls" % COST_SHARPEN, Color(0.72, 0.5, 0.3))
 
 
 func _set_altar(light: OmniLight3D, prompt: Label3D, live: bool,
@@ -186,7 +214,7 @@ func _set_altar(light: OmniLight3D, prompt: Label3D, live: bool,
 	## already fixed once with a shadowed `hit`.
 	if light != null:
 		light.light_color = tint
-		light.light_energy = 1.6 if live else 0.0
+		light.light_energy = 0.55 if live else 0.0
 	if prompt == null:
 		return
 	if not live:
@@ -206,7 +234,7 @@ func _process(delta: float) -> void:
 	if not available:
 		return
 	_time += delta
-	var pulse: float = 1.5 + sin(_time * 2.2) * 0.3
+	var pulse: float = 0.55 + sin(_time * 2.2) * 0.1
 	if mend_light != null:
 		mend_light.light_energy = pulse
 	if sharpen_light != null:

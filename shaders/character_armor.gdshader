@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix, depth_prepass_alpha;
 
 uniform sampler2D sprite_texture : source_color, filter_nearest;
+uniform float sharpness : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	vec4 source = texture(sprite_texture, UV);
@@ -10,27 +11,48 @@ void fragment() {
 	}
 	float shade = dot(source.rgb, vec3(0.299, 0.587, 0.114));
 	float v = clamp(UV.y, 0.0, 1.0);
-	vec3 hood = vec3(0.075, 0.105, 0.19);
-	vec3 armor = vec3(0.74, 0.72, 0.64);
-	vec3 leather = vec3(0.31, 0.19, 0.105);
-	vec3 cloak = vec3(0.11, 0.15, 0.27);
-	vec3 metal = vec3(0.58, 0.68, 0.78);
-	vec3 color = mix(hood, armor, smoothstep(0.22, 0.31, v));
-	color = mix(color, cloak, smoothstep(0.68, 0.78, v));
-	color = mix(color, metal, smoothstep(0.94, 0.985, shade) * 0.48);
-	color *= mix(0.48, 1.08, smoothstep(0.12, 0.95, shade));
-
-	// A fine chestplate diamond and narrow belt make the old silhouette read
-	// as an outfitted wanderer, while staying subtle at gameplay scale.
-	float diamond_distance = abs(UV.x - 0.5) + abs(v - 0.51) * 0.78;
-	float crest = 1.0 - smoothstep(0.018, 0.032, diamond_distance);
-	float belt_band = (1.0 - smoothstep(0.006, 0.014, abs(v - 0.7))) * step(0.28, UV.x) * (1.0 - step(0.72, UV.x));
+	float x = clamp(UV.x, 0.0, 1.0);
+	vec3 hood = vec3(0.045, 0.065, 0.12);
+	vec3 armor = vec3(0.46, 0.42, 0.33);
+	vec3 leather = vec3(0.20, 0.105, 0.055);
+	vec3 cloak = vec3(0.055, 0.09, 0.18);
+	vec3 steel = vec3(0.48, 0.58, 0.7);
 	vec3 brass = vec3(0.56, 0.34, 0.14);
-	color = mix(color, brass, max(crest * 0.8, belt_band * 0.7));
 
-	// Low-amplitude woven grain gives the cloth a material response without
-	// adding shimmer or noise to the alpha edge.
-	float weave = sin(UV.x * 210.0) * sin(v * 170.0) * 0.025;
+	// Distinct hood, layered breastplate, and cloak panels replace the blank
+	// white read while keeping the original animation silhouettes untouched.
+	vec3 color = mix(hood, armor, smoothstep(0.20, 0.31, v));
+	color = mix(color, cloak, smoothstep(0.66, 0.75, v));
+	color = mix(color, steel, smoothstep(0.94, 0.985, shade) * 0.5);
+	color *= mix(0.56, 1.0, smoothstep(0.1, 0.95, shade));
+
+	float torso = smoothstep(0.27, 0.34, v) * (1.0 - smoothstep(0.62, 0.69, v));
+	float strap_a = 1.0 - smoothstep(0.012, 0.027, abs(v - (0.61 - (x - 0.39) * 0.58)));
+	float strap_b = 1.0 - smoothstep(0.012, 0.027, abs(v - (0.35 + (x - 0.39) * 0.58)));
+	float strap_window = step(0.36, x) * (1.0 - step(0.88, x));
+	color = mix(color, leather, max(strap_a, strap_b) * strap_window * torso * 0.92);
+
+	// Broad shoulder plates, edge piping and a chest sigil give the sprite
+	// recognizable costume pieces at the game's small on-screen scale.
+	float shoulder_l = 1.0 - smoothstep(0.075, 0.13, distance(UV, vec2(0.43, 0.34)));
+	float shoulder_r = 1.0 - smoothstep(0.075, 0.13, distance(UV, vec2(0.81, 0.34)));
+	color = mix(color, vec3(0.66, 0.59, 0.43), max(shoulder_l, shoulder_r) * 0.86);
+	float diamond_distance = abs(x - 0.62) + abs(v - 0.5) * 0.78;
+	float crest = 1.0 - smoothstep(0.025, 0.045, diamond_distance);
+	float belt = (1.0 - smoothstep(0.008, 0.019, abs(v - 0.68))) * step(0.38, x) * (1.0 - step(0.86, x));
+	color = mix(color, brass, max(crest * torso * 0.95, belt * 0.88));
+
+	// A tiny warm eye glint and cloak piping keep the dark hood readable.
+	float eye = 1.0 - smoothstep(0.012, 0.025, distance(UV, vec2(0.62, 0.18)));
+	float hem = (1.0 - smoothstep(0.008, 0.02, min(abs(x - 0.4), abs(x - 0.84)))) * smoothstep(0.72, 0.78, v);
+	color = mix(color, vec3(1.0, 0.58, 0.2), eye * 0.92);
+	color = mix(color, brass, hem * 0.62);
+	float blade_area = step(0.08, x) * (1.0 - step(0.43, x)) * step(0.08, v) * (1.0 - step(0.68, v));
+	float blade_tone = smoothstep(0.24, 0.46, shade) * (1.0 - smoothstep(0.82, 0.94, shade));
+	color = mix(color, vec3(0.34, 0.7, 0.96), blade_area * blade_tone * sharpness * 0.72);
+
+	// Low-amplitude woven grain; avoids shimmer on the alpha edge.
+	float weave = sin(x * 210.0) * sin(v * 170.0) * 0.018;
 	color = clamp(color + weave, vec3(0.0), vec3(1.0));
 	ALBEDO = color;
 	ALPHA = source.a;

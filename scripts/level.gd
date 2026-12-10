@@ -93,6 +93,7 @@ const AMBIENT_MOTE_SCRIPT := preload("res://scripts/ambient_mote.gd")
 const GUIDE_LIGHT_SCRIPT := preload("res://scripts/guide_light.gd")
 const STORY_REMNANT_SCRIPT := preload("res://scripts/story_remnant.gd")
 const BANNER_SWAY_SCRIPT := preload("res://scripts/banner_sway.gd")
+const DETAILED_STONE_TEXTURE := preload("res://assets/placeholders/textures/ground_detailed.png")
 
 ## Kill planes: falling past these Y values counts as a fall.
 const FALL_Y: float = -1.25
@@ -119,6 +120,7 @@ func _ready() -> void:
 	_detail_placed_landmarks()
 	_build_story_remnants()
 	_build_ambient_motes()
+	_build_region_weather()
 	_build_portal_guide_lights()
 	_build_gap_water()
 
@@ -444,6 +446,9 @@ func _build_arena_runes() -> void:
 	for arena_index in 3:
 		var x := 37.5 + float(arena_index) * 40.0
 		var ring := MeshInstance3D.new()
+		ring.name = "ArenaRuneRing_%02d" % arena_index
+		ring.add_to_group("arena_marks")
+		ring.set_meta("arena_index", arena_index)
 		var torus := TorusMesh.new()
 		torus.inner_radius = 3.25
 		torus.outer_radius = 3.29
@@ -566,11 +571,61 @@ func _build_ambient_motes() -> void:
 		add_child(mote)
 
 
+func _build_region_weather() -> void:
+	## Each region gets a sparse weather signature: drifting ash, cold snow,
+	## rising cinders, then slanted rain. Kept behind the actors and sparse enough
+	## that jumps and hazards remain unobscured.
+	var weather_colors: Array[Color] = [
+		Color(0.56, 0.6, 0.72, 0.36), Color(0.58, 0.78, 0.92, 0.38),
+		Color(0.88, 0.43, 0.19, 0.38), Color(0.25, 0.62, 0.72, 0.32),
+	]
+	var directions: Array[Vector3] = [
+		Vector3(0.7, -0.12, 0.0), Vector3(0.18, -0.9, 0.0),
+		Vector3(-0.12, 0.72, 0.0), Vector3(-0.48, -0.92, 0.0),
+	]
+	var gravities: Array[Vector3] = [
+		Vector3(0.0, -0.025, 0.0), Vector3(0.0, -0.04, 0.0),
+		Vector3(0.0, 0.12, 0.0), Vector3(0.0, -0.18, 0.0),
+	]
+	for zone in 4:
+		var weather := CPUParticles3D.new()
+		weather.name = ["DriftingAsh", "FallingSnow", "RisingCinders", "SlantedRain"][zone]
+		weather.position = Vector3(zone_start(zone) + 21.25, 4.2, -1.35)
+		weather.amount = 26 if zone != 3 else 34
+		weather.lifetime = 8.0 if zone != 3 else 3.8
+		weather.local_coords = true
+		weather.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		weather.emission_box_extents = Vector3(21.1, 4.0, 0.24)
+		weather.direction = directions[zone]
+		weather.spread = 12.0 if zone != 3 else 4.0
+		weather.gravity = gravities[zone]
+		weather.initial_velocity_min = 0.08 if zone != 3 else 0.8
+		weather.initial_velocity_max = 0.34 if zone != 3 else 1.35
+		weather.scale_amount_min = 0.45 if zone != 1 else 0.8
+		weather.scale_amount_max = 1.0 if zone != 1 else 1.5
+		weather.visibility_aabb = AABB(Vector3(-23.0, -5.0, -1.0), Vector3(46.0, 10.0, 2.0))
+		var fleck := SphereMesh.new()
+		fleck.radius = 0.022 if zone != 1 else 0.032
+		fleck.height = fleck.radius * 2.0
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_color = weather_colors[zone]
+		material.emission_enabled = zone == 2
+		material.emission = Color(0.3, 0.08, 0.015)
+		material.emission_energy_multiplier = 0.32
+		fleck.material = material
+		weather.mesh = fleck
+		add_child(weather)
+
+
 func _pillar_mesh(radius: float, height: float) -> CylinderMesh:
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = radius * 0.78
 	mesh.bottom_radius = radius
 	mesh.height = height
+	mesh.radial_segments = 9
+	mesh.rings = 3
 	return mesh
 
 
@@ -594,9 +649,32 @@ func _add_region_piece(parent: Node3D, mesh: PrimitiveMesh, color: Color, at: Ve
 	material.roughness = 0.88
 	material.emission_enabled = true
 	material.emission = color * 0.16
+	if mesh is CylinderMesh:
+		# The old round primitives looked like smooth blue pipes. Facet them,
+		# surface them as cut stone, then dress them as fluted ruin columns.
+		material.albedo_color = color.lightened(0.58)
+		material.albedo_texture = DETAILED_STONE_TEXTURE
+		material.emission = color * 0.08
 	piece.material_override = material
 	piece.position = at
 	parent.add_child(piece)
+	if mesh is CylinderMesh:
+		var pillar_mesh := mesh as CylinderMesh
+		var base_radius := pillar_mesh.bottom_radius
+		for band_index in 2:
+			var fraction := -0.34 if band_index == 0 else 0.34
+			var ring_radius := lerpf(pillar_mesh.bottom_radius, pillar_mesh.top_radius, (fraction + 0.5))
+			var ring := TorusMesh.new()
+			ring.inner_radius = ring_radius * 0.96
+			ring.outer_radius = ring_radius * 1.045
+			_add_region_piece(parent, ring, color.lightened(0.12), at + Vector3(0.0, pillar_mesh.height * fraction, 0.0))
+		# Three shallow vertical flutes break up the cylindrical face and read
+		# like carved ribs rather than smooth pipework in side view.
+		for flute_index in 3:
+			var flute := BoxMesh.new()
+			flute.size = Vector3(maxf(0.018, base_radius * 0.055), pillar_mesh.height * 0.54, 0.024)
+			var offset := float(flute_index - 1) * base_radius * 0.31
+			_add_region_piece(parent, flute, color.darkened(0.16), Vector3(at.x + offset, at.y, at.z + base_radius * 0.91))
 
 
 func _build_props() -> void:
@@ -609,7 +687,7 @@ func _build_props() -> void:
 		if x1 - x0 < 7.0:
 			continue
 		var prop := INTERACTIVE_PROP_SCRIPT.new() as InteractiveProp
-		prop.kind = (index % 3) as InteractiveProp.Kind
+		prop.kind = (index % 6) as InteractiveProp.Kind
 		var region := zone_at((x0 + x1) * 0.5)
 		match prop.kind:
 			InteractiveProp.Kind.GRASS:
@@ -618,6 +696,12 @@ func _build_props() -> void:
 				prop.tint = [Color(0.78, 0.39, 0.58), Color(0.67, 0.78, 0.87), Color(0.94, 0.56, 0.24), Color(0.65, 0.43, 0.82)][region]
 			InteractiveProp.Kind.RUBBLE:
 				prop.tint = [Color(0.43, 0.48, 0.53), Color(0.48, 0.59, 0.68), Color(0.6, 0.43, 0.29), Color(0.35, 0.51, 0.5)][region]
+			InteractiveProp.Kind.SHIELD:
+				prop.tint = [Color(0.34, 0.24, 0.19), Color(0.27, 0.37, 0.42), Color(0.46, 0.31, 0.18), Color(0.25, 0.38, 0.34)][region]
+			InteractiveProp.Kind.BONES:
+				prop.tint = [Color(0.48, 0.44, 0.37), Color(0.48, 0.57, 0.61), Color(0.57, 0.44, 0.3), Color(0.4, 0.52, 0.48)][region]
+			InteractiveProp.Kind.TORCH:
+				prop.tint = [Color(0.38, 0.31, 0.24), Color(0.31, 0.39, 0.42), Color(0.52, 0.35, 0.2), Color(0.28, 0.42, 0.39)][region]
 		# Repeatable per-platform variation: a little asymmetry without random
 		# placements changing between runs or crowding the jump lane.
 		var variation := fposmod((x0 + 7.0) * 0.173, 1.0)

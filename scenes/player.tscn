@@ -53,6 +53,15 @@ slide_anim_path = "res://assets/placeholders/sprites/character/slide.json"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
 shape = SubResource("CapsuleShape3D_body")
 
+[node name="GroundShadow" type="Sprite3D" parent="."]
+position = Vector3(0, 0.025, -0.06)
+scale = Vector3(1.2, 1, 0.56)
+texture = ExtResource("3")
+pixel_size = 0.0125
+axis = 1
+billboard = 0
+modulate = Color(0.01, 0.016, 0.035, 0.55)
+
 [node name="Sprite" type="Sprite3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.79, 0)
 texture = ExtResource("2")
