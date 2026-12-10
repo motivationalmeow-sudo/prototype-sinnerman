@@ -438,6 +438,9 @@ func _apply_clip(clip_name: String) -> void:
 	if c == null:
 		return
 	sprite.texture = c.strip
+	var armor_material := sprite.material_override as ShaderMaterial
+	if armor_material != null:
+		armor_material.set_shader_parameter("sprite_texture", c.strip)
 	sprite.hframes = c.frame_count
 	sprite.vframes = 1
 	sprite.region_enabled = false

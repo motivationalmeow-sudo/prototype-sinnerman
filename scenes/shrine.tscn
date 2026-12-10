@@ -1,7 +1,8 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" path="res://scripts/shrine.gd" id="1"]
 [ext_resource type="Texture2D" path="res://assets/placeholders/sprites/ankh.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/textures/wood_detailed.png" id="3"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_altar"]
 size = Vector3(2.0, 2.0, 1.2)
@@ -29,7 +30,8 @@ metallic = 0.18
 roughness = 0.68
 
 [sub_resource type="StandardMaterial3D" id="StandWood"]
-albedo_color = Color(0.18, 0.15, 0.12, 1)
+albedo_color = Color(0.82, 0.74, 0.62, 1)
+albedo_texture = ExtResource("3")
 metallic = 0.08
 roughness = 0.86
 

@@ -56,7 +56,60 @@ var _time: float = 0.0
 func _ready() -> void:
 	# body_entered is GONE on purpose: it bought things the player never asked
 	# for. Proximity is polled in _process and only ever arms an altar.
-	pass
+	_dress_counter(mend_altar, Color(0.42, 0.9, 0.57))
+	_dress_counter(sharpen_altar, Color(1.0, 0.65, 0.25))
+
+
+func _dress_counter(altar: Node3D, accent: Color) -> void:
+	## Small brasswork and a set stone sigil make the market stands feel built,
+	## without altering their interaction areas or silhouette.
+	if altar == null:
+		return
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = accent.lightened(0.18)
+	brass.metallic = 0.72
+	brass.roughness = 0.3
+	brass.emission_enabled = true
+	brass.emission = accent * 0.16
+	var dark_inlay := StandardMaterial3D.new()
+	dark_inlay.albedo_color = Color(0.055, 0.07, 0.09)
+	dark_inlay.metallic = 0.3
+	dark_inlay.roughness = 0.65
+	var plaque := MeshInstance3D.new()
+	plaque.name = "EngravedCounterPlaque"
+	var plaque_mesh := BoxMesh.new()
+	plaque_mesh.size = Vector3(0.42, 0.34, 0.035)
+	plaque.mesh = plaque_mesh
+	plaque.material_override = dark_inlay
+	plaque.position = Vector3(0.0, 0.57, 0.425)
+	altar.add_child(plaque)
+	var gem := MeshInstance3D.new()
+	gem.name = "OfferSigil"
+	var gem_mesh := PrismMesh.new()
+	gem_mesh.size = Vector3(0.16, 0.22, 0.08)
+	gem.mesh = gem_mesh
+	gem.material_override = brass
+	gem.position = Vector3(0.0, 0.57, 0.47)
+	gem.rotation.z = PI * 0.25
+	altar.add_child(gem)
+	for side in [-1.0, 1.0]:
+		for level in [0.37, 0.77]:
+			var rivet := MeshInstance3D.new()
+			var rivet_mesh := SphereMesh.new()
+			rivet_mesh.radius = 0.035
+			rivet_mesh.height = 0.07
+			rivet.mesh = rivet_mesh
+			rivet.material_override = brass
+			rivet.position = Vector3(side * 0.7, level, 0.435)
+			altar.add_child(rivet)
+	for level in [0.25, 0.86]:
+		var band := MeshInstance3D.new()
+		var band_mesh := BoxMesh.new()
+		band_mesh.size = Vector3(1.46, 0.028, 0.025)
+		band.mesh = band_mesh
+		band.material_override = brass
+		band.position = Vector3(0.0, level, 0.43)
+		altar.add_child(band)
 
 
 func reset() -> void:

@@ -1,8 +1,9 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/exit_portal.gd" id="1"]
 [ext_resource type="Texture2D" path="res://assets/placeholders/sprites/portal_closed.png" id="2"]
 [ext_resource type="Shader" path="res://shaders/portal_surface.gdshader" id="3"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/textures/ground_detailed.png" id="4"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_gate"]
 size = Vector3(1.6, 2.2, 1.0)
@@ -22,8 +23,18 @@ size = Vector3(0.045, 1.55, 0.05)
 [sub_resource type="BoxMesh" id="BoxMesh_gate_crown"]
 size = Vector3(1.0, 0.07, 0.06)
 
+[sub_resource type="SphereMesh" id="GateRivetMesh"]
+radius = 0.055
+height = 0.09
+radial_segments = 8
+rings = 4
+
+[sub_resource type="PrismMesh" id="PortalKeystoneMesh"]
+size = Vector3(0.52, 0.54, 0.2)
+
 [sub_resource type="StandardMaterial3D" id="GateObsidian"]
-albedo_color = Color(0.12, 0.16, 0.23, 1)
+albedo_color = Color(0.66, 0.74, 0.92, 1)
+albedo_texture = ExtResource("4")
 metallic = 0.28
 roughness = 0.48
 
@@ -98,6 +109,31 @@ material_override = SubResource("GateBrass")
 [node name="CrownMark" type="MeshInstance3D" parent="."]
 position = Vector3(0, 2.9, 0.08)
 mesh = SubResource("BoxMesh_gate_crown")
+material_override = SubResource("GateBrass")
+
+[node name="PortalKeystone" type="MeshInstance3D" parent="."]
+position = Vector3(0, 2.72, 0.12)
+mesh = SubResource("PortalKeystoneMesh")
+material_override = SubResource("GateBrass")
+
+[node name="RivetLeftTop" type="MeshInstance3D" parent="."]
+position = Vector3(-1.27, 2.42, 0.08)
+mesh = SubResource("GateRivetMesh")
+material_override = SubResource("GateBrass")
+
+[node name="RivetRightTop" type="MeshInstance3D" parent="."]
+position = Vector3(1.27, 2.42, 0.08)
+mesh = SubResource("GateRivetMesh")
+material_override = SubResource("GateBrass")
+
+[node name="RivetLeftFoot" type="MeshInstance3D" parent="."]
+position = Vector3(-1.27, 0.28, 0.08)
+mesh = SubResource("GateRivetMesh")
+material_override = SubResource("GateBrass")
+
+[node name="RivetRightFoot" type="MeshInstance3D" parent="."]
+position = Vector3(1.27, 0.28, 0.08)
+mesh = SubResource("GateRivetMesh")
 material_override = SubResource("GateBrass")
 
 [node name="GroundRuneRing" type="MeshInstance3D" parent="."]
