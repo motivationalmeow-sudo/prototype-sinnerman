@@ -543,7 +543,7 @@ func _build_hanging_banner(parent: Node3D, tint: Color, zone: int) -> void:
 		var torn_strip := MeshInstance3D.new()
 		var torn_mesh := BoxMesh.new()
 		var strip_width := 0.17
-		var strip_height := [0.18, 0.31, 0.22][fray_index]
+		var strip_height: float = [0.18, 0.31, 0.22][fray_index]
 		torn_mesh.size = Vector3(strip_width, strip_height, 0.012)
 		torn_strip.mesh = torn_mesh
 		torn_strip.material_override = fray_material
@@ -819,7 +819,7 @@ func _build_arena_runes() -> void:
 		ring.name = "ArenaRuneRing_%02d" % arena_index
 		ring.add_to_group("arena_marks")
 		ring.set_meta("arena_index", arena_index)
-		var ring_radius := [3.12, 3.3, 3.42][arena_index]
+		var ring_radius: float = [3.12, 3.3, 3.42][arena_index]
 		var torus := TorusMesh.new()
 		torus.inner_radius = ring_radius
 		torus.outer_radius = ring_radius + 0.045
@@ -827,7 +827,7 @@ func _build_arena_runes() -> void:
 		ring.material_override = arena_material
 		ring.position = Vector3(x, ground_height_at(x) + 0.022, 0.45)
 		add_child(ring)
-		var mark_count := [3, 5, 4][arena_index]
+		var mark_count: int = [3, 5, 4][arena_index]
 		for rune_index in mark_count:
 			var rune := MeshInstance3D.new()
 			var mark := BoxMesh.new()
