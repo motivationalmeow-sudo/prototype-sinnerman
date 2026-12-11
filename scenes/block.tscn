@@ -1,7 +1,7 @@
 [gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/block.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/placeholders/textures/ground_detailed.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/textures/stone_hero.png" id="2"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 resource_local_to_scene = true
@@ -13,10 +13,10 @@ size = Vector3(4, 1.2, 0.85)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stone"]
 resource_local_to_scene = true
-albedo_color = Color(0.34, 0.37, 0.46, 1)
+albedo_color = Color(0.48, 0.47, 0.45, 1)
 albedo_texture = ExtResource("2")
-metallic = 0.08
-roughness = 0.82
+metallic = 0.025
+roughness = 0.91
 vertex_color_use_as_albedo = false
 
 [sub_resource type="BoxMesh" id="BoxMesh_lip"]
@@ -25,13 +25,13 @@ size = Vector3(4, 0.05, 0.85)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lip"]
 resource_local_to_scene = true
-albedo_color = Color(0.76, 0.82, 0.9, 1)
+albedo_color = Color(0.36, 0.37, 0.38, 1)
 metallic = 0.0
-roughness = 0.38
+roughness = 0.9
 shading_mode = 0
 emission_enabled = true
-emission = Color(0.16, 0.22, 0.31, 1)
-emission_energy_multiplier = 0.28
+emission = Color(0.018, 0.022, 0.028, 1)
+emission_energy_multiplier = 0.12
 
 [sub_resource type="BoxMesh" id="BoxMesh_under"]
 resource_local_to_scene = true

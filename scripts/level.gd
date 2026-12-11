@@ -156,7 +156,7 @@ func _detail_placed_landmarks() -> void:
 	rune_material.emission_enabled = true
 	rune_material.emission = Color(0.045, 0.2, 0.48)
 	rune_material.emission_energy_multiplier = 0.5
-	var zone_trims: Array[Color] = [Color(0.4, 0.58, 0.43), Color(0.42, 0.7, 0.84), Color(0.8, 0.48, 0.25), Color(0.23, 0.61, 0.58)]
+	var zone_trims: Array[Color] = [Color(0.34, 0.42, 0.37), Color(0.38, 0.52, 0.58), Color(0.55, 0.42, 0.3), Color(0.32, 0.48, 0.45)]
 	for child in landmarks.get_children():
 		var pillar := child as MeshInstance3D
 		if pillar == null:
@@ -178,10 +178,10 @@ func _detail_placed_landmarks() -> void:
 			pillar.material_override = landmark_material
 		var masonry_trim := trim_material.duplicate() as StandardMaterial3D
 		masonry_trim.albedo_color = zone_trims[zone]
-		masonry_trim.emission = zone_trims[zone] * 0.22
+		masonry_trim.emission = zone_trims[zone] * 0.1
 		var masonry_rune := rune_material.duplicate() as StandardMaterial3D
-		masonry_rune.albedo_color = zone_trims[zone].lightened(0.28)
-		masonry_rune.emission = zone_trims[zone].lightened(0.1) * 0.42
+		masonry_rune.albedo_color = zone_trims[zone].lightened(0.12)
+		masonry_rune.emission = zone_trims[zone].lightened(0.06) * 0.2
 		var front_z := center.z + depth * 0.5 + 0.035
 		var cap := BoxMesh.new()
 		cap.size = Vector3(width + 0.16, 0.12, depth + 0.14)

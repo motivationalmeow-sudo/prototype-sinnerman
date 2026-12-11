@@ -187,12 +187,12 @@ func _tween_region_environment(zone: int) -> void:
 		return
 	var environment := world_environment.environment
 	var ambient: Array[Color] = [
-		Color(0.2, 0.27, 0.42), Color(0.18, 0.32, 0.48),
-		Color(0.38, 0.27, 0.2), Color(0.17, 0.32, 0.34),
+		Color(0.28, 0.3, 0.36), Color(0.27, 0.32, 0.38),
+		Color(0.34, 0.3, 0.25), Color(0.25, 0.32, 0.32),
 	]
 	var fog: Array[Color] = [
-		Color(0.025, 0.045, 0.10), Color(0.035, 0.075, 0.14),
-		Color(0.085, 0.05, 0.035), Color(0.025, 0.075, 0.085),
+		Color(0.045, 0.052, 0.072), Color(0.052, 0.068, 0.09),
+		Color(0.08, 0.062, 0.048), Color(0.04, 0.07, 0.072),
 	]
 	if _region_environment_tween != null and _region_environment_tween.is_running():
 		_region_environment_tween.kill()

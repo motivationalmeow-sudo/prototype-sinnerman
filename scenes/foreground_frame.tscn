@@ -1,25 +1,25 @@
 [gd_scene load_steps=7 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/placeholders/textures/ground_detailed.png" id="1"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/textures/stone_hero.png" id="1"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_frame_zone0"]
 shading_mode = 0
-albedo_color = Color(0.62, 0.7, 0.95, 1)
+albedo_color = Color(0.4, 0.41, 0.43, 1)
 albedo_texture = ExtResource("1")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_frame_zone1"]
 shading_mode = 0
-albedo_color = Color(0.86, 0.58, 0.82, 1)
+albedo_color = Color(0.43, 0.4, 0.43, 1)
 albedo_texture = ExtResource("1")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_frame_zone2"]
 shading_mode = 0
-albedo_color = Color(0.77, 0.63, 0.46, 1)
+albedo_color = Color(0.43, 0.41, 0.37, 1)
 albedo_texture = ExtResource("1")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_frame_zone3"]
 shading_mode = 0
-albedo_color = Color(0.54, 0.78, 0.69, 1)
+albedo_color = Color(0.38, 0.42, 0.4, 1)
 albedo_texture = ExtResource("1")
 
 [sub_resource type="BoxMesh" id="BoxMesh_silhouette"]
@@ -28,7 +28,7 @@ size = Vector3(1, 1, 1)
 [node name="ForegroundFrame" type="Node3D"]
 
 [node name="UpperShelf00" type="MeshInstance3D" parent="."]
-position = Vector3(5, 5.58, 4.8)
+position = Vector3(5, 5.90, 4.8)
 rotation = Vector3(0, 0, 0.012)
 scale = Vector3(8, 0.65, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone0")
@@ -36,7 +36,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth00A" type="MeshInstance3D" parent="."]
-position = Vector3(2.4, 5.32, 4.8)
+position = Vector3(2.4, 5.64, 4.8)
 rotation = Vector3(0, 0, -0.12)
 scale = Vector3(0.55, 1.5, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone0")
@@ -44,7 +44,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth00B" type="MeshInstance3D" parent="."]
-position = Vector3(7.8, 5.42, 4.8)
+position = Vector3(7.8, 5.74, 4.8)
 rotation = Vector3(0, 0, 0.14)
 scale = Vector3(0.65, 1.2, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone0")
@@ -52,7 +52,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperShelf01" type="MeshInstance3D" parent="."]
-position = Vector3(21, 5.72, 4.8)
+position = Vector3(21, 6.04, 4.8)
 rotation = Vector3(0, 0, -0.010)
 scale = Vector3(7, 0.75, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone0")
@@ -60,7 +60,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth01A" type="MeshInstance3D" parent="."]
-position = Vector3(18.8, 5.25, 4.8)
+position = Vector3(18.8, 5.57, 4.8)
 rotation = Vector3(0, 0, 0.11)
 scale = Vector3(0.7, 1.45, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone0")
@@ -68,7 +68,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth01B" type="MeshInstance3D" parent="."]
-position = Vector3(23.5, 5.38, 4.8)
+position = Vector3(23.5, 5.70, 4.8)
 rotation = Vector3(0, 0, -0.16)
 scale = Vector3(0.5, 1.3, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone0")
@@ -76,7 +76,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperShelf02" type="MeshInstance3D" parent="."]
-position = Vector3(38, 5.55, 4.8)
+position = Vector3(38, 5.87, 4.8)
 rotation = Vector3(0, 0, 0.008)
 scale = Vector3(8.5, 0.6, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone0")
@@ -84,7 +84,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth02" type="MeshInstance3D" parent="."]
-position = Vector3(35.1, 5.30, 4.8)
+position = Vector3(35.1, 5.62, 4.8)
 rotation = Vector3(0, 0, -0.13)
 scale = Vector3(0.6, 1.4, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone0")
@@ -92,7 +92,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperShelf03" type="MeshInstance3D" parent="."]
-position = Vector3(55, 5.68, 4.8)
+position = Vector3(55, 6.00, 4.8)
 rotation = Vector3(0, 0, -0.014)
 scale = Vector3(7.5, 0.75, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone1")
@@ -100,7 +100,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth03A" type="MeshInstance3D" parent="."]
-position = Vector3(52.3, 5.40, 4.8)
+position = Vector3(52.3, 5.72, 4.8)
 rotation = Vector3(0, 0, 0.1)
 scale = Vector3(0.6, 1.4, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone1")
@@ -108,7 +108,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth03B" type="MeshInstance3D" parent="."]
-position = Vector3(57.6, 5.28, 4.8)
+position = Vector3(57.6, 5.60, 4.8)
 rotation = Vector3(0, 0, -0.14)
 scale = Vector3(0.55, 1.25, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone1")
@@ -116,7 +116,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperShelf04" type="MeshInstance3D" parent="."]
-position = Vector3(72, 5.60, 4.8)
+position = Vector3(72, 5.92, 4.8)
 rotation = Vector3(0, 0, 0.011)
 scale = Vector3(8, 0.65, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone1")
@@ -124,7 +124,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth04" type="MeshInstance3D" parent="."]
-position = Vector3(75, 5.36, 4.8)
+position = Vector3(75, 5.68, 4.8)
 rotation = Vector3(0, 0, 0.13)
 scale = Vector3(0.65, 1.5, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone1")
@@ -132,7 +132,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperShelf05" type="MeshInstance3D" parent="."]
-position = Vector3(89, 5.74, 4.8)
+position = Vector3(89, 6.06, 4.8)
 rotation = Vector3(0, 0, -0.009)
 scale = Vector3(7.5, 0.75, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone2")
@@ -140,7 +140,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth05A" type="MeshInstance3D" parent="."]
-position = Vector3(86.2, 5.32, 4.8)
+position = Vector3(86.2, 5.64, 4.8)
 rotation = Vector3(0, 0, -0.14)
 scale = Vector3(0.55, 1.45, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone2")
@@ -148,7 +148,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth05B" type="MeshInstance3D" parent="."]
-position = Vector3(91.8, 5.40, 4.8)
+position = Vector3(91.8, 5.72, 4.8)
 rotation = Vector3(0, 0, 0.12)
 scale = Vector3(0.65, 1.25, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone2")
@@ -156,7 +156,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperShelf06" type="MeshInstance3D" parent="."]
-position = Vector3(106, 5.54, 4.8)
+position = Vector3(106, 5.86, 4.8)
 rotation = Vector3(0, 0, 0.014)
 scale = Vector3(8, 0.65, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone2")
@@ -164,7 +164,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth06" type="MeshInstance3D" parent="."]
-position = Vector3(102.9, 5.27, 4.8)
+position = Vector3(102.9, 5.59, 4.8)
 rotation = Vector3(0, 0, 0.1)
 scale = Vector3(0.7, 1.45, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone2")
@@ -172,7 +172,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperShelf07" type="MeshInstance3D" parent="."]
-position = Vector3(123, 5.70, 4.8)
+position = Vector3(123, 6.02, 4.8)
 rotation = Vector3(0, 0, -0.012)
 scale = Vector3(7.5, 0.75, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone2")
@@ -180,7 +180,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth07A" type="MeshInstance3D" parent="."]
-position = Vector3(120.3, 5.37, 4.8)
+position = Vector3(120.3, 5.69, 4.8)
 rotation = Vector3(0, 0, -0.13)
 scale = Vector3(0.55, 1.45, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone2")
@@ -188,7 +188,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth07B" type="MeshInstance3D" parent="."]
-position = Vector3(125.7, 5.31, 4.8)
+position = Vector3(125.7, 5.63, 4.8)
 rotation = Vector3(0, 0, 0.12)
 scale = Vector3(0.65, 1.2, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone2")
@@ -196,7 +196,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperShelf08" type="MeshInstance3D" parent="."]
-position = Vector3(140, 5.57, 4.8)
+position = Vector3(140, 5.89, 4.8)
 rotation = Vector3(0, 0, 0.009)
 scale = Vector3(8, 0.65, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone3")
@@ -204,7 +204,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth08" type="MeshInstance3D" parent="."]
-position = Vector3(143, 5.42, 4.8)
+position = Vector3(143, 5.74, 4.8)
 rotation = Vector3(0, 0, -0.14)
 scale = Vector3(0.6, 1.5, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone3")
@@ -212,7 +212,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperShelf09" type="MeshInstance3D" parent="."]
-position = Vector3(157, 5.68, 4.8)
+position = Vector3(157, 6.00, 4.8)
 rotation = Vector3(0, 0, -0.013)
 scale = Vector3(7.5, 0.75, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone3")
@@ -220,7 +220,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth09A" type="MeshInstance3D" parent="."]
-position = Vector3(154.3, 5.30, 4.8)
+position = Vector3(154.3, 5.62, 4.8)
 rotation = Vector3(0, 0, 0.14)
 scale = Vector3(0.6, 1.45, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone3")
@@ -228,7 +228,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperTooth09B" type="MeshInstance3D" parent="."]
-position = Vector3(159.7, 5.39, 4.8)
+position = Vector3(159.7, 5.71, 4.8)
 rotation = Vector3(0, 0, -0.1)
 scale = Vector3(0.55, 1.3, 0.9)
 material_override = SubResource("StandardMaterial3D_frame_zone3")
@@ -388,7 +388,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperChip00" type="MeshInstance3D" parent="."]
-position = Vector3(10, 4.75, 4.8)
+position = Vector3(10, 5.07, 4.8)
 rotation = Vector3(0, 0, -0.18)
 scale = Vector3(0.45, 0.85, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone0")
@@ -396,7 +396,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperChip01" type="MeshInstance3D" parent="."]
-position = Vector3(31, 4.75, 4.8)
+position = Vector3(31, 5.07, 4.8)
 rotation = Vector3(0, 0, 0.16)
 scale = Vector3(0.45, 0.85, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone0")
@@ -404,7 +404,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperChip02" type="MeshInstance3D" parent="."]
-position = Vector3(64, 4.75, 4.8)
+position = Vector3(64, 5.07, 4.8)
 rotation = Vector3(0, 0, -0.2)
 scale = Vector3(0.45, 0.85, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone1")
@@ -412,7 +412,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperChip03" type="MeshInstance3D" parent="."]
-position = Vector3(98, 4.75, 4.8)
+position = Vector3(98, 5.07, 4.8)
 rotation = Vector3(0, 0, 0.18)
 scale = Vector3(0.45, 0.85, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone2")
@@ -420,7 +420,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperChip04" type="MeshInstance3D" parent="."]
-position = Vector3(135, 4.75, 4.8)
+position = Vector3(135, 5.07, 4.8)
 rotation = Vector3(0, 0, -0.16)
 scale = Vector3(0.45, 0.85, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone3")
@@ -428,7 +428,7 @@ mesh = SubResource("BoxMesh_silhouette")
 cast_shadow = 0
 
 [node name="UpperChip05" type="MeshInstance3D" parent="."]
-position = Vector3(163, 4.75, 4.8)
+position = Vector3(163, 5.07, 4.8)
 rotation = Vector3(0, 0, 0.2)
 scale = Vector3(0.45, 0.85, 0.8)
 material_override = SubResource("StandardMaterial3D_frame_zone3")
