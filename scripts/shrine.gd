@@ -35,6 +35,8 @@ signal purchase_requested(kind: int, cost: int)
 signal armed
 enum Purchase { MEND, SHARPEN }
 
+const AMBIENT_MOTE_SCRIPT := preload("res://scripts/ambient_mote.gd")
+
 const COST_MEND: int = 3
 const COST_SHARPEN: int = 6
 
@@ -58,6 +60,23 @@ func _ready() -> void:
 	# for. Proximity is polled in _process and only ever arms an altar.
 	_dress_counter(mend_altar, Color(0.34, 0.48, 0.37))
 	_dress_counter(sharpen_altar, Color(0.6, 0.43, 0.28))
+	_add_shrine_motes(mend_altar, Color(0.38, 0.48, 0.36), 0.0)
+	_add_shrine_motes(sharpen_altar, Color(0.58, 0.43, 0.3), 1.4)
+
+
+func _add_shrine_motes(altar: Node3D, tint: Color, phase: float) -> void:
+	## Sparse low-energy motes lend the shrine a little depth without turning it
+	## into a bright particle display. AmbientMote respects reduced-motion mode.
+	for index in 2:
+		var mote := AMBIENT_MOTE_SCRIPT.new() as AmbientMote
+		mote.name = "ShrineMote_%d" % index
+		mote.tint = tint.darkened(0.08)
+		mote.mote_size = 0.6
+		mote.drift_rate = 0.1
+		mote.pulse_rate = 0.75
+		mote.phase = phase + float(index) * 2.1
+		mote.position = Vector3(-0.58 + float(index) * 1.16, 1.45 + float(index % 2) * 0.42, -0.28)
+		altar.add_child(mote)
 
 
 func _dress_counter(altar: Node3D, accent: Color) -> void:
@@ -92,6 +111,24 @@ func _dress_counter(altar: Node3D, accent: Color) -> void:
 	gem.position = Vector3(0.0, 0.57, 0.47)
 	gem.rotation.z = PI * 0.25
 	altar.add_child(gem)
+	# A tiny engraved mark makes the choice legible on the counter itself:
+	# cross-lines for mending, a slanted blade for sharpening.
+	var mark := MeshInstance3D.new()
+	var mark_mesh := BoxMesh.new()
+	mark_mesh.size = Vector3(0.25, 0.035, 0.018) if altar == mend_altar else Vector3(0.31, 0.035, 0.018)
+	mark.mesh = mark_mesh
+	mark.material_override = brass
+	mark.position = Vector3(0.0, 0.57, 0.493)
+	mark.rotation.z = 0.0 if altar == mend_altar else -0.48
+	altar.add_child(mark)
+	if altar == mend_altar:
+		var crossbar := MeshInstance3D.new()
+		var cross_mesh := BoxMesh.new()
+		cross_mesh.size = Vector3(0.035, 0.2, 0.018)
+		crossbar.mesh = cross_mesh
+		crossbar.material_override = brass
+		crossbar.position = Vector3(0.0, 0.57, 0.494)
+		altar.add_child(crossbar)
 	for side in [-1.0, 1.0]:
 		for level in [0.37, 0.77]:
 			var rivet := MeshInstance3D.new()
@@ -138,6 +175,56 @@ func _dress_counter(altar: Node3D, accent: Color) -> void:
 		hanger.material_override = dark_inlay
 		hanger.position = Vector3(side * 1.02, 2.05, 0.34)
 		altar.add_child(hanger)
+	# Rope lashings and a few dark chisel cuts break up the plain stall posts.
+	# These are shallow visual overlays; the altar areas and collision stay put.
+	for side in [-1.0, 1.0]:
+		for band_y in [1.12, 1.82]:
+			var lashing := MeshInstance3D.new()
+			var lashing_mesh := BoxMesh.new()
+			lashing_mesh.size = Vector3(0.23, 0.055, 0.24)
+			lashing.mesh = lashing_mesh
+			lashing.material_override = dark_inlay
+			lashing.position = Vector3(side * 0.85, band_y, -0.42)
+			altar.add_child(lashing)
+		for cut_index in 2:
+			var cut := MeshInstance3D.new()
+			var cut_mesh := BoxMesh.new()
+			cut_mesh.size = Vector3(0.025, 0.18, 0.018)
+			cut.mesh = cut_mesh
+			cut.material_override = dark_inlay
+			cut.position = Vector3(side * 0.85 + (0.045 if cut_index == 0 else -0.045), 1.48, -0.515)
+			cut.rotation.z = 0.12 if cut_index == 0 else -0.1
+			altar.add_child(cut)
+	# A folded, stained cloth and a small tool make the counter feel used.
+	var folded_cloth := MeshInstance3D.new()
+	var cloth_mesh := BoxMesh.new()
+	cloth_mesh.size = Vector3(0.32, 0.045, 0.22)
+	folded_cloth.mesh = cloth_mesh
+	var cloth_material := StandardMaterial3D.new()
+	cloth_material.albedo_color = accent.darkened(0.42).lerp(Color(0.28, 0.25, 0.21), 0.38)
+	cloth_material.roughness = 1.0
+	folded_cloth.material_override = cloth_material
+	folded_cloth.position = Vector3(-0.55, 1.03, 0.16)
+	altar.add_child(folded_cloth)
+	var tool := MeshInstance3D.new()
+	var tool_mesh := BoxMesh.new()
+	tool_mesh.size = Vector3(0.42, 0.035, 0.055)
+	tool.mesh = tool_mesh
+	tool.material_override = brass
+	tool.position = Vector3(0.47, 1.04, 0.19)
+	tool.rotation.y = -0.18
+	altar.add_child(tool)
+	var tool_grip := MeshInstance3D.new()
+	var grip_mesh := CylinderMesh.new()
+	grip_mesh.top_radius = 0.025
+	grip_mesh.bottom_radius = 0.035
+	grip_mesh.height = 0.22
+	grip_mesh.radial_segments = 6
+	tool_grip.mesh = grip_mesh
+	tool_grip.material_override = dark_inlay
+	tool_grip.position = Vector3(0.58, 1.04, 0.2)
+	tool_grip.rotation.z = PI * 0.5
+	altar.add_child(tool_grip)
 
 
 func reset() -> void:

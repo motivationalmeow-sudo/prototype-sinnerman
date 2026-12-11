@@ -32,7 +32,7 @@ pixel_size = 0.006
 alpha_cut = 0
 billboard = 0
 axis = 1
-modulate = Color(0.35, 0.7, 1, 0.22)
+modulate = Color(0.4, 0.62, 0.68, 0.18)
 
 [node name="Halo" type="OmniLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)

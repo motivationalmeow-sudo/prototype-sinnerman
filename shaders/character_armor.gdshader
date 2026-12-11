@@ -51,6 +51,17 @@ void fragment() {
 	float blade_tone = smoothstep(0.24, 0.46, shade) * (1.0 - smoothstep(0.82, 0.94, shade));
 	color = mix(color, vec3(0.34, 0.7, 0.96), blade_area * blade_tone * sharpness * 0.72);
 
+	// A restrained warm inner rim separates the player from dark stalls and
+	// scenery. It stays inside the source alpha, so frame layouts and collision
+	// are unaffected and no outline geometry can disturb sprite sorting.
+	vec2 texel = 1.0 / vec2(textureSize(sprite_texture, 0));
+	float neighbor_alpha = min(
+		min(texture(sprite_texture, UV + vec2(texel.x, 0.0)).a,
+			texture(sprite_texture, UV - vec2(texel.x, 0.0)).a),
+		min(texture(sprite_texture, UV + vec2(0.0, texel.y)).a,
+			texture(sprite_texture, UV - vec2(0.0, texel.y)).a));
+	float silhouette_edge = 1.0 - smoothstep(0.02, 0.88, neighbor_alpha);
+	color = mix(color, vec3(0.48, 0.39, 0.27), silhouette_edge * 0.22);
 	// Low-amplitude woven grain; avoids shimmer on the alpha edge.
 	float weave = sin(x * 210.0) * sin(v * 170.0) * 0.018;
 	color = clamp(color + weave, vec3(0.0), vec3(1.0));
