@@ -94,7 +94,12 @@ const GUIDE_LIGHT_SCRIPT := preload("res://scripts/guide_light.gd")
 const STORY_REMNANT_SCRIPT := preload("res://scripts/story_remnant.gd")
 const BANNER_SWAY_SCRIPT := preload("res://scripts/banner_sway.gd")
 const FOG_BANK_SCRIPT := preload("res://scripts/fog_bank.gd")
-const DETAILED_STONE_TEXTURE := preload("res://assets/placeholders/textures/ground_detailed.png")
+const REGION_STONE_TEXTURES: Array[Texture2D] = [
+	preload("res://assets/placeholders/textures/stone_hero.png"),
+	preload("res://assets/placeholders/textures/stone_frost.png"),
+	preload("res://assets/placeholders/textures/stone_ash.png"),
+	preload("res://assets/placeholders/textures/stone_drowned.png"),
+]
 
 ## Kill planes: falling past these Y values counts as a fall.
 const FALL_Y: float = -1.25
@@ -166,6 +171,11 @@ func _detail_placed_landmarks() -> void:
 			continue
 		var center := pillar.position
 		var zone := zone_at(center.x)
+		var landmark_material := pillar.material_override as StandardMaterial3D
+		if landmark_material != null:
+			landmark_material = landmark_material.duplicate() as StandardMaterial3D
+			landmark_material.albedo_texture = REGION_STONE_TEXTURES[zone]
+			pillar.material_override = landmark_material
 		var masonry_trim := trim_material.duplicate() as StandardMaterial3D
 		masonry_trim.albedo_color = zone_trims[zone]
 		masonry_trim.emission = zone_trims[zone] * 0.22
@@ -283,6 +293,7 @@ func _build_region_landmarks() -> void:
 	for zone in 4:
 		var landmark := Node3D.new()
 		landmark.name = "RegionLandmark_%d" % zone
+		landmark.set_meta("region_zone", zone)
 		landmark.position = Vector3(zone_start(zone) + 21.0, 0.0, -1.8)
 		add_child(landmark)
 		var primary := colors[zone]
@@ -303,10 +314,126 @@ func _build_region_landmarks() -> void:
 			3:
 				_add_region_piece(landmark, _pillar_mesh(0.34, 4.6), primary, Vector3(-1.2, 2.3, 0))
 				_add_region_piece(landmark, _pillar_mesh(0.34, 4.6), primary, Vector3(1.2, 2.3, 0))
-				_add_region_piece(landmark, _beam_mesh(2.7, 0.28), primary.lightened(0.16), Vector3(0.0, 4.35, 0))
+				# Broad battered feet and narrow impost blocks make the opening
+				# read as a supported stone arch, not two freestanding cylinders.
+				for side in [-1.0, 1.0]:
+					_add_region_piece(landmark, _beam_mesh(0.88, 0.3), primary.darkened(0.16), Vector3(side * 1.2, 0.16, 0.02))
+					_add_region_piece(landmark, _beam_mesh(0.7, 0.18), primary.lightened(0.08), Vector3(side * 1.2, 4.44, 0.015))
+				# A broken pointed crown replaces the single flat lintel: the two
+				# sloped stones meet at a chipped keystone, giving the drowned arch
+				# a silhouette that reads as architecture rather than a blue box.
+				_add_region_piece(landmark, _beam_mesh(1.72, 0.24), primary.lightened(0.12), Vector3(-0.62, 4.68, 0), 0.28)
+				_add_region_piece(landmark, _beam_mesh(1.72, 0.24), primary.lightened(0.12), Vector3(0.62, 4.68, 0), -0.28)
+				_add_region_piece(landmark, _beam_mesh(0.34, 0.34), primary.lightened(0.2), Vector3(0.0, 4.91, 0.02), PI * 0.25)
+				# A narrow dark split on one crown stone breaks the otherwise
+				# too-perfect symmetry of the restored-looking peak.
+				_add_region_piece(landmark, _beam_mesh(0.28, 0.035), primary.darkened(0.38), Vector3(0.67, 4.82, 0.27), -0.28)
+		_build_landmark_vignette(landmark, zone, primary)
 		if zone == 0 or zone == 2:
 			_add_ambient_debris(landmark, primary)
 			_build_broken_statue(landmark, primary, zone)
+
+
+func _build_landmark_vignette(parent: Node3D, zone: int, tint: Color) -> void:
+	## One small, distinct story silhouette per region, set behind the main
+	## landmark so it enriches the skyline without competing with the play lane.
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = tint.darkened(0.18).lerp(Color(0.25, 0.26, 0.26), 0.28)
+	stone.albedo_texture = REGION_STONE_TEXTURES[zone]
+	stone.roughness = 0.96
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = tint.darkened(0.36).lerp(Color(0.31, 0.27, 0.2), 0.45)
+	metal.metallic = 0.42
+	metal.roughness = 0.82
+	match zone:
+		0:
+			# A broken aqueduct span sits on two squat pylons; one end has fallen.
+			for side in [-1.0, 1.0]:
+				var pier := CylinderMesh.new()
+				pier.top_radius = 0.2
+				pier.bottom_radius = 0.29
+				pier.height = 2.7 if side < 0.0 else 2.1
+				pier.radial_segments = 7
+				_add_landmark_detail(parent, pier, stone, Vector3(-4.2 + side * 1.05, pier.height * 0.5, -0.45))
+			var span := BoxMesh.new()
+			span.size = Vector3(2.05, 0.25, 0.34)
+			_add_landmark_detail(parent, span, stone, Vector3(-4.15, 2.55, -0.45))
+			var fallen := BoxMesh.new()
+			fallen.size = Vector3(0.95, 0.18, 0.32)
+			var fallen_piece := MeshInstance3D.new()
+			fallen_piece.mesh = fallen
+			fallen_piece.material_override = stone
+			fallen_piece.position = Vector3(-5.55, 1.05, -0.38)
+			fallen_piece.rotation.z = -0.38
+			fallen_piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(fallen_piece)
+		1:
+			# A broken observatory instrument: a tilted ring and short radial arms.
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.78
+			ring.outer_radius = 0.88
+			var instrument := MeshInstance3D.new()
+			instrument.mesh = ring
+			instrument.material_override = metal
+			instrument.position = Vector3(2.9, 2.7, -0.38)
+			instrument.rotation = Vector3(PI * 0.5, 0.18, 0.12)
+			instrument.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(instrument)
+			for arm_index in 3:
+				var arm := BoxMesh.new()
+				arm.size = Vector3(1.55, 0.045, 0.055)
+				var spoke := MeshInstance3D.new()
+				spoke.mesh = arm
+				spoke.material_override = metal
+				spoke.position = instrument.position
+				spoke.rotation.z = float(arm_index) * PI / 3.0 - 0.35
+				spoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				parent.add_child(spoke)
+			var hub := SphereMesh.new()
+			hub.radius = 0.13
+			hub.height = 0.26
+			_add_landmark_detail(parent, hub, metal, instrument.position)
+		2:
+			# A half-collapsed desert gateway lies low against the skyline, with
+			# its lintel slumped into the sand rather than standing pristine.
+			var post := BoxMesh.new()
+			post.size = Vector3(0.32, 2.35, 0.28)
+			_add_landmark_detail(parent, post, stone, Vector3(-3.7, 1.15, -0.42))
+			var leaning := BoxMesh.new()
+			leaning.size = Vector3(0.3, 1.85, 0.28)
+			var lean_piece := MeshInstance3D.new()
+			lean_piece.mesh = leaning
+			lean_piece.material_override = stone
+			lean_piece.position = Vector3(-1.65, 0.88, -0.4)
+			lean_piece.rotation.z = -0.22
+			lean_piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(lean_piece)
+			var lintel := BoxMesh.new()
+			lintel.size = Vector3(2.2, 0.22, 0.31)
+			var lintel_piece := MeshInstance3D.new()
+			lintel_piece.mesh = lintel
+			lintel_piece.material_override = stone
+			lintel_piece.position = Vector3(-2.55, 2.25, -0.4)
+			lintel_piece.rotation.z = -0.24
+			lintel_piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(lintel_piece)
+		3:
+			# A tarnished bell hangs in the drowned arch as a quiet remnant of use.
+			var chain := CylinderMesh.new()
+			chain.top_radius = 0.022
+			chain.bottom_radius = 0.022
+			chain.height = 0.82
+			_add_landmark_detail(parent, chain, metal, Vector3(0.0, 3.52, -0.36))
+			var bell := CylinderMesh.new()
+			bell.top_radius = 0.12
+			bell.bottom_radius = 0.3
+			bell.height = 0.44
+			bell.radial_segments = 9
+			_add_landmark_detail(parent, bell, metal, Vector3(0.0, 2.92, -0.34))
+			var clapper := SphereMesh.new()
+			clapper.radius = 0.08
+			clapper.height = 0.16
+			_add_landmark_detail(parent, clapper, metal, Vector3(0.0, 2.62, -0.33))
 
 
 func _build_broken_statue(parent: Node3D, tint: Color, zone: int) -> void:
@@ -402,10 +529,28 @@ func _build_hanging_banner(parent: Node3D, tint: Color, zone: int) -> void:
 	panel_mesh.size = Vector3(0.78, 0.82, 0.035)
 	panel.mesh = panel_mesh
 	var fabric := StandardMaterial3D.new()
-	fabric.albedo_color = tint.lightened(0.14)
+	# Keep the cloth weathered and low-chroma; bright, clean pennants made
+	# the ruins feel celebratory instead of abandoned.
+	var worn_cloth := tint.darkened(0.12).lerp(Color(0.31, 0.29, 0.26), 0.32)
+	fabric.albedo_color = worn_cloth
 	fabric.roughness = 1.0
 	panel.material_override = fabric
 	cloth.add_child(panel)
+	var fray_material := StandardMaterial3D.new()
+	fray_material.albedo_color = worn_cloth.darkened(0.24)
+	fray_material.roughness = 1.0
+	for fray_index in 3:
+		var torn_strip := MeshInstance3D.new()
+		var torn_mesh := BoxMesh.new()
+		var strip_width := 0.17
+		var strip_height := [0.18, 0.31, 0.22][fray_index]
+		torn_mesh.size = Vector3(strip_width, strip_height, 0.012)
+		torn_strip.mesh = torn_mesh
+		torn_strip.material_override = fray_material
+		torn_strip.position = Vector3(-0.25 + float(fray_index) * 0.25,
+			-0.41 - strip_height * 0.42, 0.026)
+		torn_strip.rotation.z = [-0.12, 0.08, -0.16][fray_index]
+		cloth.add_child(torn_strip)
 	for stripe_index in 2:
 		var stripe := MeshInstance3D.new()
 		var stripe_mesh := BoxMesh.new()
@@ -477,6 +622,18 @@ func _build_platform_masonry() -> void:
 	band_material.emission_enabled = true
 	band_material.emission = Color(0.012, 0.028, 0.07)
 	band_material.emission_energy_multiplier = 0.3
+	var raised_stone_colors: Array[Color] = [
+		Color(0.14, 0.15, 0.16), Color(0.12, 0.16, 0.18),
+		Color(0.18, 0.15, 0.12), Color(0.11, 0.16, 0.15),
+	]
+	var raised_stone_materials: Array[StandardMaterial3D] = []
+	for region in 4:
+		var stone_color := raised_stone_colors[region]
+		var regional_stone := band_material.duplicate() as StandardMaterial3D
+		regional_stone.albedo_color = stone_color
+		regional_stone.albedo_texture = REGION_STONE_TEXTURES[region]
+		regional_stone.emission = stone_color * 0.09
+		raised_stone_materials.append(regional_stone)
 	for span in _spans:
 		var x0 := float(span["x0"])
 		var x1 := float(span["x1"])
@@ -507,6 +664,42 @@ func _build_platform_masonry() -> void:
 				inset.material_override = band_material
 				inset.position = Vector3(lerpf(x0, x1, t), top - 0.38, center_z + 0.025)
 				add_child(inset)
+			# Break the perfectly square platform corners with small angled
+			# scars on the exposed face. These remain shallow visual overlays.
+			for chip_index in 2:
+				var chip := MeshInstance3D.new()
+				chip.name = "WornPlatformCorner"
+				var chip_mesh := BoxMesh.new()
+				chip_mesh.size = Vector3(0.34, 0.16, 0.024)
+				chip.mesh = chip_mesh
+				chip.material_override = joint_material
+				var side := -1.0 if chip_index == 0 else 1.0
+				chip.position = Vector3((x0 + x1) * 0.5 + side * (width * 0.5 - 0.24), top - 0.2, center_z + 0.028)
+				chip.rotation.z = side * 0.42
+				chip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(chip)
+			# Stagger shallow projecting stones across two courses so the
+			# facade reads as laid masonry, not an engraved square grid.
+			for course_index in 2:
+				var blocks_in_course := 2 if course_index == 0 else 3
+				for block_index in blocks_in_course:
+					var face_stone := MeshInstance3D.new()
+					face_stone.name = "RaisedMasonryCourse"
+					var face_mesh := BoxMesh.new()
+					var width_factor := 0.9 if (block_index + course_index) % 2 == 0 else 1.08
+					var block_width := minf(1.05, width / float(blocks_in_course) * 0.62) * width_factor
+					face_mesh.size = Vector3(block_width, 0.16, 0.045)
+					face_stone.mesh = face_mesh
+					var platform_zone := zone_at((x0 + x1) * 0.5)
+					face_stone.material_override = band_material if (block_index + course_index) % 2 == 0 else raised_stone_materials[platform_zone]
+					var fraction := (float(block_index) + 0.5) / float(blocks_in_course)
+					if course_index == 1:
+						fraction += 0.025
+					var course_y := top - (0.68 if course_index == 0 else 0.88)
+					face_stone.position = Vector3(lerpf(x0, x1, fraction), course_y, center_z + 0.04)
+					face_stone.rotation.z = -0.018 if (block_index + course_index) % 2 == 0 else 0.018
+					face_stone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					add_child(face_stone)
 
 
 func _add_facade_piece(material: Material, at: Vector3, dimensions: Vector3) -> void:
@@ -616,27 +809,33 @@ func _build_arena_runes() -> void:
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.emission_enabled = true
 	material.emission = Color(0.025, 0.09, 0.14)
+	var arena_tints: Array[Color] = [Color(0.26, 0.56, 0.82), Color(0.33, 0.68, 0.78), Color(0.78, 0.43, 0.22)]
 	for arena_index in 3:
+		var arena_material := material.duplicate() as StandardMaterial3D
+		arena_material.albedo_color = Color(arena_tints[arena_index], 0.38)
+		arena_material.emission = arena_tints[arena_index] * 0.22
 		var x := 37.5 + float(arena_index) * 40.0
 		var ring := MeshInstance3D.new()
 		ring.name = "ArenaRuneRing_%02d" % arena_index
 		ring.add_to_group("arena_marks")
 		ring.set_meta("arena_index", arena_index)
+		var ring_radius := [3.12, 3.3, 3.42][arena_index]
 		var torus := TorusMesh.new()
-		torus.inner_radius = 3.25
-		torus.outer_radius = 3.29
+		torus.inner_radius = ring_radius
+		torus.outer_radius = ring_radius + 0.045
 		ring.mesh = torus
-		ring.material_override = material
+		ring.material_override = arena_material
 		ring.position = Vector3(x, ground_height_at(x) + 0.022, 0.45)
 		add_child(ring)
-		for rune_index in 4:
+		var mark_count := [3, 5, 4][arena_index]
+		for rune_index in mark_count:
 			var rune := MeshInstance3D.new()
 			var mark := BoxMesh.new()
-			mark.size = Vector3(0.22, 0.014, 0.055)
+			mark.size = Vector3(0.18 + float(arena_index % 2) * 0.035, 0.014, 0.05)
 			rune.mesh = mark
-			rune.material_override = material
-			var angle := TAU * float(rune_index) / 4.0
-			rune.position = Vector3(x + cos(angle) * 3.0,
+			rune.material_override = arena_material
+			var angle := TAU * float(rune_index) / float(mark_count)
+			rune.position = Vector3(x + cos(angle) * (ring_radius - 0.24),
 				ground_height_at(x) + 0.032, 0.45 + sin(angle) * 0.8)
 			rune.rotation.y = angle
 			add_child(rune)
@@ -869,24 +1068,28 @@ func _beam_mesh(width: float, height: float) -> BoxMesh:
 	return mesh
 
 
-func _add_region_piece(parent: Node3D, mesh: PrimitiveMesh, color: Color, at: Vector3) -> void:
+func _add_region_piece(parent: Node3D, mesh: PrimitiveMesh, color: Color,
+		at: Vector3, tilt: float = 0.0) -> void:
 	var piece := MeshInstance3D.new()
 	piece.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.88
-	material.emission_enabled = true
-	material.emission = color * 0.08
+	var region_piece_material := StandardMaterial3D.new()
+	region_piece_material.albedo_color = color
+	region_piece_material.roughness = 0.88
+	region_piece_material.emission_enabled = true
+	region_piece_material.emission = color * 0.08
 	if mesh is BoxMesh or mesh is CylinderMesh:
-		# Give the broad architecture a masonry surface instead of large fields
-		# of flat saturated color. Crystals keep their own clean material.
-		material.albedo_color = color.lightened(0.14)
-		material.albedo_texture = DETAILED_STONE_TEXTURE
-		material.emission = color * 0.045
+		# Give the broad architecture a subdued masonry surface instead of
+		# large fields of flat saturated color. Crystals keep their own material.
+		var weathered_stone := color.darkened(0.1).lerp(Color(0.27, 0.29, 0.3), 0.35)
+		region_piece_material.albedo_color = weathered_stone
+		var texture_zone := clampi(int(parent.get_meta("region_zone", 0)), 0, 3)
+		region_piece_material.albedo_texture = REGION_STONE_TEXTURES[texture_zone]
+		region_piece_material.emission = weathered_stone * 0.025
 	if mesh is CylinderMesh:
 		# Facet the columns, then dress them as cut-stone ruin supports.
-	piece.material_override = material
+	piece.material_override = region_piece_material
 	piece.position = at
+	piece.rotation.z = tilt
 	parent.add_child(piece)
 	if mesh is CylinderMesh:
 		var pillar_mesh := mesh as CylinderMesh
@@ -921,9 +1124,11 @@ func _build_props() -> void:
 		var region := zone_at((x0 + x1) * 0.5)
 		match prop.kind:
 			InteractiveProp.Kind.GRASS:
-				prop.tint = [Color(0.27, 0.55, 0.33), Color(0.42, 0.64, 0.67), Color(0.63, 0.52, 0.27), Color(0.27, 0.57, 0.53)][region]
+				prop.tint = [Color(0.24, 0.37, 0.27), Color(0.3, 0.43, 0.45), Color(0.43, 0.37, 0.23), Color(0.22, 0.39, 0.35)][region]
 			InteractiveProp.Kind.FLOWER:
-				prop.tint = [Color(0.78, 0.39, 0.58), Color(0.67, 0.78, 0.87), Color(0.94, 0.56, 0.24), Color(0.65, 0.43, 0.82)][region]
+				# Faded, dusk-muted blooms keep the remains of life from reading
+				# as cheerful garden dressing in the ruined corridor.
+				prop.tint = [Color(0.43, 0.27, 0.37), Color(0.43, 0.52, 0.56), Color(0.57, 0.39, 0.23), Color(0.39, 0.34, 0.49)][region]
 			InteractiveProp.Kind.RUBBLE:
 				prop.tint = [Color(0.43, 0.48, 0.53), Color(0.48, 0.59, 0.68), Color(0.6, 0.43, 0.29), Color(0.35, 0.51, 0.5)][region]
 			InteractiveProp.Kind.SHIELD:

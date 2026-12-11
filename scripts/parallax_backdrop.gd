@@ -53,22 +53,35 @@ func _build_distant_skyline() -> void:
 	window_mat.emission = Color(0.035, 0.14, 0.48)
 	window_mat.emission_energy_multiplier = 0.65
 	var towers: Array[float] = [5.0, 16.5, 29.0, 42.5, 57.0, 70.5, 84.0, 98.0, 113.5, 127.0, 143.0, 158.5]
+	var region_tints: Array[Color] = [
+		Color(0.68, 0.78, 1.0), Color(0.58, 0.86, 1.0),
+		Color(1.0, 0.72, 0.48), Color(0.52, 0.92, 0.84),
+	]
 	for index in towers.size():
 		var x: float = towers[index]
+		var zone := mini(3, floori(x / 42.0))
+		var local_stone := stone.duplicate() as StandardMaterial3D
+		local_stone.albedo_color = stone.albedo_color * region_tints[zone]
+		var local_edge := edge.duplicate() as StandardMaterial3D
+		local_edge.albedo_color = edge.albedo_color * region_tints[zone]
+		local_edge.emission = edge.emission * region_tints[zone]
+		var local_window := window_mat.duplicate() as StandardMaterial3D
+		local_window.albedo_color = window_mat.albedo_color * region_tints[zone]
+		local_window.emission = window_mat.emission * region_tints[zone]
 		var height := 3.2 + float((index * 7) % 6) * 0.62
 		var width := 1.8 + float(index % 3) * 0.55
-		_add_skyline_box(skyline, stone, Vector3(x, 5.5 + height * 0.5, 0.0), Vector3(width, height, 1.0))
+		_add_skyline_box(skyline, local_stone, Vector3(x, 5.5 + height * 0.5, 0.0), Vector3(width, height, 1.0))
 		# Broken shoulders and narrow edge caps turn the plain silhouette into ruins.
 		if index % 2 == 0:
-			_add_skyline_box(skyline, stone, Vector3(x - width * 0.37, 5.5 + height + 0.48, 0.0), Vector3(width * 0.28, 0.95, 1.0))
-		_add_skyline_box(skyline, edge, Vector3(x, 5.5 + height, 0.52), Vector3(width * 0.92, 0.07, 0.035))
+			_add_skyline_box(skyline, local_stone, Vector3(x - width * 0.37, 5.5 + height + 0.48, 0.0), Vector3(width * 0.28, 0.95, 1.0))
+		_add_skyline_box(skyline, local_edge, Vector3(x, 5.5 + height, 0.52), Vector3(width * 0.92, 0.07, 0.035))
 		if index % 3 == 1:
-			_add_skyline_box(skyline, window_mat, Vector3(x + width * 0.12, 6.45 + height * 0.34, 0.56), Vector3(0.11, 0.28, 0.025))
+			_add_skyline_box(skyline, local_window, Vector3(x + width * 0.12, 6.45 + height * 0.34, 0.56), Vector3(0.11, 0.28, 0.025))
 		# A lower broken wall connects some towers into a distant fortress line.
 		if index < towers.size() - 1 and index % 2 == 0:
 			var next_x: float = towers[index + 1]
 			var span := next_x - x
-			_add_skyline_box(skyline, stone, Vector3((x + next_x) * 0.5, 6.05, 0.0), Vector3(span * 0.72, 1.1, 0.8))
+			_add_skyline_box(skyline, local_stone, Vector3((x + next_x) * 0.5, 6.05, 0.0), Vector3(span * 0.72, 1.1, 0.8))
 
 
 func _add_skyline_box(parent: Node3D, material: Material, at: Vector3, dimensions: Vector3) -> void:

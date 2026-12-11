@@ -157,10 +157,10 @@ func _save_visual_settings() -> void:
 func _apply_visual_settings() -> void:
 	if _health_label != null:
 		var hearts_visible := _health_label.text.count("♥")
-		if reduced_flashes:
+		if reduced_flashes or reduced_motion:
 			if _low_health_tween != null and _low_health_tween.is_running():
 				_low_health_tween.kill()
-			_health_label.modulate = Color(0.92, 0.52, 0.54, 1.0) if hearts_visible <= 1 else Color(0.86, 0.59, 0.59, 1.0)
+			_health_label.modulate = Color(1.0, 0.34, 0.38, 1.0) if hearts_visible <= 1 else Color(0.86, 0.59, 0.59, 1.0)
 		elif hearts_visible <= 1:
 			set_health(hearts_visible, 3)
 	var current_scene := get_tree().current_scene
@@ -181,8 +181,13 @@ func set_health(current: int, _maximum: int) -> void:
 	for i in 3:
 		hearts += "♥" if i < current else "♡"
 	_health_label.text = hearts
-	if current <= 1 and not reduced_flashes:
-		if _low_health_tween == null or not _low_health_tween.is_running():
+	if current <= 1:
+		if reduced_flashes or reduced_motion:
+			if _low_health_tween != null and _low_health_tween.is_running():
+				_low_health_tween.kill()
+			# Keep the warning legible without animation for either accessibility mode.
+			_health_label.modulate = Color(1.0, 0.34, 0.38, 1.0)
+		elif _low_health_tween == null or not _low_health_tween.is_running():
 			_low_health_tween = create_tween().set_loops()
 			_low_health_tween.tween_property(_health_label, "modulate", Color(1.0, 0.24, 0.28, 1.0), 0.34).set_trans(Tween.TRANS_SINE)
 			_low_health_tween.tween_property(_health_label, "modulate", Color(0.72, 0.18, 0.22, 1.0), 0.34).set_trans(Tween.TRANS_SINE)
