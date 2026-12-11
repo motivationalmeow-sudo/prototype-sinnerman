@@ -56,8 +56,8 @@ var _time: float = 0.0
 func _ready() -> void:
 	# body_entered is GONE on purpose: it bought things the player never asked
 	# for. Proximity is polled in _process and only ever arms an altar.
-	_dress_counter(mend_altar, Color(0.42, 0.9, 0.57))
-	_dress_counter(sharpen_altar, Color(1.0, 0.65, 0.25))
+	_dress_counter(mend_altar, Color(0.34, 0.48, 0.37))
+	_dress_counter(sharpen_altar, Color(0.6, 0.43, 0.28))
 
 
 func _dress_counter(altar: Node3D, accent: Color) -> void:
@@ -221,10 +221,10 @@ func _refresh_visual() -> void:
 	## The armed altar leads with the key, so what E will do is never a guess.
 	var live: bool = available
 	_set_altar(mend_light, mend_prompt, live, _armed == Purchase.MEND,
-		"MEND  %d souls" % COST_MEND, Color(0.4, 0.64, 0.47))
+		"MEND · %d souls" % COST_MEND, Color(0.34, 0.46, 0.36))
 	_set_altar(sharpen_light, sharpen_prompt, live,
 		_armed == Purchase.SHARPEN,
-		"SHARPEN  %d souls" % COST_SHARPEN, Color(0.72, 0.5, 0.3))
+		"SHARPEN · %d souls" % COST_SHARPEN, Color(0.52, 0.4, 0.29))
 
 
 func _set_altar(light: OmniLight3D, prompt: Label3D, live: bool,
@@ -235,7 +235,7 @@ func _set_altar(light: OmniLight3D, prompt: Label3D, live: bool,
 	## already fixed once with a shadowed `hit`.
 	if light != null:
 		light.light_color = tint
-		light.light_energy = 0.55 if live else 0.0
+		light.light_energy = 0.38 if live else 0.0
 	if prompt == null:
 		return
 	if not live:
@@ -255,7 +255,7 @@ func _process(delta: float) -> void:
 	if not available:
 		return
 	_time += delta
-	var pulse: float = 0.55 + sin(_time * 2.2) * 0.1
+	var pulse: float = 0.34 + sin(_time * 2.2) * 0.055
 	if mend_light != null:
 		mend_light.light_energy = pulse
 	if sharpen_light != null:
