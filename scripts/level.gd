@@ -1085,8 +1085,6 @@ func _add_region_piece(parent: Node3D, mesh: PrimitiveMesh, color: Color,
 		var texture_zone := clampi(int(parent.get_meta("region_zone", 0)), 0, 3)
 		region_piece_material.albedo_texture = REGION_STONE_TEXTURES[texture_zone]
 		region_piece_material.emission = weathered_stone * 0.025
-	if mesh is CylinderMesh:
-		# Facet the columns, then dress them as cut-stone ruin supports.
 	piece.material_override = region_piece_material
 	piece.position = at
 	piece.rotation.z = tilt
