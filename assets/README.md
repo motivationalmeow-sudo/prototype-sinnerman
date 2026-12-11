@@ -20,8 +20,8 @@ assumptions.
 | File | Used by | Notes |
 |---|---|---|
 | `player.png` | `scenes/player.tscn` | Hooded Sinnerman, red eyes, glowing coals |
-| `hound.png` | `scenes/enemy.tscn` | Hellhound in profile, **drawn facing left** (the script flips it) |
-| `rock_1..3.png` | `scenes/rock.tscn` | `rock.gd` picks one at random per rock |
+| `hound.png` | `scenes/enemy.tscn` | Layered transparent hellhound in profile, **drawn facing left** (the script flips it); regenerate with `tools/generate_hound_art.py` |
+| `rock_1..3.png` | `scenes/rock.tscn` | Three faceted transparent variants; regenerate with `tools/generate_rock_art.py` |
 | `soul.png` | `scenes/pickup.tscn` | The collectible wisp |
 | `heart.png` | `scenes/pickup.tscn` | Heal pickup (`kind = HEART`) |
 | `portal_closed.png` / `portal_open.png` | `scenes/exit_portal.tscn` | Dormant seal and swirling energy membrane inside the modeled gate frame; swapped and shader-animated at runtime |
@@ -42,6 +42,11 @@ of the image: keep the feet/ground contact at the bottom edge.
 | `smoke.png` | hound smoke + north mist | Soft noise puff |
 | `soft_dot.png` | pickups (ground glow), dash trail | Soft radial dot |
 | `vignette.png` | `Vignette` CanvasLayer | 576×324, stretched |
+| `stone_hero.png` | first-region landmark and ruin materials | Detailed dark ashlar surface |
+| `stone_frost.png` | frost-region landmark materials | Pale, cracked frost-weathered masonry |
+| `stone_ash.png` | ash-region landmark materials | Warm, wind-worn sandstone |
+| `stone_drowned.png` | drowned-region landmark materials | Damp blue-green masonry with algae in joints |
+| `wood_hero.png` | shrine stall material | Weathered dark timber with visible plank grain and nail wear |
 
 ## Audio — `placeholders/audio/*.wav`
 
@@ -57,7 +62,9 @@ works with no code change.
 
 ```sh
 pip install --break-system-packages Pillow numpy
-python3 tools/generate_sprites.py     # all PNGs
+python3 tools/generate_sprites.py     # base placeholder PNGs
+python3 tools/generate_rock_art.py    # detailed rock billboards
+python3 tools/generate_hound_art.py   # detailed hound billboard
 python3 tools/generate_audio.py       # all WAVs
 python3 tools/preview_level.py        # preview/level_screens.png
 python3 tools/make_backgrounds.py    # regenerates the background plates

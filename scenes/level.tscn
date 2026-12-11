@@ -5,7 +5,7 @@
 [ext_resource type="PackedScene" path="res://scenes/block.tscn" id="2"]
 [ext_resource type="Texture2D" path="res://assets/placeholders/sprites/ankh.png" id="3"]
 [ext_resource type="Texture2D" path="res://assets/placeholders/textures/soft_dot.png" id="4"]
-[ext_resource type="Texture2D" path="res://assets/placeholders/textures/ground_detailed.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/textures/stone_hero.png" id="6"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_shard0"]
 size = Vector3(0.28, 1.1, 0.8)
@@ -66,13 +66,13 @@ roughness = 0.78
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_landmark"]
 albedo_color = Color(0.72, 0.78, 0.94, 1)
-albedo_texture = ExtResource("5")
+albedo_texture = ExtResource("6")
 metallic = 0.05
 roughness = 0.95
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ruin"]
 albedo_color = Color(0.58, 0.48, 0.78, 1)
-albedo_texture = ExtResource("5")
+albedo_texture = ExtResource("6")
 emission_enabled = true
 emission = Color(0.018, 0.006, 0.035, 1)
 emission_energy_multiplier = 0.28
@@ -81,7 +81,7 @@ roughness = 0.92
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_spire"]
 albedo_color = Color(0.48, 0.72, 0.74, 1)
-albedo_texture = ExtResource("5")
+albedo_texture = ExtResource("6")
 emission_enabled = true
 emission = Color(0.006, 0.025, 0.028, 1)
 emission_energy_multiplier = 0.28

@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/shrine.gd" id="1"]
 [ext_resource type="Texture2D" path="res://assets/placeholders/sprites/ankh.png" id="2"]
-[ext_resource type="Texture2D" path="res://assets/placeholders/textures/wood_detailed.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/textures/wood_hero.png" id="3"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_altar"]
 size = Vector3(2.0, 2.0, 1.2)

@@ -86,6 +86,7 @@ var _best_time: float = 0.0  # 0 = no win yet
 var _runs_played: int = 0
 var _wins: int = 0
 var _last_zone: int = -1
+var _region_environment_tween: Tween
 var _breath_timer: float = 0.0
 
 @onready var camera_rig = $CameraRig
@@ -178,6 +179,29 @@ func _ready() -> void:
 	audio.play_music("menu")
 
 
+func _tween_region_environment(zone: int) -> void:
+	## A restrained ambient/fog grade shifts with the architecture, adding a
+	## cinematic regional transition without tinting sprites or gameplay cues.
+	var world_environment := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if world_environment == null or world_environment.environment == null:
+		return
+	var environment := world_environment.environment
+	var ambient: Array[Color] = [
+		Color(0.2, 0.27, 0.42), Color(0.18, 0.32, 0.48),
+		Color(0.38, 0.27, 0.2), Color(0.17, 0.32, 0.34),
+	]
+	var fog: Array[Color] = [
+		Color(0.025, 0.045, 0.10), Color(0.035, 0.075, 0.14),
+		Color(0.085, 0.05, 0.035), Color(0.025, 0.075, 0.085),
+	]
+	if _region_environment_tween != null and _region_environment_tween.is_running():
+		_region_environment_tween.kill()
+	_region_environment_tween = create_tween()
+	_region_environment_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_region_environment_tween.parallel().tween_property(environment, "ambient_light_color", ambient[zone], 1.25)
+	_region_environment_tween.parallel().tween_property(environment, "fog_light_color", fog[zone], 1.25)
+
+
 func _process(delta: float) -> void:
 	if state != State.PLAYING:
 		return
@@ -188,6 +212,7 @@ func _process(delta: float) -> void:
 		var zone_titles: Array[String] = ["◆  THE BROKEN MARCH", "❄  THE PALE FROST", "✦  THE ASHEN WASTE", "≈  THE DROWNED REACH"]
 		var zone_tints: Array[Color] = [Color(0.72, 0.82, 0.67), Color(0.56, 0.82, 0.96), Color(0.97, 0.68, 0.4), Color(0.42, 0.82, 0.76)]
 		hud.show_region_title(zone_titles[current_zone], zone_tints[current_zone])
+		_tween_region_environment(current_zone)
 	if current_zone == 1 and player.is_on_floor() and absf(player.velocity.x) < 0.15:
 		_breath_timer -= delta
 		if _breath_timer <= 0.0:

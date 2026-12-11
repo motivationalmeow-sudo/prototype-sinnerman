@@ -159,6 +159,12 @@ func hurt(damage: int, from_x: float, knockback: float,
 	if dead or _dying:
 		return false
 	_hp -= damage
+	# A surviving hound keeps a faint bruised coat cast after impact, giving
+	# its remaining health a visual state without changing its sprite layout.
+	if _hp > 0:
+		_base_sprite_tint = _base_sprite_tint.lerp(Color(0.72, 0.42, 0.36, 1.0), 0.18)
+		if smoke != null:
+			smoke.color = _base_sprite_tint
 	# A sharp warm flash marks the exact impact frame; the brief return keeps
 	# enemy silhouettes and telegraphs readable during multi-hound fights.
 	if sprite != null:
