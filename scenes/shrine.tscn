@@ -30,10 +30,10 @@ metallic = 0.18
 roughness = 0.68
 
 [sub_resource type="StandardMaterial3D" id="StandWood"]
-albedo_color = Color(0.82, 0.74, 0.62, 1)
+albedo_color = Color(0.58, 0.49, 0.38, 1)
 albedo_texture = ExtResource("3")
-metallic = 0.08
-roughness = 0.86
+metallic = 0.035
+roughness = 0.93
 
 [sub_resource type="StandardMaterial3D" id="StandTrim"]
 albedo_color = Color(0.28, 0.22, 0.15, 1)
@@ -41,45 +41,45 @@ metallic = 0.22
 roughness = 0.78
 
 [sub_resource type="StandardMaterial3D" id="CanopyMend"]
-albedo_color = Color(0.07, 0.14, 0.12, 1)
+albedo_color = Color(0.065, 0.09, 0.08, 1)
 emission_enabled = true
 emission = Color(0.012, 0.035, 0.026, 1)
 emission_energy_multiplier = 0.18
 roughness = 0.96
 
 [sub_resource type="StandardMaterial3D" id="CanopyMendLight"]
-albedo_color = Color(0.19, 0.2, 0.15, 1)
+albedo_color = Color(0.13, 0.14, 0.12, 1)
 emission_enabled = true
 emission = Color(0.028, 0.032, 0.015, 1)
 emission_energy_multiplier = 0.16
 roughness = 0.96
 
 [sub_resource type="StandardMaterial3D" id="CanopySharpen"]
-albedo_color = Color(0.16, 0.075, 0.065, 1)
+albedo_color = Color(0.12, 0.075, 0.06, 1)
 emission_enabled = true
 emission = Color(0.035, 0.012, 0.006, 1)
 emission_energy_multiplier = 0.18
 roughness = 0.96
 
 [sub_resource type="StandardMaterial3D" id="CanopySharpenLight"]
-albedo_color = Color(0.24, 0.16, 0.095, 1)
+albedo_color = Color(0.17, 0.12, 0.075, 1)
 emission_enabled = true
 emission = Color(0.042, 0.023, 0.008, 1)
 emission_energy_multiplier = 0.16
 roughness = 0.96
 
 [sub_resource type="StandardMaterial3D" id="StockMend"]
-albedo_color = Color(0.09, 0.24, 0.17, 1)
+albedo_color = Color(0.065, 0.15, 0.105, 1)
 emission_enabled = true
-emission = Color(0.018, 0.055, 0.03, 1)
-emission_energy_multiplier = 0.12
+emission = Color(0.008, 0.022, 0.012, 1)
+emission_energy_multiplier = 0.08
 roughness = 0.56
 
 [sub_resource type="StandardMaterial3D" id="StockSharpen"]
-albedo_color = Color(0.34, 0.2, 0.09, 1)
+albedo_color = Color(0.23, 0.15, 0.08, 1)
 emission_enabled = true
-emission = Color(0.055, 0.024, 0.006, 1)
-emission_energy_multiplier = 0.12
+emission = Color(0.026, 0.012, 0.003, 1)
+emission_energy_multiplier = 0.08
 metallic = 0.2
 roughness = 0.54
 
@@ -190,11 +190,11 @@ omni_range = 3
 light_specular = 0.0
 
 [node name="Prompt" type="Label3D" parent="Mend"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.48, 0.42)
-pixel_size = 0.0048
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.32, 0.42)
+pixel_size = 0.0042
 billboard = 1
 no_depth_test = true
-text = "MEND  3 souls"
+text = "MEND · 3 souls"
 font_size = 64
 outline_size = 18
 outline_modulate = Color(0.02, 0.02, 0.06, 0.9)
@@ -291,11 +291,11 @@ omni_range = 3
 light_specular = 0.0
 
 [node name="Prompt" type="Label3D" parent="Sharpen"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.48, 0.42)
-pixel_size = 0.0048
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.32, 0.42)
+pixel_size = 0.0042
 billboard = 1
 no_depth_test = true
-text = "SHARPEN  6 souls"
+text = "SHARPEN · 6 souls"
 font_size = 64
 outline_size = 18
 outline_modulate = Color(0.02, 0.02, 0.06, 0.9)

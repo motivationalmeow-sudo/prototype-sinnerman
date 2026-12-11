@@ -138,8 +138,8 @@ func _ready() -> void:
 	# of "I can't move further" were diagnosed by reading level data and guessing,
 	# and both guesses were wrong. The engine knows the collider's name, so it
 	# goes on screen where the player already is.
-	player.blocked.connect(func(what: String, at: Vector3) -> void:
-		hud.show_message("Blocked by %s at x=%.1f" % [what, at.x], 4.0))
+	player.blocked.connect(func(what: String, _at: Vector3) -> void:
+		hud.show_message("Can't pass: %s" % what, 1.8))
 	player.brace_absorbed.connect(_on_brace_absorbed)
 	player.hit.connect(_on_player_hit)
 	player.damage_direction.connect(hud.flash_damage_direction)

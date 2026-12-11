@@ -33,6 +33,7 @@ var _boss_bar: ProgressBar
 var _boss_caption: Label
 var _boss_card: Panel
 var _message_label: Label
+var _message_backplate: Panel
 var _message_timer: float = 0.0
 var _low_health_tween: Tween
 var _last_boss_fraction: float = 1.0
@@ -81,6 +82,7 @@ func _process(delta: float) -> void:
 		_message_timer -= delta
 		if _message_timer <= 0.0:
 			_message_label.text = ""
+			_message_backplate.hide()
 
 
 # --- Public API (called by main.gd) -------------------------------------
@@ -312,6 +314,12 @@ func set_time_frozen(frozen: bool) -> void:
 
 func show_message(text: String, duration: float = 3.0) -> void:
 	_message_label.text = text
+	var font := _message_label.get_theme_default_font()
+	var text_width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+	var plate_width := clampf(text_width + 40.0, 190.0, 640.0)
+	_message_backplate.size.x = plate_width
+	_message_backplate.position.x = (1152.0 - plate_width) * 0.5
+	_message_backplate.show()
 	_message_timer = duration
 
 
@@ -504,12 +512,24 @@ func _make_cooldown_badge(x: float, glyph: String, tint: Color) -> CooldownIcon:
 
 
 func _build_message() -> void:
-	# Full width, and it WRAPS. It was a fixed 800px with no wrap, so every
-	# message longer than that was silently cut off - including the sword state,
-	# which is the line that tells you what X did. Centred and given the whole
-	# window so the longest message in the game still fits.
-	_message_label = _make_label("", 30, Vector2(0, 474), Color(1.0, 0.95, 0.7))
-	_message_label.size = Vector2(1152, 44)
+	# A restrained backing keeps short status messages readable over both dark
+	# ruins and busy scenery, without turning the notice into another full-width
+	# HUD banner.
+	_message_backplate = Panel.new()
+	_message_backplate.name = "MessageBackplate"
+	_message_backplate.position = Vector2(256, 600)
+	_message_backplate.size = Vector2(640, 34)
+	_message_backplate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var plate_style := StyleBoxFlat.new()
+	plate_style.bg_color = Color(0.025, 0.03, 0.04, 0.82)
+	plate_style.border_color = Color(0.34, 0.31, 0.24, 0.7)
+	plate_style.set_border_width_all(1)
+	plate_style.set_corner_radius_all(6)
+	_message_backplate.add_theme_stylebox_override("panel", plate_style)
+	_message_backplate.hide()
+	add_child(_message_backplate)
+	_message_label = _make_label("", 20, Vector2(0, 602), Color(0.86, 0.82, 0.7))
+	_message_label.size = Vector2(1152, 30)
 	_message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
