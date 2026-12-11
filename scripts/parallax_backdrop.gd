@@ -38,19 +38,19 @@ func _build_distant_skyline() -> void:
 	add_child(skyline)
 	var stone := StandardMaterial3D.new()
 	stone.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	stone.albedo_color = Color(0.008, 0.014, 0.045)
+	stone.albedo_color = Color(0.028, 0.032, 0.046)
 	stone.roughness = 1.0
 	var edge := StandardMaterial3D.new()
 	edge.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	edge.albedo_color = Color(0.012, 0.04, 0.11)
+	edge.albedo_color = Color(0.026, 0.045, 0.075)
 	edge.emission_enabled = true
-	edge.emission = Color(0.008, 0.025, 0.08)
+	edge.emission = Color(0.006, 0.016, 0.04)
 	edge.emission_energy_multiplier = 0.45
 	var window_mat := StandardMaterial3D.new()
 	window_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	window_mat.albedo_color = Color(0.12, 0.36, 0.78)
+	window_mat.albedo_color = Color(0.12, 0.25, 0.42)
 	window_mat.emission_enabled = true
-	window_mat.emission = Color(0.035, 0.14, 0.48)
+	window_mat.emission = Color(0.018, 0.055, 0.13)
 	window_mat.emission_energy_multiplier = 0.65
 	var towers: Array[float] = [5.0, 16.5, 29.0, 42.5, 57.0, 70.5, 84.0, 98.0, 113.5, 127.0, 143.0, 158.5]
 	var region_tints: Array[Color] = [

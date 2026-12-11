@@ -167,7 +167,7 @@ func _apply_visual_settings() -> void:
 	if current_scene != null:
 		var world_environment := current_scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
 		if world_environment != null and world_environment.environment != null:
-			world_environment.environment.glow_intensity = 0.42 if reduced_glow else 1.05
+			world_environment.environment.glow_intensity = 0.38 if reduced_glow else 0.78
 	for node in get_tree().get_nodes_in_group("environment_particles"):
 		var particles := node as CPUParticles3D
 		if particles == null or not particles.has_meta("default_amount"):
