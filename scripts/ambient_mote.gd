@@ -11,6 +11,7 @@ extends Node3D
 var _time := 0.0
 var _origin := Vector3.ZERO
 var _orb: MeshInstance3D
+var _material: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -20,19 +21,21 @@ func _ready() -> void:
 	mesh.radius = 0.045
 	mesh.height = 0.09
 	_orb.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = tint
-	material.emission_enabled = true
-	material.emission = tint
-	material.emission_energy_multiplier = 0.45
-	_orb.material_override = material
+	_material = StandardMaterial3D.new()
+	_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_material.albedo_color = tint
+	_material.emission_enabled = true
+	_material.emission = tint
+	_material.emission_energy_multiplier = 0.45 if not HUD.reduced_glow else 0.16
+	_orb.material_override = _material
 	_orb.scale = Vector3.ONE * mote_size
 	add_child(_orb)
 
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _material != null:
+		_material.emission_energy_multiplier = 0.16 if HUD.reduced_glow else 0.45
 	var motion_amount := 0.2 if HUD.reduced_motion else 1.0
 	position = _origin + Vector3(sin(_time * drift_rate + phase) * 0.72 * motion_amount,
 		cos(_time * drift_rate * 1.55 + phase) * 0.28 * motion_amount, 0.0)

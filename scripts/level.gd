@@ -1,19 +1,18 @@
 class_name Level
 extends Node3D
-## The four-screen side-scrolling level.
+## The deterministic twelve-screen side-scrolling route.
 ##
 ## The layout lives in scenes/level.tscn as real nodes: one Block per floor,
 ## Marker3D per soul spot, MeshInstance3D per shard. Open the scene and you can
 ## see the jumps and drag a ledge.
 ##
-## This script no longer builds anything. It reads the nodes back into the cache
-## the rest of the game asks about - "what is the ground height at x?", "is there
-## floor here?" - so gameplay never parses the scene per frame, and edits made in
-## the editor take effect without touching code.
+## The authored route lives in scenes/level.tscn as real floor nodes and markers.
+## This script reads those into a cache for questions such as "what is the ground
+## height at x?" and builds deterministic supplementary bridges and non-colliding
+## environmental dressing. The authored jumps never vary between runs.
 ##
-## The layout is deterministic: same ledges every run, because a side-scroller is
-## remembered by its jumps, not by its randomness. Hounds and souls are the only
-## things that move or vary.
+## Consistent spacing and recognizable landmarks let players learn the route;
+## hounds and souls are the main run-to-run variations.
 ##
 ## Coordinates: X runs along the corridor (left to right), Y is up, Z is depth.
 ## The play plane is Z = 0 and the camera looks from +Z, so the player sees the
@@ -75,9 +74,10 @@ const SCREEN_COUNT: int = 12
 ## Screens per palette zone.
 const SCREENS_PER_ZONE: int = 3
 
-## The run starts at x = 0 and the portal sits at the far end of screen 4.
+## The route begins at x=0 and resolves at the last raised platform.
+## main.gd reads this to place the exit, keeping the authored level and goal in sync.
 const START_X: float = 0.0
-const PORTAL_X: float = 54.0
+const PORTAL_X: float = 167.0
 
 ## Depth of every floor slab. Read back from the scene's block `size`, but kept
 ## here as the authoring convention: a floor's collision box is SLAB_DEPTH tall
@@ -308,9 +308,11 @@ func _build_region_landmarks() -> void:
 					var h := 2.8 + float((i * 2) % 3) * 0.85
 					_add_region_piece(landmark, _crystal_mesh(0.52, h), primary.lightened(float(i) * 0.08), Vector3(float(i - 1) * 0.9, h * 0.5, 0))
 			2:
-				_add_region_piece(landmark, _pillar_mesh(0.62, 4.8), primary, Vector3(-1.15, 2.4, 0))
-				_add_region_piece(landmark, _pillar_mesh(0.62, 3.6), primary.lightened(0.14), Vector3(1.2, 1.8, 0))
-				_add_region_piece(landmark, _beam_mesh(2.9, 0.42), primary.darkened(0.12), Vector3(0.0, 4.55, 0))
+				# Keep the desert gateway as a secondary skyline accent: shorter,
+				# slightly irregular supports leave the shrine and player dominant.
+				_add_region_piece(landmark, _pillar_mesh(0.52, 3.8), primary, Vector3(-1.0, 1.9, 0))
+				_add_region_piece(landmark, _pillar_mesh(0.46, 3.05), primary.lightened(0.08), Vector3(1.15, 1.52, 0))
+				_add_region_piece(landmark, _beam_mesh(2.45, 0.34), primary.darkened(0.12), Vector3(0.05, 3.62, 0), -0.045)
 			3:
 				_add_region_piece(landmark, _pillar_mesh(0.34, 4.6), primary, Vector3(-1.2, 2.3, 0))
 				_add_region_piece(landmark, _pillar_mesh(0.34, 4.6), primary, Vector3(1.2, 2.3, 0))
@@ -1108,6 +1110,24 @@ func _add_region_piece(parent: Node3D, mesh: PrimitiveMesh, color: Color,
 			_add_region_piece(parent, flute, color.darkened(0.16), Vector3(at.x + offset, at.y, at.z + base_radius * 0.91))
 
 
+func _is_focal_space(x: float) -> bool:
+	## Keep a modest clear pocket around each decision point and combat room.
+	## The check only filters decorative props; platforms and triggers are untouched.
+	var shrine_root := get_node_or_null("Shrines") as Node3D
+	if shrine_root != null:
+		for child in shrine_root.get_children():
+			var shrine := child as Node3D
+			if shrine != null and absf(shrine.position.x - x) < 2.8:
+				return true
+	var arena_root := get_node_or_null("Arenas") as Node3D
+	if arena_root != null:
+		for child in arena_root.get_children():
+			var marker := child as Node3D
+			if marker != null and absf(marker.position.x - x) < 3.4:
+				return true
+	return false
+
+
 func _build_props() -> void:
 	## Scatter sparse, interactive dressing on broad platforms, away from their
 	## edges. Alternate grass, flowers and loose rubble for a lived-in path.
@@ -1140,18 +1160,26 @@ func _build_props() -> void:
 		var variation := fposmod((x0 + 7.0) * 0.173, 1.0)
 		prop.scale = Vector3.ONE * (0.82 + variation * 0.32)
 		prop.rotation.y = variation * TAU
-		prop.position = Vector3(lerpf(x0 + 1.0, x1 - 1.0, 0.35 + variation * 0.3), float(span["top"]), 0.68)
+		var prop_x := lerpf(x0 + 1.0, x1 - 1.0, 0.35 + variation * 0.3)
+		# Preserve negative space around shrines and arena centres. Decoration
+		# should frame a decision or fight, not occupy its visual landing zone.
+		if _is_focal_space(prop_x):
+			index += 1
+			continue
+		prop.position = Vector3(prop_x, float(span["top"]), 0.68)
 		add_child(prop)
 		# Broad platforms can carry a secondary scrap cluster. Keep it near the
 		# far edge and small so the centre lane stays readable for combat.
 		if x1 - x0 > 12.0 and index % 2 == 0:
-			var scrap := INTERACTIVE_PROP_SCRIPT.new() as InteractiveProp
-			scrap.kind = InteractiveProp.Kind.RUBBLE
-			scrap.tint = [Color(0.36, 0.4, 0.46), Color(0.38, 0.48, 0.53), Color(0.48, 0.36, 0.24), Color(0.3, 0.45, 0.42)][region]
-			scrap.scale = Vector3.ONE * 0.56
-			scrap.rotation.y = variation * TAU + 0.7
-			scrap.position = Vector3(lerpf(x0 + 1.1, x1 - 1.1, 0.83), float(span["top"]), 0.22)
-			add_child(scrap)
+			var scrap_x := lerpf(x0 + 1.1, x1 - 1.1, 0.83)
+			if not _is_focal_space(scrap_x):
+				var scrap := INTERACTIVE_PROP_SCRIPT.new() as InteractiveProp
+				scrap.kind = InteractiveProp.Kind.RUBBLE
+				scrap.tint = [Color(0.36, 0.4, 0.46), Color(0.38, 0.48, 0.53), Color(0.48, 0.36, 0.24), Color(0.3, 0.45, 0.42)][region]
+				scrap.scale = Vector3.ONE * 0.56
+				scrap.rotation.y = variation * TAU + 0.7
+				scrap.position = Vector3(scrap_x, float(span["top"]), 0.22)
+				add_child(scrap)
 		index += 1
 
 

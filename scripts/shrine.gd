@@ -342,7 +342,8 @@ func _process(delta: float) -> void:
 	if not available:
 		return
 	_time += delta
-	var pulse: float = 0.34 + sin(_time * 2.2) * 0.055
+	var glow_scale := 0.42 if HUD.reduced_glow else 1.0
+	var pulse: float = (0.34 + sin(_time * 2.2) * 0.055) * glow_scale
 	if mend_light != null:
 		mend_light.light_energy = pulse
 	if sharpen_light != null:

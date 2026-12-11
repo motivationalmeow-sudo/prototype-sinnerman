@@ -120,6 +120,9 @@ func _process(delta: float) -> void:
 	if _trail != null:
 		_trail.rotation.y = _time * 1.8 * motion_scale
 		_trail.scale = Vector3.ONE * (0.92 + sin(_time * 3.0) * 0.08 * motion_scale)
+		var trail_material := _trail.material_override as StandardMaterial3D
+		if trail_material != null:
+			trail_material.emission_energy_multiplier = 0.18 if HUD.reduced_glow else 1.0
 	for orbit_index in _heart_orbits.size():
 		var orbit := _heart_orbits[orbit_index]
 		var side := 1.0 if orbit_index == 0 else -1.0

@@ -21,7 +21,7 @@ enum State { MENU, PLAYING, WIN, DEAD, PAUSED }
 const PLAYER_SPAWN := Vector3(1.2, 0.1, Level.PLAY_Z)
 # Keep the rendered gate slightly behind the player/enemy depth plane, while
 # the trigger still overlaps the playable Z lane.
-const PORTAL_POSITION := Vector3(167.0, 0.0, Level.PLAY_Z - 0.25)
+const PORTAL_POSITION := Vector3(Level.PORTAL_X, 0.0, Level.PLAY_Z - 0.25)
 ## Souls and hounds are placed along the corridor, never inside a floor.
 const RUN_START_X := 0.5
 const RUN_END_X := 163.0
