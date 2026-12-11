@@ -41,10 +41,10 @@ func _ready() -> void:
 		ring.outer_radius = 0.27
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.albedo_color = Color(0.28, 0.82, 1.0, 0.52)
+		material.albedo_color = Color(0.3, 0.65, 0.72, 0.46)
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.emission_enabled = true
-		material.emission = Color(0.12, 0.62, 1.0)
+		material.emission = Color(0.11, 0.38, 0.46)
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = ring
 		mesh.material_override = material
@@ -82,8 +82,8 @@ func _apply_kind_visuals() -> void:
 		sprite.texture = SOUL_TEXTURE
 		sprite.pixel_size = 0.00565
 		if halo != null:
-			halo.light_color = Color(0.35, 0.85, 1.0)
-			halo.light_energy = 1.6
+			halo.light_color = Color(0.48, 0.72, 0.78)
+			halo.light_energy = 1.3
 	else:
 		sprite.texture = HEART_TEXTURE
 		sprite.pixel_size = 0.00565
@@ -116,7 +116,7 @@ func _process(delta: float) -> void:
 		sprite.scale = Vector3(pulse, pulse, 1.0)
 	if halo != null:
 		var glow_scale := 0.4 if HUD.reduced_glow else 1.0
-		halo.light_energy = (1.6 if kind == Kind.SOUL else 1.2) * (0.85 + sin(_time * 4.2) * 0.2) * glow_scale
+		halo.light_energy = (1.3 if kind == Kind.SOUL else 1.2) * (0.85 + sin(_time * 4.2) * 0.2) * glow_scale
 	if _trail != null:
 		_trail.rotation.y = _time * 1.8 * motion_scale
 		_trail.scale = Vector3.ONE * (0.92 + sin(_time * 3.0) * 0.08 * motion_scale)
