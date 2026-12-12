@@ -89,6 +89,7 @@ var _best_souls: int = 0
 var _best_time: float = 0.0  # 0 = no win yet
 var _runs_played: int = 0
 var _wins: int = 0
+var _pending_win_stats: String = ""
 var _last_zone: int = -1
 var _region_environment_tween: Tween
 var _breath_timer: float = 0.0
@@ -156,6 +157,7 @@ func _ready() -> void:
 	portal.player_arrived.connect(_on_gate_reached)
 	hud.start_requested.connect(start_run)
 	hud.restart_requested.connect(start_run)
+	hud.ending_finished.connect(_finish_ending)
 
 	# The camera follows the corridor, not the old shelf.
 	if camera_rig != null:
@@ -259,6 +261,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_set_paused(false)
 			elif key.physical_keycode == KEY_B and state == State.DEAD and _boss_checkpoint_unlocked:
 				_retry_boss_checkpoint()
+			elif state == State.WIN and (key.physical_keycode == KEY_ENTER \
+					or key.physical_keycode == KEY_SPACE):
+				hud.advance_ending()
 			elif key.physical_keycode == KEY_R and state != State.MENU:
 				# R from the pause card is the honest way to abandon a run, so
 				# it unpauses first and starts clean.
@@ -756,7 +761,16 @@ func _on_portal_entered() -> void:
 	) % [_format_time(run_time), souls_collected, clean_waves, _active_seed, _runs_played, _best_text(),
 		"" , "\n\nYou leave this floor sharper than you found it."
 		if sharpen_level > 0 else ""]
-	hud.show_win_panel(stats)
+	_pending_win_stats = stats
+	# The player holds an idle pose in the open gate's light while each line is
+	# advanced at the player's pace. The result card follows the final beat.
+	hud.begin_ending()
+
+
+func _finish_ending() -> void:
+	if state != State.WIN:
+		return
+	hud.show_win_panel(_pending_win_stats)
 
 
 func _on_pickup_collected(pickup: Pickup) -> void:
