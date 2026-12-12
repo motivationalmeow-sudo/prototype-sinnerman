@@ -11,6 +11,35 @@ Every run deals a new floor.
 
 > *“Oh, Sinnerman, where you gonna run to?”*
 
+## Story spine: the rope and the tide
+
+The Sinnerman once cut a rope to save himself from a sinking boat, leaving one
+passenger to the sea. He has called it survival ever since. The shore remembers
+differently. The hounds are the dead closing in; the Lord is the keeper who
+makes him face what happened, not a monster whose death erases it.
+
+The run reveals that truth in beats rather than a lore dump:
+
+1. **The opening:** the tide has closed the road behind him; the gate and its
+   keeper wait ahead. The player knows there is a past choice, not yet its cost.
+2. **The first clear:** a bell sounds beneath the surf.
+3. **The second clear:** the rope returns as a physical memory.
+4. **The third clear:** he admits he chose to let go.
+5. **The gate:** the bell sounds again; the Lord names the difference between
+   surviving and abandoning someone.
+6. **The ending:** the Sinnerman remembers without asking for easy absolution.
+   He enters the dawn carrying the truth, not outrunning it.
+
+The mechanics carry the theme: sheathing the sword is faster but cannot finish
+a fight; drawing it means staying and accepting the weight of a choice. Souls
+can buy survival or a sharper blade, so the player spends the dead to keep
+moving. That is meant to create tension, not to secretly punish either upgrade.
+
+Story is delivered during room-clearing breathers and the ending dialogue, not
+over an active attack tell. Death repeats the route as a roguelike attempt; the
+repeated bell and rope are intentional echoes, not a claim that the protagonist
+has forgotten what the player has already learned.
+
 ## Presentation: 2.5D, 3D world + 2D billboards
 
 The game is not 2D with fake depth and not 3D with fake art — it is a
@@ -245,26 +274,24 @@ just asserted here.
 
 ## Roadmap (in order)
 
-1. **The rest of the art.** The sword swing (six profile frames) and the death
-   (eight, ending with the sword stuck in the ground) are in. The rest follow
-   the same path, and `check_strips.py` refuses a batch that would resize the
-   character or over-match an old drawing.
-   **The gap to close:** idle, walk, jump, roll and slide are still drawn
-   empty-handed, so the sword materialises when he swings. A redraw of those
-   six with the sword held removes it. The gate prints the split every run.
-2. **What is behind the gate.** Deliberately undefined. The slice ends when
-   the gate opens; that is the right place to stop and decide whether floor 2
-   is a new corridor, a boss, or a run summary.
-3. **Length.** Walking dominates the 2.5–3 minutes, not fighting. If the slice
-   should hold attention for longer, more hounds per room is the cheaper lever
-   than more corridor.
-5. **Sprite art:** the hand-drawn sheets replace the generated placeholders as
-   they arrive, one batch at a time (the generated PNGs stay as fallbacks).
-6. **Soundtrack:** a simple loop (drums + piano stab, nod to the song)
-   via generated audio or imported tracks.
-7. **Meta-progression:** unlockable dash upgrade / extra heart
-   between runs (roguelike staple) — only if the core fight is fun.
-8. **Export:** Windows/Linux/macOS presets, icon, versioning.
+1. **Playtest the story and combat in-engine.** The rope-and-tide arc now runs
+   from the opening through the room memories, the Lord's accusation, and a
+   player-paced ending. Verify that players can read each beat without missing
+   attacks, and that the ending dialogue advances cleanly to the result panel.
+2. **Polish the first run.** Correct controls and onboarding before expanding
+   content. In particular, validate both movement pace modes and update the
+   in-game control legend and docs together when bindings change.
+3. **Deepen encounters only where tests show a need.** The hounds, shrines, and
+   Lord already form a complete loop. A distinct enemy role or a more varied
+   boss phase should add a new decision, not just more health or speed.
+4. **Presentation pass.** Stage the ending with character performance, camera,
+   lighting, and sound; then ensure accessibility settings preserve important
+   tells and dialogue readability.
+5. **Release readiness.** Clear the project-wide lint/runtime gates, test on
+   supported hardware and input devices, then version and package the build.
+
+Do not add meta-progression or more floors until playtests show the current
+combat and story loop is compelling enough to support them.
 
 ## Open questions for the next session
 

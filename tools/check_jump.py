@@ -143,14 +143,26 @@ def check_walk_key() -> list[str]:
             'player.gd: _run_held() does not read the "run" action, so the key '
             'is registered and never consulted')
 
-    # Walking is the default, so the discount must be applied whenever the run
-    # key is NOT held. `if _walk_held()` inverted is the flip.
+    # HUD.hold_to_run chooses the default pace. With True, Ctrl opts into a
+    # run; with False, Ctrl opts back down to a walk. Check the branch and its
+    # truth table so the configurable mode cannot silently invert again.
     applies = re.search(
-        r"if not _run_held\(\):\n\t+\t\tspeed \*= walk_speed_scale", text)
+        r"if _run_held\(\) != HUD\.hold_to_run:\n"
+        r"\t+\t\tspeed \*= walk_speed_scale", text)
     if applies is None:
         problems.append(
-            "player.gd: walk_speed_scale is not applied when the run key is "
-            "up, so walking is not the default - the flip did not happen")
+            "player.gd: walk_speed_scale does not follow the selected default "
+            "pace; Ctrl must speed up in walk-first mode and slow down in "
+            "run-first mode")
+    else:
+        for hold_to_run, run_held, should_walk in (
+                (True, False, True), (True, True, False),
+                (False, False, False), (False, True, True)):
+            walks = run_held != hold_to_run
+            if walks != should_walk:
+                problems.append("player.gd: run-mode truth table is inverted "
+                                "for hold_to_run=%s, Ctrl=%s" % (
+                                    hold_to_run, run_held))
 
     # The gate that reads bindings owns the "one key, one action" rule; what
     # matters here is that `run` is registered at all.

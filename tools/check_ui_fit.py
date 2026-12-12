@@ -213,11 +213,16 @@ def main() -> int:
     # version searched for the call and then expected the title right after it,
     # so a comment explaining the panel - the very thing this project insists
     # on writing - made the gate report that the panel did not exist.
-    title_at = code.find('"SINNERMAN')
+    builder = re.search(r"^func _build_panels\(\) -> void:\n(.*?)(?=^func |\Z)",
+                         code, re.M | re.S)
+    panel_code = builder.group(1) if builder is not None else ""
+    title_at = panel_code.find('"SINNERMAN')
     start = None
     if title_at >= 0:
-        # Everything from the title to the button text that follows it.
-        tail = code[title_at:]
+        # Scope the title search to _build_panels(): dialogue can also contain
+        # the protagonist's name, and must not make the parser consume
+        # unrelated functions before it reaches the Start button.
+        tail = panel_code[title_at:]
         btn = re.search(r'\"(▶[^\"]*)\"', tail)
         if btn is not None:
             start = re.match(r'(?s)(.*)', tail[:btn.start()])

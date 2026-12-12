@@ -15,7 +15,8 @@ it is believed. This gate reads the harness and requires that it still:
     `state`, which leaves the hounds walking),
   * clears EVERY wave - not "some" - and checks the gate lights,
   * summons and kills the Lord, and checks the gate OPENS,
-  * walks into the gate and checks the state becomes WIN.
+  * walks into the gate and checks the state becomes WIN,
+  * advances the five ending dialogue beats and checks the results panel.
 
 It also checks the stage table in the harness covers every stage the harness can
 enter, so a renamed stage cannot silently skip a check by falling through to the
@@ -62,6 +63,10 @@ LINKS = {
         r'bool\(portal\.get\("is_open"\)\)',
     "requires the win state after walking into the open gate":
         r'_state_name\("WIN"\)',
+    "requires all five ending dialogue beats":
+        r'ending_lines\.size\(\) != 5',
+    "advances the dialogue and requires the results panel":
+        r'hud\.call\("advance_ending"\)[\s\S]*?not win_panel\.visible',
     # The other half of a roguelike, and the loop a player hits most often.
     "kills the player through the game's own damage path":
         r'_player\.call\("take_damage"',

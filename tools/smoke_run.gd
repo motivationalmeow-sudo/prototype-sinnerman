@@ -18,7 +18,8 @@ extends SceneTree
 ##      the liveness count and the signal chain, not a shortcut around them;
 ##   3. require the gate to LIGHT when the last wave dies, then SUMMON the Lord,
 ##      kill him, and require the gate to OPEN;
-##   4. walk into the open gate and require the win state and the win panel;
+##   4. walk into the open gate, require the win state, advance all five
+##      dialogue beats, and require the results panel;
 ##   5. pause mid-run, check the world actually stops, and resume.
 ##
 ## It is not a difficulty test: damage is applied directly rather than by
@@ -470,9 +471,36 @@ func _stage_win() -> bool:
 		_fail.append("standing in the open gate left the game in %s, not WIN: "
 			% _state_label() + "the run cannot be completed")
 		return true
-	_checked.append("win: state WIN and the win panel was shown")
+	if not _advance_ending_and_check():
+		return true
 	_enter("death")
 	return false
+
+
+func _advance_ending_and_check() -> bool:
+	var hud := _main.get_node_or_null("HUD")
+	if hud == null:
+		_fail.append("the win state has no HUD for the story ending")
+		return false
+	var ending_panel := hud.get("_ending_panel") as Control
+	var ending_lines: Array = hud.get("_ending_lines")
+	if ending_panel == null or not ending_panel.visible:
+		_fail.append("the Lord is defeated, but the story dialogue is not visible")
+		return false
+	if ending_lines.size() != 5:
+		_fail.append("the ending should present five player-paced story beats; found %d"
+			% ending_lines.size())
+		return false
+	# Advance exactly as a player does with Enter/Space; the final line must hand
+	# off to the results card rather than leaving the run in an endless epilogue.
+	for _line in ending_lines.size():
+		hud.call("advance_ending")
+	var win_panel := hud.get("_win_panel") as Control
+	if win_panel == null or not win_panel.visible:
+		_fail.append("finishing the ending dialogue did not show the results panel")
+		return false
+	_checked.append("ending: five dialogue beats advance to the results panel")
+	return true
 
 
 func _stage_death() -> bool:

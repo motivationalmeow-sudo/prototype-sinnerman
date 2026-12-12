@@ -1137,7 +1137,9 @@ func _physics_process(delta: float) -> void:
 		# dead art, because he was at full tilt on the first frame of every
 		# press. The run key is a PACE, not a second speed - it removes the walk
 		# discount, so `move_speed` stays the top pace every gap was tuned to.
-		if _run_held() == HUD.hold_to_run:
+		# The setting selects which pace is the default: walk-first means
+		# Ctrl opts into full speed; run-first means Ctrl opts back to walking.
+		if _run_held() != HUD.hold_to_run:
 			speed *= walk_speed_scale
 		var wanted_speed: float = input_dir.x * speed * control
 		_steer_speed = absf(wanted_speed)
