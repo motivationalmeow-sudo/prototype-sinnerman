@@ -468,6 +468,7 @@ func _build_ending_panel() -> void:
 	add_child(overlay)
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.color = Color(0.012, 0.018, 0.04, 0.38)
 	overlay.add_child(shade)
 	_ending_panel = PanelContainer.new()
@@ -586,11 +587,13 @@ func _build_bottom_bar() -> void:
 	# Persistent status is kept in one shallow lower-third band so the playfield
 	# above it stays open. The middle cluster is the clock and room progress.
 	var bar := ColorRect.new()
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.color = Color(0.012, 0.015, 0.03, 0.8)
 	bar.position = Vector2(0, 570)
 	bar.size = Vector2(1152, 78)
 	add_child(bar)
 	var line := ColorRect.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.color = Color(0.56, 0.49, 0.34, 0.35)
 	line.position = Vector2(0, 569)
 	line.size = Vector2(1152, 1)

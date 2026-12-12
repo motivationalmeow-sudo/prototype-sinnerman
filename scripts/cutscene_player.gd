@@ -23,6 +23,7 @@ var _root: Control
 
 func _ready() -> void:
 	_build_ui()
+	_root.hide()
 	hide()
 
 
@@ -37,6 +38,7 @@ func play_sequence(sequence: CutsceneDefinition) -> void:
 	_was_skipped = false
 	_generation += 1
 	_hint.text = _hint_text()
+	_root.show()
 	show()
 	_advance()
 
@@ -144,6 +146,7 @@ func _finish(skipped: bool) -> void:
 	_auto_timer.stop()
 	if _typing_tween != null:
 		_typing_tween.kill()
+	_root.hide()
 	hide()
 	sequence_finished.emit(finished_id, _was_skipped)
 
