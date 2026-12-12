@@ -1129,19 +1129,20 @@ func _physics_process(delta: float) -> void:
 		# Bracing plants him: the guard buys time, it must not also be a
 		# free sprint with i-frames bolted on.
 		var weight: float = sword.speed_scale() if sword != null else 1.0
-		var speed: float = move_speed * weight * (brace_move_scale if _brace_left > 0.0 else 1.0)
+		var speed: float = move_speed * HUD.movement_speed_scale * weight \
+			* (brace_move_scale if _brace_left > 0.0 else 1.0)
 		# Ground control is crisp, air control is weaker: you commit to a jump.
 		var control: float = 1.0 if is_on_floor() else 0.72
 		# Accelerate, never snap: assigning speed outright made the walk sheet
 		# dead art, because he was at full tilt on the first frame of every
 		# press. The run key is a PACE, not a second speed - it removes the walk
 		# discount, so `move_speed` stays the top pace every gap was tuned to.
-		if not _run_held():
+		if _run_held() == HUD.hold_to_run:
 			speed *= walk_speed_scale
 		var wanted_speed: float = input_dir.x * speed * control
 		_steer_speed = absf(wanted_speed)
-		var accel: float = ground_acceleration if is_on_floor() \
-			else ground_acceleration * AIR_CONTROL
+		var accel: float = ground_acceleration * HUD.movement_accel_scale if is_on_floor() \
+			else ground_acceleration * HUD.movement_accel_scale * AIR_CONTROL
 		# Releasing a direction in the AIR must not brake like a plant on
 		# concrete: ground_deceleration is 26, nearly 3x the 8.8 he can
 		# accelerate at aloft, so letting go mid-jump stopped him dead and the
