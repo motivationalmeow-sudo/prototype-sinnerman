@@ -48,9 +48,9 @@ func _refresh() -> void:
 	for child in _world_tabs.get_children():
 		child.queue_free()
 	for index in campaign.worlds.size():
-		var world := campaign.worlds[index]
+		var tab_world: WorldDefinition = campaign.worlds[index]
 		var tab := Button.new()
-		tab.text = "%02d  %s" % [index + 1, world.display_name]
+		tab.text = "%02d  %s" % [index + 1, tab_world.display_name]
 		tab.disabled = index != _world_index and not _world_unlocked(index)
 		tab.pressed.connect(_select_world.bind(index))
 		_world_tabs.add_child(tab)
@@ -85,19 +85,28 @@ func _refresh() -> void:
 		_stage_list.add_child(button)
 	for child in _cutscene_list.get_children():
 		child.queue_free()
-	var world_cutscenes: Array = [world.world_intro, world.world_outro]
-	for stage in world.stages:
-		if stage != null:
+	var world_cutscenes: Array[CutsceneDefinition] = []
+	if world.world_intro != null:
+		world_cutscenes.append(world.world_intro)
+	if world.world_outro != null:
+		world_cutscenes.append(world.world_outro)
+	for stage: CampaignStage in world.stages:
+		if stage == null:
+			continue
+		if stage.intro_cutscene != null:
 			world_cutscenes.append(stage.intro_cutscene)
+		if stage.outro_cutscene != null:
 			world_cutscenes.append(stage.outro_cutscene)
-	for cutscene in world_cutscenes:
-		if cutscene == null or not cutscene.replayable:
+	for cutscene: CutsceneDefinition in world_cutscenes:
+		if not cutscene.replayable:
 			continue
 		var replay := Button.new()
-		var cutscene_title: String = str(cutscene.title)
-		if cutscene.title.is_empty():
-			cutscene_title = str(cutscene.id)
-		replay.text = "Replay cutscene: " + cutscene_title
+		var display_title: String = "Untitled Cutscene"
+		if not cutscene.title.is_empty():
+			display_title = cutscene.title
+		else:
+			display_title = str(cutscene.id)
+		replay.text = "Replay cutscene: " + display_title
 		replay.pressed.connect(_cutscene_player.play_sequence.bind(cutscene))
 		_cutscene_list.add_child(replay)
 
