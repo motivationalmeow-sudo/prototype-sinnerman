@@ -336,6 +336,19 @@ def main() -> int:
                 f"hud.gd: the control legend sits at y={legend_y:.0f} in a "
                 f"{win_h}px window, which is not on the screen")
 
+    # --- 3d. optional start settings stay reachable without overflowing ---
+    if not re.search(
+            r"var options_scroll := ScrollContainer\.new\(\)\n"
+            r"\s*options_scroll\.custom_minimum_size = Vector2\(0\.0, 220\.0\)\n"
+            r"\s*options_scroll\.size_flags_vertical = Control\.SIZE_SHRINK_CENTER\n"
+            r"\s*options_scroll\.horizontal_scroll_mode = ScrollContainer\.SCROLL_MODE_DISABLED\n"
+            r"\s*options_scroll\.visible = false", code):
+        problems.append(
+            "hud.gd: start settings must be collapsed into a bounded scroll area "
+            "so the Start button and entire title card fit the viewport")
+    if not re.search(r"options_toggle\.pressed\.connect\(func\(\) -> void:", code):
+        problems.append("hud.gd: the collapsed start settings need a working toggle")
+
     # --- 4. an inactive player must still fall --------------------------
     # The menu froze the player mid-air with the jump drawing looping, because
     # the inactive branch returned before gravity. Every gate was green. This

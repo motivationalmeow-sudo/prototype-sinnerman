@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/level.tscn" id="1"]
+
+[node name="Level" instance=ExtResource("1")]
+arena_hazard_positions = Array[Vector2]([Vector2(43.0, 1.05), Vector2(81.0, 1.05), Vector2(121.0, 1.05)])
+region_palette = Array[Color]([Color(0.504, 0.344, 0.274, 1.0), Color(0.576, 0.356, 0.236, 1.0), Color(0.584, 0.324, 0.254, 1.0), Color(0.406, 0.286, 0.256, 1.0)])
+show_ground_scatter = true
+show_facade_accents = true
