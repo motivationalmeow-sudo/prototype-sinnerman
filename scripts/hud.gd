@@ -14,6 +14,9 @@ static var reduced_glow: bool = false
 static var reduced_motion: bool = false
 static var daily_challenge: bool = false
 static var hard_mode: bool = false
+static var movement_speed_scale: float = 1.0
+static var movement_accel_scale: float = 1.0
+static var hold_to_run: bool = true
 const VISUAL_SETTINGS_PATH := "user://visual_settings.cfg"
 const RUN_SETTINGS_PATH := "user://run_settings.cfg"
 
@@ -165,12 +168,18 @@ func _load_run_settings() -> void:
 	if config.load(RUN_SETTINGS_PATH) == OK:
 		daily_challenge = bool(config.get_value("run", "daily_challenge", false))
 		hard_mode = bool(config.get_value("run", "hard_mode", false))
+		movement_speed_scale = clampf(float(config.get_value("movement", "speed", 1.0)), 0.8, 1.2)
+		movement_accel_scale = clampf(float(config.get_value("movement", "acceleration", 1.0)), 0.7, 1.4)
+		hold_to_run = bool(config.get_value("movement", "hold_to_run", true))
 
 
 func _save_run_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value("run", "daily_challenge", daily_challenge)
 	config.set_value("run", "hard_mode", hard_mode)
+	config.set_value("movement", "speed", movement_speed_scale)
+	config.set_value("movement", "acceleration", movement_accel_scale)
+	config.set_value("movement", "hold_to_run", hold_to_run)
 	config.save(RUN_SETTINGS_PATH)
 
 
@@ -686,6 +695,7 @@ func _build_panels() -> void:
 	_make_visual_toggle(start_box, "Reduce particles", "particles", reduced_particles)
 	_make_visual_toggle(start_box, "Reduce glow", "glow", reduced_glow)
 	_make_visual_toggle(start_box, "Reduce motion", "motion", reduced_motion)
+	_make_movement_settings(start_box)
 	_make_challenge_selector(start_box)
 
 	var win := _make_panel(
@@ -715,6 +725,54 @@ func _build_panels() -> void:
 	_make_visual_toggle(pause_box, "Reduce particles", "particles", reduced_particles)
 	_make_visual_toggle(pause_box, "Reduce glow", "glow", reduced_glow)
 	_make_visual_toggle(pause_box, "Reduce motion", "motion", reduced_motion)
+	_make_movement_settings(pause_box)
+
+
+func _make_movement_settings(parent: VBoxContainer) -> void:
+	var speed_row := HBoxContainer.new()
+	var speed_label := Label.new()
+	speed_label.text = "Movement pace"
+	speed_label.custom_minimum_size.x = 145
+	speed_row.add_child(speed_label)
+	var speed := HSlider.new()
+	speed.min_value = 0.8
+	speed.max_value = 1.2
+	speed.step = 0.05
+	speed.value = movement_speed_scale
+	speed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	speed.tooltip_text = "Adjust movement speed from relaxed to brisk. Combat abilities are unchanged."
+	speed.value_changed.connect(func(value: float) -> void:
+		movement_speed_scale = value
+		_save_run_settings())
+	speed_row.add_child(speed)
+	parent.add_child(speed_row)
+
+	var accel_row := HBoxContainer.new()
+	var accel_label := Label.new()
+	accel_label.text = "Acceleration"
+	accel_label.custom_minimum_size.x = 145
+	accel_row.add_child(accel_label)
+	var acceleration := HSlider.new()
+	acceleration.min_value = 0.7
+	acceleration.max_value = 1.4
+	acceleration.step = 0.1
+	acceleration.value = movement_accel_scale
+	acceleration.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	acceleration.tooltip_text = "Choose weightier starts or more responsive acceleration."
+	acceleration.value_changed.connect(func(value: float) -> void:
+		movement_accel_scale = value
+		_save_run_settings())
+	accel_row.add_child(acceleration)
+	parent.add_child(accel_row)
+
+	var run_toggle := CheckButton.new()
+	run_toggle.text = "Hold Ctrl to run (off = run by default)"
+	run_toggle.button_pressed = hold_to_run
+	run_toggle.tooltip_text = "Switch between walk-first and run-first movement."
+	run_toggle.toggled.connect(func(enabled: bool) -> void:
+		hold_to_run = enabled
+		_save_run_settings())
+	parent.add_child(run_toggle)
 
 
 func _make_challenge_selector(parent: VBoxContainer) -> void:
