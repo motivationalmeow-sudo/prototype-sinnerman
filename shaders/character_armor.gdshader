@@ -3,6 +3,7 @@ render_mode unshaded, cull_disabled, blend_mix, depth_prepass_alpha;
 
 uniform sampler2D sprite_texture : source_color, filter_nearest;
 uniform float sharpness : hint_range(0.0, 1.0) = 0.0;
+uniform float legacy_mark : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	vec4 source = texture(sprite_texture, UV);
@@ -41,6 +42,10 @@ void fragment() {
 	float crest = 1.0 - smoothstep(0.025, 0.045, diamond_distance);
 	float belt = (1.0 - smoothstep(0.008, 0.019, abs(v - 0.68))) * step(0.38, x) * (1.0 - step(0.86, x));
 	color = mix(color, brass, max(crest * torso * 0.95, belt * 0.88));
+	// First-win cosmetic unlock: a small worn star on the left breastplate.
+	float legacy_distance = abs(x - 0.49) + abs(v - 0.51) * 0.8;
+	float legacy_star = (1.0 - smoothstep(0.018, 0.034, legacy_distance)) * torso * legacy_mark;
+	color = mix(color, vec3(0.62, 0.52, 0.34), legacy_star * 0.9);
 
 	// A tiny warm eye glint and cloak piping keep the dark hood readable.
 	float eye = 1.0 - smoothstep(0.012, 0.025, distance(UV, vec2(0.62, 0.18)));

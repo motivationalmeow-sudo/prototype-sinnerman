@@ -1,4 +1,4 @@
-[gd_scene load_steps=32 format=3]
+[gd_scene load_steps=35 format=3]
 
 [ext_resource type="Script" path="res://scripts/level.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/shrine.tscn" id="900"]
@@ -87,6 +87,17 @@ emission = Color(0.006, 0.025, 0.028, 1)
 emission_energy_multiplier = 0.28
 metallic = 0.08
 roughness = 0.9
+
+[sub_resource type="BoxShape3D" id="OptionalRouteShape"]
+size = Vector3(0.76, 0.24, 1.2)
+
+[sub_resource type="BoxMesh" id="OptionalRouteMesh"]
+size = Vector3(0.76, 0.18, 0.85)
+
+[sub_resource type="StandardMaterial3D" id="OptionalRouteStone"]
+albedo_color = Color(0.36, 0.38, 0.4, 1)
+albedo_texture = ExtResource("6")
+roughness = 0.95
 
 [sub_resource type="BoxMesh" id="BoxMesh_stone_tall"]
 size = Vector3(1.5, 7.1, 1.5)
@@ -626,6 +637,23 @@ position = Vector3(160.5, 1.15, 0.45)
 
 [node name="Soul24" type="Marker3D" parent="SoulSpots"]
 position = Vector3(167, 1.15, 0.45)
+
+[node name="OptionalRouteSoul" type="Marker3D" parent="SoulSpots"]
+position = Vector3(108.5, 0.75, 0.45)
+
+[node name="OptionalRoute" type="Node3D" parent="."]
+
+[node name="SteppingStone" type="StaticBody3D" parent="OptionalRoute"]
+position = Vector3(108.5, 0.18, 0.45)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="OptionalRoute/SteppingStone"]
+shape = SubResource("OptionalRouteShape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="OptionalRoute/SteppingStone"]
+mesh = SubResource("OptionalRouteMesh")
+material_override = SubResource("OptionalRouteStone")
 
 [node name="HeartSpots" type="Node3D" parent="."]
 

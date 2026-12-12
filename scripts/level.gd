@@ -94,6 +94,7 @@ const GUIDE_LIGHT_SCRIPT := preload("res://scripts/guide_light.gd")
 const STORY_REMNANT_SCRIPT := preload("res://scripts/story_remnant.gd")
 const BANNER_SWAY_SCRIPT := preload("res://scripts/banner_sway.gd")
 const FOG_BANK_SCRIPT := preload("res://scripts/fog_bank.gd")
+const SWING_HAZARD_SCRIPT := preload("res://scripts/swing_hazard.gd")
 const REGION_STONE_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/placeholders/textures/stone_hero.png"),
 	preload("res://assets/placeholders/textures/stone_frost.png"),
@@ -132,6 +133,8 @@ func _ready() -> void:
 	_build_fog_banks()
 	_build_portal_guide_lights()
 	_build_gap_water()
+	_build_jump_telegraphs()
+	_build_arena_hazard()
 
 
 func _detail_placed_landmarks() -> void:
@@ -1282,6 +1285,64 @@ func _build_gap_water() -> void:
 		water.material_override = material
 		water.position = Vector3((x0 + x1) * 0.5, FALL_Y - 0.02, 0.0)
 		add_child(water)
+
+
+func _build_arena_hazard() -> void:
+	## One announced, slow pendulum adds a dodge/brace decision to wave two.
+	## It lives in the center of a broad arena and has no blocking collision.
+	var hazard := SWING_HAZARD_SCRIPT.new() as SwingHazard
+	hazard.name = "SwingingReliquary"
+	hazard.position = Vector3(81.0, ground_height_at(81.0) + 1.05, PLAY_Z)
+	add_child(hazard)
+
+
+func _build_jump_telegraphs() -> void:
+	## Crosswise stone inlays mark gaps that demand full running pace, giving a
+	## visual teach-before-test cue without adding collision or narrowing the lane.
+	if _spans.size() < 2:
+		return
+	var sorted := _spans.duplicate()
+	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["x0"]) < float(b["x0"]))
+	var cue_colors: Array[Color] = [
+		Color(0.38, 0.34, 0.25), Color(0.28, 0.39, 0.42),
+		Color(0.46, 0.34, 0.22), Color(0.27, 0.4, 0.37),
+	]
+	for index in range(sorted.size() - 1):
+		var left: Dictionary = sorted[index]
+		var right: Dictionary = sorted[index + 1]
+		var gap_start := float(left["x1"])
+		var gap_end := float(right["x0"])
+		var gap_width := gap_end - gap_start
+		# The current route has one 1.8 m gap that requires running. Keep the cue
+		# threshold explicit and quiet; wider gaps are rejected by check_level.py.
+		if gap_width < 1.65 or gap_width > 2.45:
+			continue
+		var zone := zone_at(gap_start)
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = cue_colors[zone]
+		var top := float(left["top"])
+		for stripe_index in 3:
+			var stripe := MeshInstance3D.new()
+			stripe.name = "RunUpCue_%02d_%d" % [index, stripe_index]
+			var mesh := BoxMesh.new()
+			mesh.size = Vector3(0.075, 0.012, 0.62)
+			stripe.mesh = mesh
+			stripe.material_override = material
+			stripe.position = Vector3(gap_start - 0.32 - float(stripe_index) * 0.16,
+				top + 0.018, FLOOR_Z)
+			stripe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(stripe)
+		var landing := MeshInstance3D.new()
+		landing.name = "LandingCue_%02d" % index
+		var landing_mesh := BoxMesh.new()
+		landing_mesh.size = Vector3(0.055, 0.012, 0.52)
+		landing.mesh = landing_mesh
+		landing.material_override = material
+		landing.position = Vector3(gap_end + 0.16, float(right["top"]) + 0.018, FLOOR_Z)
+		landing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(landing)
 
 
 func _read_solids() -> void:

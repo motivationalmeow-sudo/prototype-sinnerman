@@ -74,9 +74,13 @@ const LordScene = preload("res://scenes/lord.tscn")
 
 var state: State = State.MENU
 var souls_collected: int = 0
+var clean_waves: int = 0
+var _wave_hit_taken: bool = false
+var _boss_checkpoint_unlocked: bool = false
 var sharpen_level: int = 0
 var run_time: float = 0.0
 var _rng := RandomNumberGenerator.new()
+var _active_seed: int = 0
 ## The boss, while he is alive. Null before the gate is reached and after he
 ## falls, so "is he in the fight" is one test and not a search of the tree.
 var _lord: Lord = null
@@ -253,6 +257,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_set_paused(true)
 			elif key.physical_keycode == KEY_ESCAPE and state == State.PAUSED:
 				_set_paused(false)
+			elif key.physical_keycode == KEY_B and state == State.DEAD and _boss_checkpoint_unlocked:
+				_retry_boss_checkpoint()
 			elif key.physical_keycode == KEY_R and state != State.MENU:
 				# R from the pause card is the honest way to abandon a run, so
 				# it unpauses first and starts clean.
@@ -326,6 +332,7 @@ func _set_paused(paused: bool) -> void:
 
 func start_run() -> void:
 	get_viewport().gui_release_focus()
+	_configure_run_seed()
 	# A run can be started FROM the pause card, so every switch the pause turned
 	# off has to be turned back on here rather than only in _set_paused(false).
 	# Leaving them would start a run with the audio frozen and the HUD clocks
@@ -342,6 +349,9 @@ func start_run() -> void:
 	_clear_container(rocks_node)
 
 	souls_collected = 0
+	clean_waves = 0
+	_wave_hit_taken = false
+	_boss_checkpoint_unlocked = false
 	run_time = 0.0
 	_last_zone = -1
 	_lord = null
@@ -359,6 +369,7 @@ func start_run() -> void:
 
 	_place_portal()
 	player.reset_player(PLAYER_SPAWN)
+	player.set_legacy_mark(_wins > 0)
 
 	# Souls first: rubble avoids their halos, and it can only avoid pickups that
 	# already exist. Swapping these two lines silently disables that rule.
@@ -377,7 +388,49 @@ func start_run() -> void:
 
 	hud.set_wave(director.wave_index, director.total_waves(),
 		director.current_wave_name(), 0, director.arena_index + 1)
-	hud.show_message("Run, Sinnerman. Hold the line.", 3.0)
+	var run_label := "Run %08d" % _active_seed
+	if HUD.daily_challenge:
+		run_label = "Daily %08d" % _active_seed
+	if HUD.hard_mode:
+		run_label += " · Relentless"
+	hud.show_message(run_label + " · Hold the line.", 3.0)
+
+
+func _configure_run_seed() -> void:
+	if HUD.daily_challenge:
+		var date := Time.get_date_dict_from_system()
+		_active_seed = int(date["year"]) * 10000 + int(date["month"]) * 100 + int(date["day"])
+	else:
+		_rng.randomize()
+		_active_seed = _rng.randi()
+	_rng.seed = _active_seed
+	# Enemies and a few effects use the global RNG; resetting both generators
+	# makes a daily run reproducible, not merely its pickup placements.
+	seed(_active_seed)
+
+
+func _retry_boss_checkpoint() -> void:
+	## A boss loss retries the final encounter in-place: retain souls and shrine
+	## choice, restore the player, and make the gate lit again. R still restarts
+	## the complete run when the player wants the full challenge.
+	if state != State.DEAD or not _boss_checkpoint_unlocked:
+		return
+	_clear_container(enemies_node)
+	_lord = null
+	director.active = false
+	state = State.PLAYING
+	player.is_paused = false
+	player.reset_player(Vector3(PORTAL_POSITION.x - 4.2,
+		level.ground_height_at(PORTAL_POSITION.x - 4.2), Level.PLAY_Z))
+	player.attack_damage = 1 + sharpen_level
+	player.set_sharpness(sharpen_level)
+	portal.set_lit()
+	hud.set_boss(false)
+	hud.hide_panels()
+	hud.set_time_frozen(false)
+	audio.set_paused(false)
+	audio.play_music("lord")
+	hud.show_message("Lord's arena retry · Breathe, then approach the gate", 3.0)
 
 
 func _reset_shrines() -> void:
@@ -628,6 +681,8 @@ func _on_health_changed(current: int, _maximum: int) -> void:
 
 
 func _on_player_hit() -> void:
+	if director != null and not director.waiting_for_arena:
+		_wave_hit_taken = true
 	_react_lights_to_impact(player.global_position)
 	_trigger_arena_pulse(player.global_position.x)
 	audio.play("hit")
@@ -661,11 +716,13 @@ func _on_player_died() -> void:
 	# has no format specifiers - and the engine refused with "not all arguments
 	# converted during string formatting". The concat has to be one expression
 	# before the operator sees it.
+	var death_footer := "Press R or click below for a new floor."
+	if _boss_checkpoint_unlocked:
+		death_footer += "\nPress B to retry the Lord's arena with your current build."
 	hud.show_dead_panel(
 		(
-			"The hounds took you.\nSouls carried:  %d\nTime:  %s\n\n%s\n\n"
-			+ "Press R or click below for a new floor."
-		) % [souls_collected, _format_time(run_time), _best_text()])
+			"The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nTime:  %s\nSeed:  %08d\n\n%s\n\n%s"
+		) % [souls_collected, clean_waves, _format_time(run_time), _active_seed, _best_text(), death_footer])
 	audio.play_music("menu")
 
 
@@ -694,9 +751,9 @@ func _on_portal_entered() -> void:
 		# happened, which also makes it mean something.
 		"Every room held, and the Lord is down.\n"
 		+ "\"I run to the rock, and the rock was a-crying.\"\n\n"
-		+ "Time:  %s\nSouls carried:  %d\n"
+		+ "Time:  %s\nSouls carried:  %d\nClean rooms:  %d\nSeed:  %08d\n"
 		+ "Runs played:  %d\n\n%s%s%s"
-	) % [_format_time(run_time), souls_collected, _runs_played, _best_text(),
+	) % [_format_time(run_time), souls_collected, clean_waves, _active_seed, _runs_played, _best_text(),
 		"" , "\n\nYou leave this floor sharper than you found it."
 		if sharpen_level > 0 else ""]
 	hud.show_win_panel(stats)
@@ -735,20 +792,34 @@ func _on_wave_started(index: int, total: int, hounds: int) -> void:
 	audio.play("portal")
 	if camera_rig != null:
 		camera_rig.add_shake(0.4)
+	_wave_hit_taken = false
 	var wave_name: String = director.current_wave_name()
-	hud.show_message("Wave %d of %d - %s\n%d hounds" % [index + 1, total, wave_name, hounds], 2.4)
+	var wave_notice := "Wave %d of %d - %s\n%d hounds" % [index + 1, total, wave_name, hounds]
+	if index == 1:
+		wave_notice += " · watch the swinging relic"
+	if index == total - 1:
+		wave_notice += " · plated bruiser"
+	hud.show_message(wave_notice, 2.8)
 
 
 func _on_wave_cleared(index: int, total: int) -> void:
 	if state != State.PLAYING:
 		return
 	audio.play("win")
+	var clean_bonus := not _wave_hit_taken
+	if clean_bonus:
+		clean_waves += 1
+		souls_collected += 1
+		hud.set_souls(souls_collected, souls_required)
 	if index >= total - 1:
 		return
 	# A rest, deliberately. The corridor between arenas is where the pressure
 	# drops: without it the wave lengths would be one long climb and the arc
 	# would have no valley to climb out of.
-	hud.show_message("Wave cleared. Breathe - the next room is ahead.", 3.0)
+	var clear_notice := "Wave cleared. Breathe - the next room is ahead."
+	if clean_bonus:
+		clear_notice += " · clean room +1 soul"
+	hud.show_message(clear_notice, 3.0)
 
 
 func _on_all_waves_cleared() -> void:
@@ -781,6 +852,7 @@ func _summon_lord() -> void:
 	var lord := LordScene.instantiate() as Lord
 	if lord == null:
 		return
+	_boss_checkpoint_unlocked = true
 	_lord = lord
 	# He arrives at the far end of the gate arena, on the floor the level
 	# authored - not at a hardcoded height.
@@ -885,6 +957,12 @@ func _spawn_souls() -> void:
 			if level.zone_at(x) == zone and not chosen.has(spot):
 				chosen.append(spot)
 				break
+
+	# Guarantee the optional stepping-stone route its reward. This replaces no
+	# authored spot and leaves the main running jump available as the fast line.
+	var route_marker := level.get_node_or_null("SoulSpots/OptionalRouteSoul") as Marker3D
+	if route_marker != null and not chosen.has(route_marker.position):
+		chosen.append(route_marker.position)
 
 	# Then fill up to souls_required from whatever is left.
 	for spot in spots:
@@ -1081,7 +1159,10 @@ func _add_key_action(action_name: String, keys: Array[Key]) -> void:
 
 func _best_text() -> String:
 	var best_time_text: String = _format_time(_best_time) if _best_time > 0.0 else "—"
-	return "Best: %d souls · fastest %s · %d wins" % [_best_souls, best_time_text, _wins]
+	var record := "Best: %d souls · fastest %s · %d wins" % [_best_souls, best_time_text, _wins]
+	if _wins > 0:
+		record += " · Veteran sigil unlocked"
+	return record
 
 
 func _format_time(seconds: float) -> String:
