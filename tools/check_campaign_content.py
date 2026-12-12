@@ -32,8 +32,9 @@ def main() -> int:
             if not (DATA / "worlds" / world_name).is_file():
                 problems.append(f"campaign references missing world {world_name}")
     all_ids: set[str] = set()
-    world_ids: set[str] = set()
     biome_ids: set[str] = set()
+    broken_march_scenes: set[str] = set()
+    broken_march_hazard_counts: list[int] = []
     for biome_path in biome_files:
         biome_source = biome_path.read_text(encoding="utf-8")
         biome_id = re.search(r'^id = &"([^\"]+)"', biome_source, re.M)
@@ -46,6 +47,10 @@ def main() -> int:
         hazards = re.search(r'^hazard_ids = Array\[StringName\]\(\[(.*?)\]\)', biome_source, re.M)
         if hazards is None or not hazards.group(1).strip():
             problems.append(f"{biome_path.name} has no biome hazard tags")
+    assigned_scenes = 0
+    for stage_path in stage_files:
+        if re.search(r'^scene = ExtResource', stage_path.read_text(encoding="utf-8"), re.M):
+            assigned_scenes += 1
     for world_path in world_files:
         world = world_path.read_text(encoding="utf-8")
         world_id = re.search(r'^id = &"([^\"]+)"', world, re.M)
@@ -60,6 +65,27 @@ def main() -> int:
                 problems.append(f"{world_path.name} references missing stage {ref}")
                 continue
             stage = target.read_text(encoding="utf-8")
+            if world_path.stem == "the_broken_march":
+                scene_match = re.search(r'path="res://scenes/([^\"]+\.tscn)"', stage)
+                if scene_match is None:
+                    problems.append(f"first-world stage {ref} has no playable Level scene")
+                else:
+                    scene_path = scene_match.group(1)
+                    broken_march_scenes.add(scene_path)
+                    level_scene = ROOT / "scenes" / scene_path
+                    if not level_scene.is_file():
+                        problems.append(f"first-world stage scene is missing: {scene_path}")
+                    elif scene_path.startswith("levels/"):
+                        level_source = level_scene.read_text(encoding="utf-8")
+                        profile = re.search(r'arena_hazard_positions = Array\[Vector2\]\(\[(.*?)\]\)', level_source)
+                        if profile is None or not profile.group(1).strip():
+                            problems.append(f"{scene_path} has no editor-authored hazard profile")
+                        else:
+                            broken_march_hazard_counts.append(len(re.findall(r'Vector2\(', profile.group(1))))
+                    else:
+                        broken_march_hazard_counts.append(1)
+                if not re.search(r'^outro_cutscene = ExtResource', stage, re.M):
+                    problems.append(f"first-world stage {ref} has no authored transition cutscene")
             stage_id = re.search(r'^id = &"([^\"]+)"', stage, re.M)
             boss = re.search(r'^boss_stage = (true|false)', stage, re.M)
             if stage_id is None:
@@ -71,6 +97,23 @@ def main() -> int:
             expected_boss = index == 4
             if boss is None or (boss.group(1) == "true") != expected_boss:
                 problems.append(f"{ref} has incorrect boss-stage ordering")
+    if len(broken_march_scenes) != 5:
+        problems.append(f"first world has {len(broken_march_scenes)} distinct playable stage scenes; expected 5")
+    if broken_march_hazard_counts != [1, 2, 2, 3, 3]:
+        problems.append(f"first-world hazard escalation is {broken_march_hazard_counts}; expected [1, 2, 2, 3, 3]")
+    main_source = (ROOT / "scripts" / "main.gd").read_text(encoding="utf-8")
+    level_source = (ROOT / "scripts" / "level.gd").read_text(encoding="utf-8")
+    runtime_links = {
+        "campaign map stage selection is connected": "campaign_map.stage_selected.connect(_on_campaign_stage_selected)" in main_source,
+        "selected stage Level scenes are swapped into the run host": "stage.scene.instantiate() as Level" in main_source,
+        "regular stages open the exit while boss stages hold the Lord": "not campaign_stage.boss_stage" in main_source and "portal.open_portal()" in main_source and "portal.set_lit()" in main_source,
+        "level variants build their Inspector-authored hazard positions": "arena_hazard_positions" in level_source and "for index in arena_hazard_positions.size()" in level_source,
+        "stage clear awards persistent progress": "CampaignState.complete_stage(campaign_stage.id" in main_source,
+        "stage outro cutscenes are played": "cutscene_player.play_sequence(campaign_stage.outro_cutscene)" in main_source,
+    }
+    for label, passed in runtime_links.items():
+        if not passed:
+            problems.append(label)
     cutscenes = sorted((DATA / "cutscenes").glob("*.tres"))
     if not cutscenes:
         problems.append("campaign has no authored cutscene resource")
@@ -88,8 +131,10 @@ def main() -> int:
         for problem in problems:
             print("FAIL " + problem)
         return 1
-    print(f"check_campaign_content: 5 worlds, 25 stages (4 + boss each), {len(cutscenes)} cutscene(s)")
-    print("NOTE: stages are editor-authored content slots; gameplay scenes must be assigned before they can launch")
+    playable_broken_march = sum(1 for scene in broken_march_scenes if (ROOT / "scenes" / scene).is_file())
+    print(f"check_campaign_content: 5 worlds, 25 stages; Broken March has {playable_broken_march}/5 playable stage scenes, hazards {broken_march_hazard_counts}, and {len(cutscenes)} cutscenes")
+    if assigned_scenes < 25:
+        print(f"NOTE: {25 - assigned_scenes} stage scene slots still need gameplay scenes assigned")
     return 0
 
 

@@ -120,9 +120,13 @@ def main() -> int:
 
     # 4. the gate opens from HIS death, not the last wave
     cleared = fn.get("_on_all_waves_cleared", "")
-    if "open_portal" in cleared:
-        problems.append("main.gd opens the gate when the last wave clears; the "
-                        "gate is supposed to hold the Lord, not open for him")
+    regular_stage_exit = (
+        "not campaign_stage.boss_stage" in cleared
+        and "open_portal" in cleared
+    )
+    if "open_portal" in cleared and not regular_stage_exit:
+        problems.append("only regular campaign stages may open the gate after waves; "
+                        "boss stages must hold it for the Lord")
     if "set_lit" not in cleared:
         problems.append("main.gd _on_all_waves_cleared() does not light the gate")
     defeated = fn.get("_on_lord_defeated", "")

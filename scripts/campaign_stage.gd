@@ -6,6 +6,7 @@ extends Resource
 @export var title: String = "Untitled Stage"
 @export_multiline var summary: String = ""
 @export var scene: PackedScene
+@export var biome: BiomeDefinition
 @export var boss_stage: bool = false
 @export var boss_id: StringName
 @export var intro_cutscene: CutsceneDefinition

@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="CutsceneDefinition" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/cutscene_definition.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/cutscene_beat.gd" id="2"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/textures/backgrounds/far_plate.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/sprites/player.png" id="4"]
+
+[sub_resource type="Resource" id="Beat1"]
+script = ExtResource("2")
+speaker = "THE WITNESS"
+text = "The gate is not a way out. Someone is waiting behind it."
+background = ExtResource("3")
+motion = 3
+
+[sub_resource type="Resource" id="Beat2"]
+script = ExtResource("2")
+speaker = "THE SHORE"
+text = "Four rooms remain between you and the keeper."
+background = ExtResource("3")
+motion = 4
+
+[resource]
+script = ExtResource("1")
+id = &"broken_march_after_narrowing"
+title = "The Last Road"
+skippable = true
+replayable = true
+beats = Array[ExtResource("2")]([SubResource("Beat1"), SubResource("Beat2")])

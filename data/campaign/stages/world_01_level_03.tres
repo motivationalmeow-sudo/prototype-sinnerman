@@ -1,11 +1,19 @@
-[gd_resource type="Resource" script_class="CampaignStage" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="CampaignStage" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/campaign_stage.gd" id="1"]
+
+[ext_resource type="Resource" path="res://data/campaign/cutscenes/broken_march_after_narrowing.tres" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/levels/broken_march_narrowing.tscn" id="3"]
+[ext_resource type="Resource" path="res://data/campaign/biomes/broken_march.tres" id="4"]
 
 [resource]
 script = ExtResource("1")
 id = &"world_01_level_03"
 title = "The Narrowing"
-summary = "The Broken March: stage 3 of four. Encounter and layout data to be authored in-editor."
+summary = "The Narrowing: hazards overlap the middle and final approaches."
 boss_stage = false
 boss_id = &""
+outro_cutscene = ExtResource("2")
+grant_flags = Array[StringName]([&"march.narrowing_cleared"])
+scene = ExtResource("3")
+biome = ExtResource("4")

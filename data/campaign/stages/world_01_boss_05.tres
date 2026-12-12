@@ -1,11 +1,19 @@
-[gd_resource type="Resource" script_class="CampaignStage" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="CampaignStage" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/campaign_stage.gd" id="1"]
+
+[ext_resource type="Resource" path="res://data/campaign/cutscenes/broken_march_after_keeper.tres" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/levels/broken_march_bellwarden_arena.tscn" id="3"]
+[ext_resource type="Resource" path="res://data/campaign/biomes/broken_march.tres" id="4"]
 
 [resource]
 script = ExtResource("1")
 id = &"world_01_boss_05"
 title = "The Bellwarden"
-summary = "Boss encounter: The Bellwarden, with a dedicated arena and intro/outro sequence."
+summary = "The Bellwarden waits beyond three reliquary hazards at the gate."
 boss_stage = true
 boss_id = &"boss.broken_march"
+outro_cutscene = ExtResource("2")
+grant_flags = Array[StringName]([&"march.bellwarden_defeated"])
+scene = ExtResource("3")
+biome = ExtResource("4")

@@ -1,11 +1,19 @@
-[gd_resource type="Resource" script_class="CampaignStage" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="CampaignStage" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/campaign_stage.gd" id="1"]
+
+[ext_resource type="Resource" path="res://data/campaign/cutscenes/broken_march_before_keeper.tres" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/levels/broken_march_last_road.tscn" id="3"]
+[ext_resource type="Resource" path="res://data/campaign/biomes/broken_march.tres" id="4"]
 
 [resource]
 script = ExtResource("1")
 id = &"world_01_level_04"
 title = "The Last Road"
-summary = "The Broken March: stage 4 of four. Encounter and layout data to be authored in-editor."
+summary = "The Last Road: three pendulums make every major arena a timing test."
 boss_stage = false
 boss_id = &""
+outro_cutscene = ExtResource("2")
+grant_flags = Array[StringName]([&"march.last_road_cleared"])
+scene = ExtResource("3")
+biome = ExtResource("4")

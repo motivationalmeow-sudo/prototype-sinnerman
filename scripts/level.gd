@@ -105,6 +105,11 @@ const REGION_STONE_TEXTURES: Array[Texture2D] = [
 ## Kill planes: falling past these Y values counts as a fall.
 const FALL_Y: float = -1.25
 
+## Editor-authored pendulum positions as (world X, height above floor).
+## Stage variants override this array to change hazard rhythm without copying
+## the full corridor scene or changing its tested jump geometry.
+@export var arena_hazard_positions: Array[Vector2] = [Vector2(81.0, 1.05)]
+
 ## Soul and heart spot positions, read from their Marker3D nodes. Public
 ## because main.gd places pickups at them.
 var soul_spots: Array[Vector3] = []
@@ -1288,12 +1293,15 @@ func _build_gap_water() -> void:
 
 
 func _build_arena_hazard() -> void:
-	## One announced, slow pendulum adds a dodge/brace decision to wave two.
-	## It lives in the center of a broad arena and has no blocking collision.
-	var hazard := SWING_HAZARD_SCRIPT.new() as SwingHazard
-	hazard.name = "SwingingReliquary"
-	hazard.position = Vector3(81.0, ground_height_at(81.0) + 1.05, PLAY_Z)
-	add_child(hazard)
+	## Each authored point adds a readable dodge/brace decision to its arena.
+	## The hazard has no blocking collision; every variant edits this list in the
+	## Inspector and keeps the base route's checked jump geometry.
+	for index in arena_hazard_positions.size():
+		var point := arena_hazard_positions[index]
+		var hazard := SWING_HAZARD_SCRIPT.new() as SwingHazard
+		hazard.name = "SwingingReliquary_%02d" % index
+		hazard.position = Vector3(point.x, ground_height_at(point.x) + point.y, PLAY_Z)
+		add_child(hazard)
 
 
 func _build_jump_telegraphs() -> void:
