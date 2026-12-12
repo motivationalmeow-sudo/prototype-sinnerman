@@ -2,6 +2,8 @@ class_name CampaignMap
 extends CanvasLayer
 ## Campaign selection screen generated from CampaignDefinition resources.
 
+signal stage_selected(stage: CampaignStage)
+
 @export var campaign: CampaignDefinition
 
 var _world_index: int = 0
@@ -83,7 +85,12 @@ func _refresh() -> void:
 		_stage_list.add_child(button)
 	for child in _cutscene_list.get_children():
 		child.queue_free()
-	for cutscene in [world.world_intro, world.world_outro]:
+	var world_cutscenes: Array = [world.world_intro, world.world_outro]
+	for stage in world.stages:
+		if stage != null:
+			world_cutscenes.append(stage.intro_cutscene)
+			world_cutscenes.append(stage.outro_cutscene)
+	for cutscene in world_cutscenes:
 		if cutscene == null or not cutscene.replayable:
 			continue
 		var replay := Button.new()
@@ -108,9 +115,8 @@ func _select_world(index: int) -> void:
 
 
 func _select_stage(stage: CampaignStage) -> void:
-	CampaignState.set_current_stage(stage.id)
 	if stage.scene != null:
-		get_tree().change_scene_to_packed(stage.scene)
+		stage_selected.emit(stage)
 
 
 func _build_ui() -> void:
@@ -149,9 +155,17 @@ func _build_ui() -> void:
 	_synopsis = Label.new()
 	_synopsis.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_synopsis)
+	var content_scroll := ScrollContainer.new()
+	content_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(content_scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 10)
+	content_scroll.add_child(content)
 	_stage_list = VBoxContainer.new()
 	_stage_list.add_theme_constant_override("separation", 8)
-	column.add_child(_stage_list)
+	content.add_child(_stage_list)
 	_cutscene_list = VBoxContainer.new()
 	_cutscene_list.add_theme_constant_override("separation", 6)
-	column.add_child(_cutscene_list)
+	content.add_child(_cutscene_list)

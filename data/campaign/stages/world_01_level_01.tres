@@ -1,11 +1,19 @@
-[gd_resource type="Resource" script_class="CampaignStage" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="CampaignStage" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/campaign_stage.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/level.tscn" id="2"]
+[ext_resource type="Resource" path="res://data/campaign/biomes/broken_march.tres" id="3"]
+
+[ext_resource type="Resource" path="res://data/campaign/cutscenes/broken_march_after_threshold.tres" id="4"]
 
 [resource]
 script = ExtResource("1")
 id = &"world_01_level_01"
 title = "The Threshold"
-summary = "The Broken March: stage 1 of four. Encounter and layout data to be authored in-editor."
+summary = "The Broken March: the current playable corridor prototype."
+scene = ExtResource("2")
+biome = ExtResource("3")
 boss_stage = false
 boss_id = &""
+outro_cutscene = ExtResource("4")
+grant_flags = Array[StringName]([&"march.threshold_cleared"])

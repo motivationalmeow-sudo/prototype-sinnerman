@@ -72,9 +72,11 @@ level NPCs and game events to the shared dialogue UI; add future NPC text there
 and assign its ID in the level scene. See `DESIGN.md` for the authoring pattern.
 
 The editor-authored campaign outline lives in `data/campaign/campaign.tres`:
-five biome resources, each with four stage slots and a boss stage. Stage scenes
-are intentionally marked as unassigned until authored; the campaign map shows
-that state instead of treating placeholders as playable. World/biome/stage and
+five biome resources, each with four stage slots and a boss stage. All five
+Broken March stages are now playable from authored Level scenes, with increasing
+pendulum-hazard profiles and stage-transition cutscenes. The other 20 stage
+scenes are unassigned until authored, and the campaign map shows that state
+instead of treating placeholders as playable. World/biome/stage and
 visual-novel beat Resources are edited in Godot's Inspector. The first intro
 cutscene, replay controls, persistent campaign flags, save state, and cutscene
 text-speed/reduced-motion settings are wired. See `DESIGN.md` and run

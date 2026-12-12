@@ -96,6 +96,8 @@ var _best_time: float = 0.0  # 0 = no win yet
 var _runs_played: int = 0
 var _wins: int = 0
 var _pending_win_stats: String = ""
+var _campaign_stage_marked: bool = false
+var _campaign_outro_playing: bool = false
 var _last_zone: int = -1
 var _region_environment_tween: Tween
 var _breath_timer: float = 0.0
@@ -175,6 +177,7 @@ func _ready() -> void:
 	hud.start_requested.connect(_on_start_requested)
 	hud.restart_requested.connect(start_run)
 	hud.campaign_requested.connect(campaign_map.open_map)
+	campaign_map.stage_selected.connect(_on_campaign_stage_selected)
 	cutscene_player.sequence_finished.connect(_on_cutscene_finished)
 	hud.ending_finished.connect(_finish_ending)
 	hud.dialogue_finished.connect(_on_conversation_finished)
@@ -387,7 +390,9 @@ func _apply_biome_definition() -> void:
 		var mesh_instance := backdrop.get_node_or_null(layers[index]) as MeshInstance3D
 		if mesh_instance == null:
 			continue
-		var material := mesh_instance.get_active_material(0) as StandardMaterial3D
+		if mesh_instance.mesh == null:
+			continue
+		var material := mesh_instance.mesh.surface_get_material(0) as StandardMaterial3D
 		if material == null:
 			continue
 		material = material.duplicate() as StandardMaterial3D
@@ -397,6 +402,50 @@ func _apply_biome_definition() -> void:
 		else:
 			material.albedo_color = Color.WHITE.lerp(biome_definition.accent_color, 0.14)
 		mesh_instance.set_surface_override_material(0, material)
+
+
+func _on_campaign_stage_selected(stage: CampaignStage) -> void:
+	if stage == null or stage.scene == null:
+		return
+	var selected_level := stage.scene.instantiate() as Level
+	if selected_level == null:
+		push_error("Campaign stage '%s' must use a Level scene" % stage.id)
+		return
+	campaign_stage = stage
+	if stage.biome != null:
+		biome_definition = stage.biome
+	var previous_level := get_node_or_null("Level") as Level
+	var insert_index: int = previous_level.get_index() if previous_level != null else 0
+	if previous_level != null:
+		previous_level.name = "ReplacedLevel"
+		previous_level.free()
+	selected_level.name = "Level"
+	add_child(selected_level)
+	move_child(selected_level, insert_index)
+	level = selected_level
+	shrines_node = level.shrines_node()
+	story_npcs_node = level.get_node("StoryNPCs") as Node3D
+	if camera_rig != null:
+		camera_rig.configure_bounds(0.0, level.level_length())
+	director.setup(player, enemies_node, EnemyScene, level)
+	for child in shrines_node.get_children():
+		var shrine := child as Shrine
+		if shrine != null:
+			shrine.purchase_requested.connect(_on_shrine_purchase)
+			shrine.armed.connect(_on_shrine_armed)
+			shrine.reset()
+	for child in story_npcs_node.get_children():
+		var npc := child as StoryNPC
+		if npc != null:
+			npc.bind_player(player)
+			npc.dialogue_requested.connect(_on_npc_dialogue)
+	_campaign_map_close_and_start()
+
+
+func _campaign_map_close_and_start() -> void:
+	campaign_map.close_map()
+	_apply_biome_definition()
+	_on_start_requested()
 
 
 func _on_start_requested() -> void:
@@ -410,11 +459,17 @@ func _on_start_requested() -> void:
 func _on_cutscene_finished(cutscene_id: StringName, _was_skipped: bool) -> void:
 	if opening_cutscene != null and cutscene_id == opening_cutscene.id and state == State.MENU:
 		start_run()
+	elif campaign_stage != null and campaign_stage.outro_cutscene != null \
+			and cutscene_id == campaign_stage.outro_cutscene.id and state == State.WIN:
+		_campaign_outro_playing = false
+		_finish_ending()
 
 
 func start_run() -> void:
 	if campaign_stage != null:
 		CampaignState.set_current_stage(campaign_stage.id)
+	_campaign_stage_marked = false
+	_campaign_outro_playing = false
 	get_viewport().gui_release_focus()
 	_configure_run_seed()
 	# A run can be started FROM the pause card, so every switch the pause turned
@@ -484,6 +539,8 @@ func start_run() -> void:
 		run_label = "Daily %08d" % _active_seed
 	if HUD.hard_mode:
 		run_label += " · Relentless"
+	if campaign_stage != null:
+		run_label = "%s · %s" % [campaign_stage.title, run_label]
 	hud.show_message(
 		run_label + " · " + dialogue_catalog.text("run.start", "The sea remembers."),
 		3.0)
@@ -836,13 +893,16 @@ func _on_portal_entered() -> void:
 	player.active = false
 	_freeze_enemies()
 	hud.set_best(_best_text())
+	var outcome_line := "Every room held, and the Lord is down."
+	if campaign_stage != null and not campaign_stage.boss_stage:
+		outcome_line = "Stage cleared: %s." % campaign_stage.title
 	var stats := (
 		# No instruction line: the button is right there wearing its own key.
 		# "Press R or click below" told the player to do the thing the visible
 		# control already invites, and "Blade sharpened: yes" read like a debug
 		# dump rather than a result. The sharpening now only appears when it
 		# happened, which also makes it mean something.
-		"Every room held, and the Lord is down.\n"
+		outcome_line + "\n"
 		+ "\"I run to the rock, and the rock was a-crying.\"\n\n"
 		+ "Time:  %s\nSouls carried:  %d\nClean rooms:  %d\nSeed:  %08d\n"
 		+ "Runs played:  %d\n\n%s%s%s"
@@ -850,16 +910,34 @@ func _on_portal_entered() -> void:
 		"" , "\n\nYou leave this floor sharper than you found it."
 		if sharpen_level > 0 else ""]
 	_pending_win_stats = stats
-	# The player holds an idle pose in the open gate's light while each line is
-	# advanced at the player's pace. The result card follows the final beat.
+	if campaign_stage != null and not campaign_stage.boss_stage:
+		if campaign_stage.outro_cutscene != null:
+			_campaign_outro_playing = true
+			cutscene_player.play_sequence(campaign_stage.outro_cutscene)
+			if not cutscene_player.is_playing():
+				_campaign_outro_playing = false
+				_finish_ending()
+		else:
+			_finish_ending()
+		return
+	# Boss-level epilogue remains player-paced; ordinary stages use their
+	# editor-authored visual-novel outro when one is assigned.
 	hud.begin_ending(dialogue_catalog.lines("ending.epilogue"))
 
 
 func _finish_ending() -> void:
 	if state != State.WIN:
 		return
-	if campaign_stage != null:
+	if campaign_stage != null and campaign_stage.boss_stage \
+			and campaign_stage.outro_cutscene != null and not _campaign_outro_playing:
+		_campaign_outro_playing = true
+		cutscene_player.play_sequence(campaign_stage.outro_cutscene)
+		if cutscene_player.is_playing():
+			return
+		_campaign_outro_playing = false
+	if campaign_stage != null and not _campaign_stage_marked:
 		CampaignState.complete_stage(campaign_stage.id, campaign_stage.grant_flags)
+		_campaign_stage_marked = true
 	hud.show_win_panel(_pending_win_stats)
 
 
@@ -930,13 +1008,14 @@ func _on_wave_cleared(index: int, total: int) -> void:
 
 
 func _on_all_waves_cleared() -> void:
-	## The last hound dies and the gate LIGHTS, but it does not open: it is
-	## holding something. Walking into it is not a win, it is a summons.
-	##
-	## The wave is the threshold, not the ending: the gate summons its keeper.
-	## This is the payoff to the story's question - the Lord names the choice the
-	## player has pieced together from the bell, rope, and the Sinnerman's memory.
+	## Regular campaign stages open the way onward after their waves. The
+	## world-ending boss stage keeps the three-state gate: lit summons the Lord,
+	## and only his defeat opens it for the final exit.
 	if state != State.PLAYING:
+		return
+	if campaign_stage != null and not campaign_stage.boss_stage:
+		hud.show_message("The road onward is clear.", 2.5)
+		portal.open_portal()
 		return
 	portal.set_lit()
 	audio.play("portal")
@@ -979,7 +1058,7 @@ func _summon_lord() -> void:
 	enemies_node.add_child(lord)
 	if camera_rig != null:
 		camera_rig.focus_lord()
-	hud.set_boss(true, "THE LORD")
+	hud.set_boss(true, campaign_stage.title if campaign_stage != null else "THE LORD")
 	portal.set_closed()
 	audio.play("hit")
 	if camera_rig != null:

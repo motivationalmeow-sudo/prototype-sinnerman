@@ -62,9 +62,13 @@ ordered `CampaignStage` resources (four regular stages followed by a boss
 stage). These are Godot Resources, so designers can edit IDs, titles, synopsis,
 biome colors, fog, ambience assets, stage scenes, boss IDs, flags, and cutscene
 references in the Inspector. The bundled five-world/25-stage set is a campaign
-outline, not 25 finished gameplay levels: each stage's PackedScene must be
-assigned as that level is built. The map marks unassigned scenes as needing
-content rather than pretending they are playable.
+outline, not 25 finished gameplay levels: all five stages in the Broken March
+have playable Level scenes. The four regular stages share the corridor's
+jump-checked foundation but use progressively denser editor-authored pendulum
+hazards and distinct transition cutscenes; the fifth scene adds the boss-stage
+flow. The other 20 stage scenes remain unassigned and the map marks them as
+needing content. Selecting an assigned stage swaps its `Level` scene in the
+existing run host, applies its biome profile, and records progression.
 
 `CampaignState` persists completed stage IDs, narrative flags, seen cutscenes,
 current stage, and cutscene accessibility preferences in
