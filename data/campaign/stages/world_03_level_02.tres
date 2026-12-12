@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="CampaignStage" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/campaign_stage.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"world_03_level_02"
+title = "Charred Orchard"
+summary = "The Ashen Waste: stage 2 of four. Encounter and layout data to be authored in-editor."
+boss_stage = false
+boss_id = &""

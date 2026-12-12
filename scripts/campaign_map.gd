@@ -1,0 +1,157 @@
+class_name CampaignMap
+extends CanvasLayer
+## Campaign selection screen generated from CampaignDefinition resources.
+
+@export var campaign: CampaignDefinition
+
+var _world_index: int = 0
+var _root: Control
+var _world_name: Label
+var _synopsis: Label
+var _stage_list: VBoxContainer
+var _world_tabs: HBoxContainer
+var _cutscene_list: VBoxContainer
+var _cutscene_player: CutscenePlayer
+
+
+func _ready() -> void:
+	_build_ui()
+	_cutscene_player = CutscenePlayer.new()
+	_cutscene_player.layer = 40
+	add_child(_cutscene_player)
+	hide()
+
+
+func open_map() -> void:
+	if campaign == null or campaign.worlds.is_empty():
+		push_error("CampaignMap needs a CampaignDefinition resource")
+		return
+	_world_index = clampi(_world_index, 0, campaign.worlds.size() - 1)
+	_refresh()
+	show()
+
+
+func close_map() -> void:
+	hide()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if visible and event is InputEventKey and event.pressed and not event.echo \
+			and event.keycode == KEY_ESCAPE:
+		close_map()
+		get_viewport().set_input_as_handled()
+
+
+func _refresh() -> void:
+	for child in _world_tabs.get_children():
+		child.queue_free()
+	for index in campaign.worlds.size():
+		var world := campaign.worlds[index]
+		var tab := Button.new()
+		tab.text = "%02d  %s" % [index + 1, world.display_name]
+		tab.disabled = index != _world_index and not _world_unlocked(index)
+		tab.pressed.connect(_select_world.bind(index))
+		_world_tabs.add_child(tab)
+	var world := campaign.worlds[_world_index]
+	_world_name.text = world.display_name
+	_synopsis.text = world.synopsis
+	var biome_color := world.biome.accent_color if world.biome != null else Color.WHITE
+	_world_name.add_theme_color_override("font_color", biome_color)
+	for child in _stage_list.get_children():
+		child.queue_free()
+	for index in world.stages.size():
+		var stage := world.stages[index]
+		if stage == null:
+			continue
+		var previous_id: StringName = &""
+		if index > 0:
+			previous_id = world.stages[index - 1].id
+		elif _world_index > 0:
+			var previous_world: WorldDefinition = campaign.worlds[_world_index - 1]
+			if not previous_world.stages.is_empty() and previous_world.stages[-1] != null:
+				previous_id = previous_world.stages[-1].id
+		var unlocked := CampaignState.is_stage_unlocked(stage, previous_id)
+		var completed := CampaignState.is_stage_complete(stage.id)
+		var button := Button.new()
+		var kind := "BOSS" if stage.boss_stage else "STAGE %d" % (index + 1)
+		var status := "CLEARED" if completed else ("READY" if unlocked else "LOCKED")
+		if stage.scene == null and not completed:
+			status = "SCENE NEEDED" if unlocked else status
+		button.text = "%s   %s   %s" % [kind, stage.title, status]
+		button.disabled = not unlocked or stage.scene == null
+		button.pressed.connect(_select_stage.bind(stage))
+		_stage_list.add_child(button)
+	for child in _cutscene_list.get_children():
+		child.queue_free()
+	for cutscene in [world.world_intro, world.world_outro]:
+		if cutscene == null or not cutscene.replayable:
+			continue
+		var replay := Button.new()
+		var cutscene_title := cutscene.title if not cutscene.title.is_empty() else String(cutscene.id)
+		replay.text = "Replay cutscene: " + cutscene_title
+		replay.pressed.connect(_cutscene_player.play_sequence.bind(cutscene))
+		_cutscene_list.add_child(replay)
+
+
+func _world_unlocked(index: int) -> bool:
+	if index == 0:
+		return true
+	var prior: WorldDefinition = campaign.worlds[index - 1]
+	if prior.stages.is_empty() or prior.stages[-1] == null:
+		return false
+	return CampaignState.is_stage_complete(prior.stages[-1].id)
+
+
+func _select_world(index: int) -> void:
+	_world_index = index
+	_refresh()
+
+
+func _select_stage(stage: CampaignStage) -> void:
+	CampaignState.set_current_stage(stage.id)
+	if stage.scene != null:
+		get_tree().change_scene_to_packed(stage.scene)
+
+
+func _build_ui() -> void:
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_root)
+	var shade := ColorRect.new()
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.025, 0.035, 0.06, 0.96)
+	_root.add_child(shade)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
+		margin.add_theme_constant_override(side, 36)
+	_root.add_child(margin)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 18)
+	margin.add_child(column)
+	var top := HBoxContainer.new()
+	column.add_child(top)
+	var title := Label.new()
+	title.text = "THE ROAD AHEAD"
+	title.add_theme_font_size_override("font_size", 28)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(title)
+	var back := Button.new()
+	back.text = "Back  (Esc)"
+	back.pressed.connect(close_map)
+	top.add_child(back)
+	_world_tabs = HBoxContainer.new()
+	_world_tabs.add_theme_constant_override("separation", 8)
+	column.add_child(_world_tabs)
+	_world_name = Label.new()
+	_world_name.add_theme_font_size_override("font_size", 32)
+	column.add_child(_world_name)
+	_synopsis = Label.new()
+	_synopsis.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_synopsis)
+	_stage_list = VBoxContainer.new()
+	_stage_list.add_theme_constant_override("separation", 8)
+	column.add_child(_stage_list)
+	_cutscene_list = VBoxContainer.new()
+	_cutscene_list.add_theme_constant_override("separation", 6)
+	column.add_child(_cutscene_list)

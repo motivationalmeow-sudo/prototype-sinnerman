@@ -54,6 +54,39 @@ during an attack tell. Death repeats the route as a roguelike attempt; the
 repeated bell and rope are intentional echoes, not a claim that the protagonist
 has forgotten what the player has already learned.
 
+## Campaign authoring foundation
+
+The campaign registry is `data/campaign/campaign.tres`. It references five
+`WorldDefinition` resources, each with a `BiomeDefinition` and exactly five
+ordered `CampaignStage` resources (four regular stages followed by a boss
+stage). These are Godot Resources, so designers can edit IDs, titles, synopsis,
+biome colors, fog, ambience assets, stage scenes, boss IDs, flags, and cutscene
+references in the Inspector. The bundled five-world/25-stage set is a campaign
+outline, not 25 finished gameplay levels: each stage's PackedScene must be
+assigned as that level is built. The map marks unassigned scenes as needing
+content rather than pretending they are playable.
+
+`CampaignState` persists completed stage IDs, narrative flags, seen cutscenes,
+current stage, and cutscene accessibility preferences in
+`user://campaign_progress.cfg`. Finishing the current prototype stage marks its
+editor-assigned stage resource complete. The reusable Campaign Map reads the
+campaign resource and only unlocks later stages when prerequisites are met.
+
+Cutscenes are `CutsceneDefinition` resources containing ordered
+`CutsceneBeat` Resources. Edit speaker, copy, portrait, background, expression,
+motion, voice cue, auto-advance, and narrative flags in the Inspector. The
+shared `CutscenePlayer` supports Enter/Space to advance, Escape to skip when
+allowed, T to cycle text speed, and M to toggle reduced motion. The opening
+sequence is wired before the first run and is replayable from its resource
+settings; its visuals use placeholder art until replaced by final assets.
+
+Run `python3 tools/check_campaign_content.py` to verify the five-by-five
+campaign outline and `python3 tools/check_dialogue_catalog.py` for conversation
+IDs. Build one complete world before filling the remaining stage scenes; stage
+resources and map support exist, but the new biomes still need authored
+geometry, hazards, encounter profiles, boss fights, art, audio, and cutscene
+content before the whole campaign is production-ready.
+
 ## Presentation: 2.5D, 3D world + 2D billboards
 
 The game is not 2D with fake depth and not 3D with fake art — it is a

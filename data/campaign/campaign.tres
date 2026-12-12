@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CampaignDefinition" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/campaign_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://data/campaign/worlds/the_broken_march.tres" id="2"]
+[ext_resource type="Resource" path="res://data/campaign/worlds/the_pale_frost.tres" id="3"]
+[ext_resource type="Resource" path="res://data/campaign/worlds/the_ashen_waste.tres" id="4"]
+[ext_resource type="Resource" path="res://data/campaign/worlds/the_verdant_ruin.tres" id="5"]
+[ext_resource type="Resource" path="res://data/campaign/worlds/the_starless_deep.tres" id="6"]
+
+[resource]
+script = ExtResource("1")
+id = &"main_campaign"
+display_name = "The Sinnerman's Road"
+worlds = [ExtResource("2"), ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6")]

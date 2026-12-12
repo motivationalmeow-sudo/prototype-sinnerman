@@ -49,6 +49,7 @@ var _streams: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _music_streams: Dictionary = {}
 var _music: AudioStreamPlayer
+var _ambience: AudioStreamPlayer
 var _music_name: String = ""
 var _music_tween: Tween
 ## Are we under the pause card? Guards play() so nothing starts mid-pause.
@@ -69,6 +70,10 @@ func _ready() -> void:
 	_music.bus = "Master"
 	_music.volume_db = MUSIC_VOLUME_DB
 	add_child(_music)
+	_ambience = AudioStreamPlayer.new()
+	_ambience.bus = "Master"
+	_ambience.volume_db = -13.0
+	add_child(_ambience)
 	for music_name in MUSIC_PATHS:
 		var music_path: String = str(MUSIC_PATHS[music_name])
 		if not ResourceLoader.exists(music_path):
@@ -90,6 +95,25 @@ func _loop_whole_file(stream: AudioStreamWAV) -> void:
 	stream.loop_end = int(round(stream.get_length() * stream.mix_rate))
 
 
+func play_ambience(stream: AudioStream) -> void:
+	## Loop a biome's ambient bed underneath the authored music.
+	if _ambience == null:
+		return
+	_ambience.stop()
+	if stream == null:
+		_ambience.stream = null
+		return
+	var ambience_copy := stream.duplicate(true) as AudioStream
+	if ambience_copy is AudioStreamWAV:
+		var wav := ambience_copy as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = int(round(wav.get_length() * wav.mix_rate))
+	_ambience.stream = ambience_copy
+	_ambience.play()
+	_ambience.stream_paused = _paused
+
+
 func play_music(music_name: String) -> void:
 	## Switch the looping bed, crossfading if one is already going. Repeating the
 	## current bed is a no-op, so a restart does not stutter the chase.
@@ -98,7 +122,18 @@ func play_music(music_name: String) -> void:
 	if not _music_streams.has(music_name):
 		return
 	_music_name = music_name
-	var next: AudioStream = _music_streams[music_name]
+	_crossfade_to(_music_streams[music_name])
+
+
+func play_music_stream(stream: AudioStream) -> void:
+	## Play a world-authored music bed supplied by its BiomeDefinition.
+	if stream == null or _music == null:
+		return
+	_music_name = "resource:%s" % stream.resource_path
+	_crossfade_to(stream)
+
+
+func _crossfade_to(next: AudioStream) -> void:
 	if _music_tween != null and _music_tween.is_valid():
 		_music_tween.kill()
 	if not _music.playing:
@@ -140,6 +175,8 @@ func set_paused(paused: bool) -> void:
 	## flags the death path already uses; this is the audio's own switch.
 	if _music != null:
 		_music.stream_paused = paused
+	if _ambience != null:
+		_ambience.stream_paused = paused
 	for player in _players:
 		player.stream_paused = paused
 	_paused = paused

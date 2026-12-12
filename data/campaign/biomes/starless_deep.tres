@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BiomeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/biome_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"starless_deep"
+display_name = "The Starless Deep"
+description = "A world beneath the tide, lit by distant constellations."
+sky_color = Color(0.0314, 0.0471, 0.1255, 1.0)
+fog_color = Color(0.0118, 0.0196, 0.0549, 1.0)
+fog_density = 0.016
+ambient_color = Color(0.1608, 0.1765, 0.3608, 1.0)
+accent_color = Color(0.5059, 0.4706, 0.9098, 1.0)
+hazard_ids = Array[StringName]([&"undertow", &"pressure_pulse"])

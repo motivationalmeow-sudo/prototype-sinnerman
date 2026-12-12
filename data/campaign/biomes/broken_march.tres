@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BiomeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/biome_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"broken_march"
+display_name = "The Broken March"
+description = "Tide-cut roads, black cliffs, and the first pull of the rope."
+sky_color = Color(0.0627, 0.1020, 0.1647, 1.0)
+fog_color = Color(0.0275, 0.0627, 0.0980, 1.0)
+fog_density = 0.016
+ambient_color = Color(0.1882, 0.2314, 0.3333, 1.0)
+accent_color = Color(0.3922, 0.4902, 0.6039, 1.0)
+hazard_ids = Array[StringName]([&"salt_surge", &"crumbling_shelf"])

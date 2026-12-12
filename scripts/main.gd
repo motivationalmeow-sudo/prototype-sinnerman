@@ -71,6 +71,12 @@ const LordScene = preload("res://scenes/lord.tscn")
 ## fails if this number is shorter than the animation.
 @export var death_panel_delay: float = 0.95
 @export var enemy_speed_start: float = 2.9
+@export var opening_cutscene: CutsceneDefinition = preload(
+	"res://data/campaign/cutscenes/opening_road.tres")
+@export var campaign_stage: CampaignStage = preload(
+	"res://data/campaign/stages/world_01_level_01.tres")
+@export var biome_definition: BiomeDefinition = preload(
+	"res://data/campaign/biomes/broken_march.tres")
 
 var state: State = State.MENU
 var souls_collected: int = 0
@@ -98,6 +104,8 @@ var _breath_timer: float = 0.0
 @onready var player: Player = $Player
 @onready var portal: ExitPortal = $ExitPortal
 @onready var hud: HUD = $HUD
+@onready var cutscene_player: CutscenePlayer = $CutscenePlayer
+@onready var campaign_map: CampaignMap = $CampaignMap
 @onready var vignette: TextureRect = $Vignette/Image
 @onready var level: Level = $Level as Level
 @onready var audio: AudioManager = $AudioManager
@@ -113,6 +121,7 @@ var dialogue_catalog: DialogueCatalog
 func _ready() -> void:
 	_rng.randomize()
 	story_npcs_node = level.get_node("StoryNPCs") as Node3D
+	_apply_biome_definition()
 	director.setup(player, enemies_node, EnemyScene, level)
 	_start_soft_title_transition()
 	director.wave_started.connect(_on_wave_started)
@@ -163,8 +172,10 @@ func _ready() -> void:
 	player.fell_out_of_level.connect(_on_fell_out_of_level)
 	portal.player_entered.connect(_on_portal_entered)
 	portal.player_arrived.connect(_on_gate_reached)
-	hud.start_requested.connect(start_run)
+	hud.start_requested.connect(_on_start_requested)
 	hud.restart_requested.connect(start_run)
+	hud.campaign_requested.connect(campaign_map.open_map)
+	cutscene_player.sequence_finished.connect(_on_cutscene_finished)
 	hud.ending_finished.connect(_finish_ending)
 	hud.dialogue_finished.connect(_on_conversation_finished)
 
@@ -262,6 +273,8 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if cutscene_player.is_playing() or campaign_map.visible:
+		return
 	if event is InputEventKey:
 		var key := event as InputEventKey
 		if key.pressed and not key.echo:
@@ -294,7 +307,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			# Enter starts a run from the menu. Space deliberately does NOT:
 			# it is jump, and a focused button would eat it.
 			elif key.physical_keycode == KEY_ENTER and state == State.MENU:
-				start_run()
+				_on_start_requested()
 			elif key.physical_keycode == KEY_ENTER and (state == State.WIN or state == State.DEAD):
 				start_run()
 			# The interact press. It is read here, not in player.gd, because
@@ -360,7 +373,48 @@ func _set_paused(paused: bool) -> void:
 		hud.set_time_frozen(false)
 
 
+func _apply_biome_definition() -> void:
+	if biome_definition == null:
+		return
+	var world_environment := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	biome_definition.apply_to(world_environment)
+	audio.play_ambience(biome_definition.ambient_audio)
+	var backdrop := get_node_or_null("Backdrop") as Node3D
+	if backdrop == null:
+		return
+	var layers: Array[String] = ["Far", "Mid", "Chasm"]
+	for index in layers.size():
+		var mesh_instance := backdrop.get_node_or_null(layers[index]) as MeshInstance3D
+		if mesh_instance == null:
+			continue
+		var material := mesh_instance.get_active_material(0) as StandardMaterial3D
+		if material == null:
+			continue
+		material = material.duplicate() as StandardMaterial3D
+		if index < biome_definition.background_layers.size() \
+				and biome_definition.background_layers[index] != null:
+			material.albedo_texture = biome_definition.background_layers[index]
+		else:
+			material.albedo_color = Color.WHITE.lerp(biome_definition.accent_color, 0.14)
+		mesh_instance.set_surface_override_material(0, material)
+
+
+func _on_start_requested() -> void:
+	if opening_cutscene != null \
+			and not CampaignState.has_seen_cutscene(opening_cutscene.id):
+		cutscene_player.play_sequence(opening_cutscene)
+		return
+	start_run()
+
+
+func _on_cutscene_finished(cutscene_id: StringName, _was_skipped: bool) -> void:
+	if opening_cutscene != null and cutscene_id == opening_cutscene.id and state == State.MENU:
+		start_run()
+
+
 func start_run() -> void:
+	if campaign_stage != null:
+		CampaignState.set_current_stage(campaign_stage.id)
 	get_viewport().gui_release_focus()
 	_configure_run_seed()
 	# A run can be started FROM the pause card, so every switch the pause turned
@@ -413,7 +467,10 @@ func start_run() -> void:
 	# rest, and the opening seconds are the only place the player can learn the
 	# controls without being bitten.
 	state = State.PLAYING
-	audio.play_music("chase")
+	if biome_definition != null and biome_definition.music != null:
+		audio.play_music_stream(biome_definition.music)
+	else:
+		audio.play_music("chase")
 	hud.hide_panels()
 	hud.set_souls(souls_collected, souls_required)
 	hud.set_time(0.0)
@@ -801,6 +858,8 @@ func _on_portal_entered() -> void:
 func _finish_ending() -> void:
 	if state != State.WIN:
 		return
+	if campaign_stage != null:
+		CampaignState.complete_stage(campaign_stage.id, campaign_stage.grant_flags)
 	hud.show_win_panel(_pending_win_stats)
 
 
