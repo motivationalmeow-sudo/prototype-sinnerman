@@ -98,6 +98,9 @@ var _wins: int = 0
 var _pending_win_stats: String = ""
 var _campaign_stage_marked: bool = false
 var _campaign_outro_playing: bool = false
+var _campaign_outro_finished: bool = false
+var _campaign_resume_loaded: bool = false
+var _stage_selected_manually: bool = false
 var _last_zone: int = -1
 var _region_environment_tween: Tween
 var _breath_timer: float = 0.0
@@ -175,7 +178,7 @@ func _ready() -> void:
 	portal.player_entered.connect(_on_portal_entered)
 	portal.player_arrived.connect(_on_gate_reached)
 	hud.start_requested.connect(_on_start_requested)
-	hud.restart_requested.connect(start_run)
+	hud.restart_requested.connect(_on_restart_requested)
 	hud.campaign_requested.connect(campaign_map.open_map)
 	campaign_map.stage_selected.connect(_on_campaign_stage_selected)
 	cutscene_player.sequence_finished.connect(_on_cutscene_finished)
@@ -306,13 +309,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				# it unpauses first and starts clean.
 				if state == State.PAUSED:
 					_set_paused(false)
-				start_run()
+				_on_restart_requested()
 			# Enter starts a run from the menu. Space deliberately does NOT:
 			# it is jump, and a focused button would eat it.
 			elif key.physical_keycode == KEY_ENTER and state == State.MENU:
 				_on_start_requested()
 			elif key.physical_keycode == KEY_ENTER and (state == State.WIN or state == State.DEAD):
-				start_run()
+				_on_restart_requested()
 			# The interact press. It is read here, not in player.gd, because
 			# buying is a world decision (which altar, can he afford it) and not
 			# a movement verb - and because E is no longer leap, so this is the
@@ -405,12 +408,19 @@ func _apply_biome_definition() -> void:
 
 
 func _on_campaign_stage_selected(stage: CampaignStage) -> void:
-	if stage == null or stage.scene == null:
+	if not _install_campaign_stage(stage):
 		return
+	_stage_selected_manually = true
+	_campaign_map_close_and_start()
+
+
+func _install_campaign_stage(stage: CampaignStage) -> bool:
+	if stage == null or stage.scene == null:
+		return false
 	var selected_level := stage.scene.instantiate() as Level
 	if selected_level == null:
 		push_error("Campaign stage '%s' must use a Level scene" % stage.id)
-		return
+		return false
 	campaign_stage = stage
 	if stage.biome != null:
 		biome_definition = stage.biome
@@ -439,7 +449,7 @@ func _on_campaign_stage_selected(stage: CampaignStage) -> void:
 		if npc != null:
 			npc.bind_player(player)
 			npc.dialogue_requested.connect(_on_npc_dialogue)
-	_campaign_map_close_and_start()
+	return true
 
 
 func _campaign_map_close_and_start() -> void:
@@ -448,20 +458,53 @@ func _campaign_map_close_and_start() -> void:
 	_on_start_requested()
 
 
+func _on_restart_requested() -> void:
+	if state == State.WIN and campaign_stage != null \
+			and CampaignState.is_stage_complete(campaign_stage.id):
+		return
+	start_run()
+
+
 func _on_start_requested() -> void:
+	var selected_stage_is_complete := false
+	if campaign_stage != null:
+		selected_stage_is_complete = CampaignState.is_stage_complete(campaign_stage.id)
+	var should_resume := not _stage_selected_manually \
+		and (not _campaign_resume_loaded or selected_stage_is_complete)
+	if should_resume:
+		_campaign_resume_loaded = true
+		var resume_stage := campaign_map.next_available_stage()
+		if resume_stage == null:
+			campaign_map.open_map()
+			return
+		if resume_stage.id != campaign_stage.id and not _install_campaign_stage(resume_stage):
+			return
+	_stage_selected_manually = false
 	if opening_cutscene != null \
 			and not CampaignState.has_seen_cutscene(opening_cutscene.id):
 		cutscene_player.play_sequence(opening_cutscene)
+		return
+	_start_stage_intro_or_run()
+
+
+func _start_stage_intro_or_run() -> void:
+	if campaign_stage != null and campaign_stage.intro_cutscene != null \
+			and not CampaignState.has_seen_cutscene(campaign_stage.intro_cutscene.id):
+		cutscene_player.play_sequence(campaign_stage.intro_cutscene)
 		return
 	start_run()
 
 
 func _on_cutscene_finished(cutscene_id: StringName, _was_skipped: bool) -> void:
 	if opening_cutscene != null and cutscene_id == opening_cutscene.id and state == State.MENU:
+		_start_stage_intro_or_run()
+	elif campaign_stage != null and campaign_stage.intro_cutscene != null \
+			and cutscene_id == campaign_stage.intro_cutscene.id and state == State.MENU:
 		start_run()
 	elif campaign_stage != null and campaign_stage.outro_cutscene != null \
 			and cutscene_id == campaign_stage.outro_cutscene.id and state == State.WIN:
 		_campaign_outro_playing = false
+		_campaign_outro_finished = true
 		_finish_ending()
 
 
@@ -470,6 +513,7 @@ func start_run() -> void:
 		CampaignState.set_current_stage(campaign_stage.id)
 	_campaign_stage_marked = false
 	_campaign_outro_playing = false
+	_campaign_outro_finished = false
 	get_viewport().gui_release_focus()
 	_configure_run_seed()
 	# A run can be started FROM the pause card, so every switch the pause turned
@@ -920,8 +964,13 @@ func _on_portal_entered() -> void:
 		else:
 			_finish_ending()
 		return
-	# Boss-level epilogue remains player-paced; ordinary stages use their
-	# editor-authored visual-novel outro when one is assigned.
+	# Intermediate world bosses get their own chapter outro, then the story
+	# moves straight into the next world's arrival. Reserve the long epilogue
+	# for the final campaign boss.
+	if campaign_stage != null and campaign_stage.boss_stage:
+		if campaign_map.next_stage_after(campaign_stage) != null:
+			_finish_ending()
+			return
 	hud.begin_ending(dialogue_catalog.lines("ending.epilogue"))
 
 
@@ -929,7 +978,8 @@ func _finish_ending() -> void:
 	if state != State.WIN:
 		return
 	if campaign_stage != null and campaign_stage.boss_stage \
-			and campaign_stage.outro_cutscene != null and not _campaign_outro_playing:
+			and campaign_stage.outro_cutscene != null \
+			and not _campaign_outro_playing and not _campaign_outro_finished:
 		_campaign_outro_playing = true
 		cutscene_player.play_sequence(campaign_stage.outro_cutscene)
 		if cutscene_player.is_playing():
@@ -938,7 +988,21 @@ func _finish_ending() -> void:
 	if campaign_stage != null and not _campaign_stage_marked:
 		CampaignState.complete_stage(campaign_stage.id, campaign_stage.grant_flags)
 		_campaign_stage_marked = true
-	hud.show_win_panel(_pending_win_stats)
+		var next_stage := campaign_map.next_stage_after(campaign_stage)
+		if next_stage != null:
+			call_deferred("_advance_campaign_stage", next_stage)
+			return
+	var allow_replay := campaign_stage == null \
+		or not CampaignState.is_stage_complete(campaign_stage.id)
+	hud.show_win_panel(_pending_win_stats, allow_replay)
+
+
+func _advance_campaign_stage(next_stage: CampaignStage) -> void:
+	## Keep the story moving once the chapter's cutscene has been acknowledged.
+	## Completed stages are marked first and cannot be selected again from the map.
+	if state != State.WIN or next_stage == null:
+		return
+	_on_campaign_stage_selected(next_stage)
 
 
 func _on_pickup_collected(pickup: Pickup) -> void:

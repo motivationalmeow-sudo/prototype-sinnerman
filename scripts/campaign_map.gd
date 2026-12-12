@@ -83,7 +83,9 @@ func _refresh() -> void:
 		if stage.scene == null and not completed:
 			status = "SCENE NEEDED" if unlocked else status
 		button.text = "%s   %s   %s" % [kind, stage.title, status]
-		button.disabled = not unlocked or stage.scene == null
+		# Campaign progress is one-way for now: a cleared chapter remains visible
+		# in the chronicle but cannot be selected for a repeat run.
+		button.disabled = completed or not unlocked or stage.scene == null
 		button.pressed.connect(_select_stage.bind(stage))
 		_stage_list.add_child(button)
 	for child in _cutscene_list.get_children():
@@ -129,8 +131,49 @@ func _select_world(index: int) -> void:
 
 
 func _select_stage(stage: CampaignStage) -> void:
-	if stage.scene != null:
+	if stage.scene != null and not CampaignState.is_stage_complete(stage.id):
 		stage_selected.emit(stage)
+
+
+func next_stage_after(stage: CampaignStage) -> CampaignStage:
+	## Return the next chapter in world/stage order, or null after the last boss.
+	if campaign == null or stage == null:
+		return null
+	for world_index in campaign.worlds.size():
+		var world := campaign.worlds[world_index]
+		for stage_index in world.stages.size():
+			if world.stages[stage_index].id != stage.id:
+				continue
+			if stage_index + 1 < world.stages.size():
+				return world.stages[stage_index + 1]
+			if world_index + 1 < campaign.worlds.size():
+				var next_world := campaign.worlds[world_index + 1]
+				if not next_world.stages.is_empty():
+					return next_world.stages[0]
+			return null
+	return null
+
+
+func next_available_stage() -> CampaignStage:
+	## Return the earliest unfinished chapter whose predecessor is complete.
+	if campaign == null:
+		return null
+	for world_index in campaign.worlds.size():
+		var world := campaign.worlds[world_index]
+		for stage_index in world.stages.size():
+			var stage := world.stages[stage_index]
+			if stage == null or CampaignState.is_stage_complete(stage.id):
+				continue
+			var previous_id: StringName = &""
+			if stage_index > 0:
+				previous_id = world.stages[stage_index - 1].id
+			elif world_index > 0:
+				var previous_world := campaign.worlds[world_index - 1]
+				if not previous_world.stages.is_empty():
+					previous_id = previous_world.stages[-1].id
+			if CampaignState.is_stage_unlocked(stage, previous_id):
+				return stage
+	return null
 
 
 func _build_ui() -> void:

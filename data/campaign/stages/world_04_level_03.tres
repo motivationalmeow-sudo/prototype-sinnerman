@@ -1,8 +1,10 @@
-[gd_resource type="Resource" script_class="CampaignStage" load_steps=4 format=3]
+[gd_resource type="Resource" script_class="CampaignStage" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/campaign_stage.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/levels/verdant_ruin_the_sunken_court.tscn" id="2"]
 [ext_resource type="Resource" path="res://data/campaign/biomes/verdant_ruin.tres" id="3"]
+
+[ext_resource type="Resource" path="res://data/campaign/cutscenes/verdant_ruin_after_the_sunken_court.tres" id="4"]
 
 [resource]
 script = ExtResource("1")
@@ -10,6 +12,7 @@ id = &"world_04_level_03"
 title = "The Sunken Court"
 summary = "The sunken court pairs distant sweeps across broken ground and staggered heights."
 scene = ExtResource("2")
+outro_cutscene = ExtResource("4")
 biome = ExtResource("3")
 boss_stage = false
 boss_id = &""

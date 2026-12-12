@@ -54,6 +54,7 @@ var _message_frozen: bool = false
 
 var _start_panel: PanelContainer
 var _win_panel: PanelContainer
+var _win_restart_button: Button
 var _dead_panel: PanelContainer
 ## The pause card. It exists because R restarts mid-run and there was no way to
 ## stop: a player who wanted to quit, alt-tab or just breathe had to either die
@@ -386,9 +387,11 @@ func show_start_panel(best_text: String) -> void:
 		_best_label.text = best_text
 
 
-func show_win_panel(stats_text: String) -> void:
+func show_win_panel(stats_text: String, allow_restart: bool = true) -> void:
 	hide_panels()
 	_win_stats.text = stats_text
+	if _win_restart_button != null:
+		_win_restart_button.visible = allow_restart
 	_reveal(_win_panel)
 
 
@@ -872,6 +875,7 @@ func _build_panels() -> void:
 		"The gate opens",
 		"", "↻   New Run  (R)", false)
 	_win_panel = win["panel"] as PanelContainer
+	_win_restart_button = win["button"] as Button
 	_win_stats = win["body"] as Label
 	_style_result_panel(_win_panel, "✦  The gate opens", Color(0.78, 0.62, 0.34), Color(1.0, 0.88, 0.58))
 	_make_campaign_button(_win_panel.get_child(0) as VBoxContainer)
