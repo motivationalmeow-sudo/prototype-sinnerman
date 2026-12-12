@@ -94,7 +94,9 @@ func _refresh() -> void:
 		if cutscene == null or not cutscene.replayable:
 			continue
 		var replay := Button.new()
-		var cutscene_title := cutscene.title if not cutscene.title.is_empty() else String(cutscene.id)
+		var cutscene_title: String = str(cutscene.title)
+		if cutscene.title.is_empty():
+			cutscene_title = str(cutscene.id)
 		replay.text = "Replay cutscene: " + cutscene_title
 		replay.pressed.connect(_cutscene_player.play_sequence.bind(cutscene))
 		_cutscene_list.add_child(replay)
