@@ -12,7 +12,10 @@ static var reduced_flashes: bool = false
 static var reduced_particles: bool = false
 static var reduced_glow: bool = false
 static var reduced_motion: bool = false
+static var daily_challenge: bool = false
+static var hard_mode: bool = false
 const VISUAL_SETTINGS_PATH := "user://visual_settings.cfg"
+const RUN_SETTINGS_PATH := "user://run_settings.cfg"
 
 ## Compact radial ability cooldown icons are implemented in cooldown_icon.gd.
 var _health_label: Label
@@ -62,6 +65,7 @@ var _visual_toggles: Dictionary = {}
 func _ready() -> void:
 	layer = 10
 	_load_visual_settings()
+	_load_run_settings()
 	_build_bottom_bar()
 	_build_boss_bar()
 	_build_message()
@@ -154,6 +158,20 @@ func _save_visual_settings() -> void:
 	config.set_value("visual", "reduced_motion", reduced_motion)
 	config.save(VISUAL_SETTINGS_PATH)
 	_apply_visual_settings()
+
+
+func _load_run_settings() -> void:
+	var config := ConfigFile.new()
+	if config.load(RUN_SETTINGS_PATH) == OK:
+		daily_challenge = bool(config.get_value("run", "daily_challenge", false))
+		hard_mode = bool(config.get_value("run", "hard_mode", false))
+
+
+func _save_run_settings() -> void:
+	var config := ConfigFile.new()
+	config.set_value("run", "daily_challenge", daily_challenge)
+	config.set_value("run", "hard_mode", hard_mode)
+	config.save(RUN_SETTINGS_PATH)
 
 
 func _apply_visual_settings() -> void:
@@ -668,6 +686,7 @@ func _build_panels() -> void:
 	_make_visual_toggle(start_box, "Reduce particles", "particles", reduced_particles)
 	_make_visual_toggle(start_box, "Reduce glow", "glow", reduced_glow)
 	_make_visual_toggle(start_box, "Reduce motion", "motion", reduced_motion)
+	_make_challenge_selector(start_box)
 
 	var win := _make_panel(
 		"The gate opens",
@@ -696,6 +715,31 @@ func _build_panels() -> void:
 	_make_visual_toggle(pause_box, "Reduce particles", "particles", reduced_particles)
 	_make_visual_toggle(pause_box, "Reduce glow", "glow", reduced_glow)
 	_make_visual_toggle(pause_box, "Reduce motion", "motion", reduced_motion)
+
+
+func _make_challenge_selector(parent: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	var label := Label.new()
+	label.text = "Run mode"
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", Color(0.78, 0.82, 0.9))
+	row.add_child(label)
+	var selector := OptionButton.new()
+	selector.add_item("Standard")
+	selector.add_item("Daily seed")
+	selector.add_item("Relentless")
+	selector.add_item("Daily + Relentless")
+	selector.tooltip_text = "Daily seed fixes the encounter and pickup randomness for today. Relentless hounds move 8% faster."
+	selector.add_theme_font_size_override("font_size", 15)
+	selector.selected = (1 if daily_challenge else 0) + (2 if hard_mode else 0)
+	selector.item_selected.connect(func(index: int) -> void:
+		daily_challenge = index == 1 or index == 3
+		hard_mode = index >= 2
+		_save_run_settings())
+	row.add_child(selector)
+	parent.add_child(row)
 
 
 func _style_result_panel(panel: PanelContainer, title: String,

@@ -51,6 +51,8 @@ const SPRITE_BASE_Y := 0.75
 @export var speed_multiplier: float = 1.0
 ## Tint of the eyes, so a swift hound reads at a glance.
 @export var eye_color: Color = Color(1.0, 0.45, 0.2, 1.0)
+## A deliberate heavy variant: slower approach, one extra hit, and broader silhouette.
+@export var armored: bool = false
 
 var target: Node3D = null
 var active: bool = true
@@ -86,6 +88,10 @@ var _mirrored: bool = false
 
 func _ready() -> void:
 	add_to_group("enemies")
+	if armored:
+		max_hp = maxi(max_hp, 3)
+		speed_multiplier *= 0.78
+		eye_color = Color(0.62, 0.38, 0.2, 1.0)
 	if smoke != null:
 		smoke.add_to_group("environment_particles")
 		smoke.set_meta("default_amount", smoke.amount)
@@ -102,12 +108,16 @@ func _ready() -> void:
 			Color(0.72, 0.86, 0.92), Color(0.82, 0.92, 0.78),
 		]
 		_base_sprite_tint = SpriteTint.lift(coat_tints[randi() % coat_tints.size()])
+		if armored:
+			_base_sprite_tint = _base_sprite_tint.lerp(Color(0.58, 0.48, 0.36, 1.0), 0.3)
 		sprite.modulate = _base_sprite_tint
 		if smoke != null:
 			smoke.color = _base_sprite_tint
 		# Swift hounds are lean and tall; ordinary ones get small chunky variants.
 		# Shape variation survives the billboard animation and improves pack reads.
-		if speed_multiplier > 1.1:
+		if armored:
+			_silhouette_scale = Vector3(1.22, 0.94, 1.0)
+		elif speed_multiplier > 1.1:
 			_silhouette_scale = Vector3(0.88, 1.14, 1.0)
 		else:
 			_silhouette_scale = Vector3(1.08, 0.94, 1.0) if randf() < 0.38 else Vector3.ONE

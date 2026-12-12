@@ -490,6 +490,15 @@ func set_sharpness(level: int) -> void:
 		armor_material.set_shader_parameter("sharpness", clampf(float(level), 0.0, 1.0))
 
 
+func set_legacy_mark(unlocked: bool) -> void:
+	## Cosmetic only: the first successful escape leaves a small sigil on future runs.
+	if sprite == null:
+		return
+	var armor_material := sprite.material_override as ShaderMaterial
+	if armor_material != null:
+		armor_material.set_shader_parameter("legacy_mark", 1.0 if unlocked else 0.0)
+
+
 func _apply_clip(clip_name: String) -> void:
 	## Point the Sprite3D at this clip's strip, keeping the world size.
 	##

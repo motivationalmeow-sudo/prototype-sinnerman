@@ -209,21 +209,28 @@ func _begin_wave(index: int) -> void:
 	# on top of each other.
 	_spawn_queue = 0
 	for i in count:
-		_spawn_hound(i >= count - swift)
+		var is_swift := i >= count - swift
+		# The final room introduces one plated bruiser among ordinary hounds;
+		# the slower silhouette makes target priority a readable choice.
+		var is_armored := index == WAVES.size() - 1 and i == 0
+		_spawn_hound(is_swift, is_armored)
 
 
-func _spawn_hound(swift: bool) -> void:
+func _spawn_hound(swift: bool, armored: bool = false) -> void:
 	if enemy_scene == null:
 		return
 	var hound := enemy_scene.instantiate() as Enemy
 	if hound == null:
 		return
 	hound.target = player
+	hound.armored = armored
 	if swift:
 		# Faster than the player, so it cannot be outrun - the fight has to be
 		# answered with the sword. That is the whole job of this variant.
 		hound.speed_multiplier = 1.22
 		hound.eye_color = Color(1.0, 0.22, 0.18, 1.0)
+	if HUD.hard_mode:
+		hound.speed_multiplier *= 1.08
 	hound.position = _spawn_point(swift, _spawn_queue)
 	_spawn_queue += 1
 	hound.died.connect(_on_hound_died)
