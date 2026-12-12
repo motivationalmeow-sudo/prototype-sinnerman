@@ -8,6 +8,7 @@ extends CanvasLayer
 signal start_requested
 signal restart_requested
 signal ending_finished
+signal dialogue_finished
 
 static var reduced_flashes: bool = false
 static var reduced_particles: bool = false
@@ -63,13 +64,16 @@ var _pause_panel: PanelContainer
 var _panel_wrappers: Dictionary = {}
 var _win_stats: Label
 var _dead_stats: Label
+var _start_body_label: Label
 var _visual_toggles: Dictionary = {}
 var _ending_panel: PanelContainer
 var _ending_caption: Label
 var _ending_body: Label
 var _ending_hint: Label
 var _ending_index: int = -1
-var _ending_lines: Array[String] = []
+var _ending_lines: Array[Dictionary] = []
+var _dialogue_title: String = ""
+var _dialogue_is_ending: bool = false
 
 
 func _ready() -> void:
@@ -369,6 +373,11 @@ func _reveal(panel: PanelContainer) -> void:
 		wrapper.show()
 
 
+func set_start_copy(text: String) -> void:
+	if _start_body_label != null:
+		_start_body_label.text = text
+
+
 func show_start_panel(best_text: String) -> void:
 	hide_panels()
 	_reveal(_start_panel)
@@ -382,15 +391,22 @@ func show_win_panel(stats_text: String) -> void:
 	_reveal(_win_panel)
 
 
-func begin_ending() -> void:
-	## A short, player-paced epilogue: dialogue is advanced, never timed out.
-	_ending_lines = [
-		"The Lord falls. Beneath the surf, the bell goes silent.",
-		"SINNERMAN: I remember the rope. I let go.",
-		"No voice answers. The tide cannot return the one he left.",
-		"He does not run. He steps into the light.",
-		"He asks for no pardon. He carries the truth into the dawn.",
-	]
+func begin_ending(lines: Array[Dictionary]) -> void:
+	## A player-paced epilogue loaded from the dialogue catalog.
+	_begin_dialogue("THE ROAD AHEAD", lines, true)
+
+
+func begin_conversation(lines: Array[Dictionary]) -> void:
+	## Optional NPC dialogue uses the same reader, but ends by resuming gameplay.
+	_begin_dialogue("", lines, false)
+
+
+func _begin_dialogue(title: String, lines: Array[Dictionary], ending: bool) -> void:
+	if lines.is_empty():
+		return
+	_dialogue_title = title
+	_dialogue_is_ending = ending
+	_ending_lines = lines.duplicate()
 	_ending_index = 0
 	if _ending_panel == null:
 		_build_ending_panel()
@@ -398,20 +414,44 @@ func begin_ending() -> void:
 	_update_ending_line()
 
 
-func advance_ending() -> void:
+func dialogue_active() -> bool:
+	return _ending_index >= 0
+
+
+func advance_dialogue() -> void:
 	if _ending_index < 0:
 		return
 	_ending_index += 1
 	if _ending_index >= _ending_lines.size():
 		_ending_index = -1
 		_ending_panel.hide()
-		ending_finished.emit()
+		if _dialogue_is_ending:
+			ending_finished.emit()
+		else:
+			dialogue_finished.emit()
 		return
 	_update_ending_line()
 
 
+func advance_ending() -> void:
+	## Kept as a descriptive alias for the run smoke harness.
+	advance_dialogue()
+
+
+func close_dialogue() -> void:
+	## Esc may dismiss optional conversations; the epilogue must be read through.
+	if _ending_index < 0 or _dialogue_is_ending:
+		return
+	_ending_index = -1
+	_ending_panel.hide()
+	dialogue_finished.emit()
+
+
 func _update_ending_line() -> void:
-	_ending_body.text = _ending_lines[_ending_index]
+	var line := _ending_lines[_ending_index]
+	var speaker := str(line.get("speaker", ""))
+	_ending_caption.text = speaker if not speaker.is_empty() else _dialogue_title
+	_ending_body.text = str(line.get("text", ""))
 	_ending_hint.text = "%02d / %02d     Enter or Space to continue" % [
 		_ending_index + 1, _ending_lines.size()]
 	var tween := create_tween()
@@ -781,14 +821,11 @@ func _build_panels() -> void:
 	# the whole run. What the player needs before pressing Start is the pitch.
 	var start := _make_panel(
 		"SINNERMAN",
-		"Where you gonna run to?\n\n"
-		+ "The tide took the road behind you.\n"
-		+ "At the gate waits the keeper of the dead.\n\n"
-		+ "You cut the rope once. You ran.\n"
-		+ "The dead kept the other end.\n\n"
+		"The sea remembers. Listen for its voices.\n\n"
 		+ "The keys are along the bottom of the screen.",
 		"▶   Start Run", true)
 	_start_panel = start["panel"] as PanelContainer
+	_start_body_label = start["body"] as Label
 	var start_box := _start_panel.get_child(0) as VBoxContainer
 	_make_visual_toggle(start_box, "Reduce screen flashes", "flashes", reduced_flashes)
 	_make_visual_toggle(start_box, "Reduce particles", "particles", reduced_particles)

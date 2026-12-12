@@ -1,0 +1,64 @@
+{
+  "conversations": {
+    "menu.intro": [
+      {"speaker": "THE SHORE", "text": "Where you gonna run to? The tide took the road behind you."},
+      {"speaker": "THE SHORE", "text": "At the gate waits the keeper of the dead. You cut the rope once. You ran."},
+      {"speaker": "THE SHORE", "text": "The dead kept the other end."}
+    ],
+    "menu.controls": [
+      {"speaker": "CONTROLS", "text": "The keys are along the bottom of the screen."}
+    ],
+    "run.retry": [
+      {"speaker": "THE SHORE", "text": "Breathe, then approach the gate."}
+    ],
+    "run.drowned": [
+      {"speaker": "THE SHORE", "text": "The water takes you."}
+    ],
+    "run.caught": [
+      {"speaker": "THE SHORE", "text": "The hounds got you!"}
+    ],
+    "run.start": [
+      {"speaker": "THE SHORE", "text": "The sea remembers."}
+    ],
+    "memory.bell": [
+      {"speaker": "THE SHORE", "text": "A bell sounds beneath the surf."}
+    ],
+    "memory.rope": [
+      {"speaker": "THE SHORE", "text": "The rope burned through his hands."}
+    ],
+    "memory.choice": [
+      {"speaker": "THE SHORE", "text": "He could have pulled. He chose to let go."}
+    ],
+    "gate.lit": [
+      {"speaker": "THE SHORE", "text": "The gate lights over black water. The bell sounds again."}
+    ],
+    "lord.arrival": [
+      {"speaker": "THE LORD", "text": "You called it survival. The dead called it leaving."}
+    ],
+    "lord.summons": [
+      {"speaker": "THE LORD", "text": "They remember the rope."}
+    ],
+    "lord.defeated": [
+      {"speaker": "THE SHORE", "text": "The Lord is down. The gate stands open."}
+    ],
+    "npc.passenger": [
+      {"speaker": "THE PASSENGER", "text": "You promised we'd both reach shore."},
+      {"speaker": "THE PASSENGER", "text": "I called your name from the water."}
+    ],
+    "npc.witness": [
+      {"speaker": "THE WITNESS", "text": "Your hands did not slip. You let go."},
+      {"speaker": "THE WITNESS", "text": "You looked back once. You did not turn around."}
+    ],
+    "npc.bellkeeper": [
+      {"speaker": "THE BELLKEEPER", "text": "The Lord will ask what you remember."},
+      {"speaker": "THE BELLKEEPER", "text": "Do not mistake the gate for an escape."}
+    ],
+    "ending.epilogue": [
+      {"speaker": "THE SHORE", "text": "The Lord falls. Beneath the surf, the bell goes silent."},
+      {"speaker": "SINNERMAN", "text": "I remember the rope. I let go."},
+      {"speaker": "THE SHORE", "text": "No voice answers. The tide cannot return the one he left."},
+      {"speaker": "THE SHORE", "text": "He does not run. He steps into the light."},
+      {"speaker": "THE SHORE", "text": "He asks for no pardon. He carries the truth into the dawn."}
+    ]
+  }
+}
