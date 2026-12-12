@@ -72,6 +72,13 @@ def main() -> int:
                 problems.append(f"{world_path.name} references missing stage {ref}")
                 continue
             stage = target.read_text(encoding="utf-8")
+            if not re.search(r'^outro_cutscene = ExtResource', stage, re.M):
+                problems.append(f"{ref} has no story outro before the next stage")
+            if world_path.stem in {
+                    "the_pale_frost", "the_ashen_waste",
+                    "the_verdant_ruin", "the_starless_deep"} and index == 0:
+                if not re.search(r'^intro_cutscene = ExtResource', stage, re.M):
+                    problems.append(f"{ref} has no world-arrival intro cutscene")
             if world_path.stem == "the_broken_march":
                 scene_match = re.search(r'path="res://scenes/([^\"]+\.tscn)"', stage)
                 if scene_match is None:
@@ -91,8 +98,6 @@ def main() -> int:
                             broken_march_hazard_counts.append(len(re.findall(r'Vector2\(', profile.group(1))))
                     else:
                         broken_march_hazard_counts.append(1)
-                if not re.search(r'^outro_cutscene = ExtResource', stage, re.M):
-                    problems.append(f"first-world stage {ref} has no authored transition cutscene")
             else:
                 scene_match = re.search(r'path="res://scenes/([^\"]+\.tscn)"', stage)
                 if scene_match is None:
@@ -151,6 +156,7 @@ def main() -> int:
         problems.append(f"campaign has {assigned_scenes}/25 playable stage scenes")
     main_source = (ROOT / "scripts" / "main.gd").read_text(encoding="utf-8")
     level_source = (ROOT / "scripts" / "level.gd").read_text(encoding="utf-8")
+    map_source = (ROOT / "scripts" / "campaign_map.gd").read_text(encoding="utf-8")
     runtime_links = {
         "campaign map stage selection is connected": "campaign_map.stage_selected.connect(_on_campaign_stage_selected)" in main_source,
         "selected stage Level scenes are swapped into the run host": "stage.scene.instantiate() as Level" in main_source,
@@ -158,13 +164,18 @@ def main() -> int:
         "level variants build their Inspector-authored hazard positions": "arena_hazard_positions" in level_source and "for index in arena_hazard_positions.size()" in level_source,
         "stage clear awards persistent progress": "CampaignState.complete_stage(campaign_stage.id" in main_source,
         "stage outro cutscenes are played": "cutscene_player.play_sequence(campaign_stage.outro_cutscene)" in main_source,
+        "stage intros play before the run": "campaign_stage.intro_cutscene" in main_source,
+        "completed chapters auto-advance": "campaign_map.next_stage_after(campaign_stage)" in main_source and "_advance_campaign_stage" in main_source,
+        "campaign map can find the next chapter": "func next_stage_after(stage: CampaignStage) -> CampaignStage:" in map_source,
+        "completed stages cannot be replayed from the map": "button.disabled = completed or not unlocked or stage.scene == null" in map_source and "not CampaignState.is_stage_complete(stage.id)" in map_source,
+        "boss outro does not loop": "not _campaign_outro_playing and not _campaign_outro_finished" in main_source,
     }
     for label, passed in runtime_links.items():
         if not passed:
             problems.append(label)
     cutscenes = sorted((DATA / "cutscenes").glob("*.tres"))
-    if not cutscenes:
-        problems.append("campaign has no authored cutscene resource")
+    if len(cutscenes) < 30:
+        problems.append(f"campaign has {len(cutscenes)} cutscenes; story sequence needs at least 30")
     for cutscene in cutscenes:
         source = cutscene.read_text(encoding="utf-8")
         if not re.search(r'^id = &"[^\"]+"', source, re.M):

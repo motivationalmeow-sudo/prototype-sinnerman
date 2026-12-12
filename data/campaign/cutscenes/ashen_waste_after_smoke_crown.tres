@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="CutsceneDefinition" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/cutscene_definition.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/cutscene_beat.gd" id="2"]
+[ext_resource type="Texture2D" path="res://assets/placeholders/textures/backgrounds/far_plate.png" id="3"]
+
+[sub_resource type="Resource" id="Beat1"]
+script = ExtResource("2")
+speaker = "THE SHORE"
+text = "The Judge has been watching from the smoke."
+background = ExtResource("3")
+motion = 4
+
+[sub_resource type="Resource" id="Beat2"]
+script = ExtResource("2")
+speaker = "THE SHORE"
+text = "Then let the Judge see you keep walking."
+background = ExtResource("3")
+motion = 4
+
+[resource]
+script = ExtResource("1")
+id = &"ashen_waste_after_smoke_crown"
+title = "After Smoke Crown"
+skippable = true
+replayable = false
+beats = Array[ExtResource("2")]([SubResource("Beat1"), SubResource("Beat2")])
