@@ -21,6 +21,7 @@ func _ready() -> void:
 	_cutscene_player = CutscenePlayer.new()
 	_cutscene_player.layer = 40
 	add_child(_cutscene_player)
+	_root.hide()
 	hide()
 
 
@@ -30,10 +31,12 @@ func open_map() -> void:
 		return
 	_world_index = clampi(_world_index, 0, campaign.worlds.size() - 1)
 	_refresh()
+	_root.show()
 	show()
 
 
 func close_map() -> void:
+	_root.hide()
 	hide()
 
 
