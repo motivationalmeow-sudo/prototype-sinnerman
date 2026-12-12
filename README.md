@@ -10,6 +10,12 @@ Stand in it and the Lord comes out, and killing him is what gets you out.
 Souls are what a kill pays, and souls buy you the next room. Die, and a new
 floor is dealt. That is the roguelike.
 
+The run is also a story: a bell beneath the surf, a rope burned through the
+Sinnerman's hands, and the choice he made when someone needed him to pull. The
+rooms reveal what happened; the Lord makes him answer for it. The sword is part
+of that choice: sheathed, he can run faster but cannot finish a fight; drawn, he
+has to stay and face what is coming.
+
 **2.5D** here means what it says: the world is a real 3D scene — a
 raised sea-rock shelf with stone walls, moonlight, fog and a tilted
 camera — and every *character, rock, soul and portal is a 2D PNG

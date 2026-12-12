@@ -11,6 +11,35 @@ Every run deals a new floor.
 
 > *“Oh, Sinnerman, where you gonna run to?”*
 
+## Story spine: the rope and the tide
+
+The Sinnerman once cut a rope to save himself from a sinking boat, leaving one
+passenger to the sea. He has called it survival ever since. The shore remembers
+differently. The hounds are the dead closing in; the Lord is the keeper who
+makes him face what happened, not a monster whose death erases it.
+
+The run reveals that truth in beats rather than a lore dump:
+
+1. **The opening:** the tide has closed the road behind him; the gate and its
+   keeper wait ahead. The player knows there is a past choice, not yet its cost.
+2. **The first clear:** a bell sounds beneath the surf.
+3. **The second clear:** the rope returns as a physical memory.
+4. **The third clear:** he admits he chose to let go.
+5. **The gate:** the bell sounds again; the Lord names the difference between
+   surviving and abandoning someone.
+6. **The ending:** the Sinnerman remembers without asking for easy absolution.
+   He enters the dawn carrying the truth, not outrunning it.
+
+The mechanics carry the theme: sheathing the sword is faster but cannot finish
+a fight; drawing it means staying and accepting the weight of a choice. Souls
+can buy survival or a sharper blade, so the player spends the dead to keep
+moving. That is meant to create tension, not to secretly punish either upgrade.
+
+Story is delivered during room-clearing breathers and the ending dialogue, not
+over an active attack tell. Death repeats the route as a roguelike attempt; the
+repeated bell and rope are intentional echoes, not a claim that the protagonist
+has forgotten what the player has already learned.
+
 ## Presentation: 2.5D, 3D world + 2D billboards
 
 The game is not 2D with fake depth and not 3D with fake art — it is a

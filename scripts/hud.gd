@@ -385,11 +385,11 @@ func show_win_panel(stats_text: String) -> void:
 func begin_ending() -> void:
 	## A short, player-paced epilogue: dialogue is advanced, never timed out.
 	_ending_lines = [
-		"The Lord falls. For a moment, the corridor is quiet.",
-		"SINNERMAN: Is that all the road had to say?",
-		"The gate opens onto a pale, empty dawn.",
-		"SINNERMAN: No. The road keeps going.",
-		"He turns from the throne and steps through the light.",
+		"The Lord falls. Beneath the surf, the bell goes silent.",
+		"SINNERMAN: I remember the rope. I let go.",
+		"No voice answers. The tide cannot return the one he left.",
+		"He does not run. He steps into the light.",
+		"He asks for no pardon. He carries the truth into the dawn.",
 	]
 	_ending_index = 0
 	if _ending_panel == null:
@@ -782,9 +782,11 @@ func _build_panels() -> void:
 	var start := _make_panel(
 		"SINNERMAN",
 		"Where you gonna run to?\n\n"
-		+ "Four rooms, four waves, then the gate.\n\n"
-		+ "The keys are along the bottom of the screen.\n"
-		+ "Somewhere down here, a run has to end.",
+		+ "The tide took the road behind you.\n"
+		+ "At the gate waits the keeper of the dead.\n\n"
+		+ "You cut the rope once. You ran.\n"
+		+ "The dead kept the other end.\n\n"
+		+ "The keys are along the bottom of the screen.",
 		"▶   Start Run", true)
 	_start_panel = start["panel"] as PanelContainer
 	var start_box := _start_panel.get_child(0) as VBoxContainer

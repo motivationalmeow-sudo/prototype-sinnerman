@@ -398,7 +398,7 @@ func start_run() -> void:
 		run_label = "Daily %08d" % _active_seed
 	if HUD.hard_mode:
 		run_label += " · Relentless"
-	hud.show_message(run_label + " · Hold the line.", 3.0)
+	hud.show_message(run_label + " · The sea remembers.", 3.0)
 
 
 func _configure_run_seed() -> void:
@@ -830,7 +830,15 @@ func _on_wave_cleared(index: int, total: int) -> void:
 	# A rest, deliberately. The corridor between arenas is where the pressure
 	# drops: without it the wave lengths would be one long climb and the arc
 	# would have no valley to climb out of.
-	var clear_notice := "Wave cleared. Breathe - the next room is ahead."
+	var memory := ""
+	match index:
+		0:
+			memory = "A bell sounds beneath the surf."
+		1:
+			memory = "The rope burned through his hands."
+		2:
+			memory = "He could have pulled. He chose to let go."
+	var clear_notice := memory if not memory.is_empty() else "The next room waits ahead."
 	if clean_bonus:
 		clear_notice += " · clean room +1 soul"
 	hud.show_message(clear_notice, 3.0)
@@ -840,17 +848,16 @@ func _on_all_waves_cleared() -> void:
 	## The last hound dies and the gate LIGHTS, but it does not open: it is
 	## holding something. Walking into it is not a win, it is a summons.
 	##
-	## This is the whole ending. Four rooms teach one sentence - read the tell,
-	## punish the recovery - and until now the run ended by walking through a
-	## door, which never asked the player to say that sentence back. The Lord
-	## asks.
+	## The wave is the threshold, not the ending: the gate summons its keeper.
+	## This is the payoff to the story's question - the Lord names the choice the
+	## player has pieced together from the bell, rope, and the Sinnerman's memory.
 	if state != State.PLAYING:
 		return
 	portal.set_lit()
 	audio.play("portal")
 	if camera_rig != null:
 		camera_rig.add_shake(0.6)
-	hud.show_message("The gate is lit. Something behind it is awake.", 3.5)
+	hud.show_message("The gate lights over black water. The bell sounds again.", 3.5)
 
 
 func _on_gate_reached() -> void:
@@ -894,13 +901,13 @@ func _summon_lord() -> void:
 		camera_rig.add_shake(2.4)
 	audio.play("lord")
 	audio.play_music("lord")
-	hud.show_message("THE LORD. He does not run, and neither do you.", 4.2)
+	hud.show_message("LORD: You called it survival. The dead called it leaving.", 4.2)
 
 
 func _on_lord_summoned() -> void:
 	if camera_rig != null:
 		camera_rig.add_shake(1.6)
-	hud.show_message("He calls his hounds.", 2.2)
+	hud.show_message("LORD: They remember the rope.", 2.2)
 
 
 func _on_lord_defeated() -> void:
