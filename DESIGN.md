@@ -35,10 +35,13 @@ a fight; drawing it means staying and accepting the weight of a choice. Souls
 can buy survival or a sharper blade, so the player spends the dead to keep
 moving. That is meant to create tension, not to secretly punish either upgrade.
 
-Story is delivered during room-clearing breathers and the ending dialogue, not
-over an active attack tell. Death repeats the route as a roguelike attempt; the
-repeated bell and rope are intentional echoes, not a claim that the protagonist
-has forgotten what the player has already learned.
+Story is delivered through three optional, non-blocking NPC conversations in
+the safe stretches between arenas, then through the Lord and the ending
+sequence. Press E near a figure to listen; otherwise E retains its shrine-use
+behavior. Dialogue never starts automatically during an attack tell. Death
+repeats the route as a roguelike attempt; the repeated bell and rope are
+intentional echoes, not a claim that the protagonist has forgotten what the
+player has already learned.
 
 ## Presentation: 2.5D, 3D world + 2D billboards
 

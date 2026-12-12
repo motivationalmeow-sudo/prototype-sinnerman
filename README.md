@@ -12,9 +12,10 @@ floor is dealt. That is the roguelike.
 
 The run is also a story: a bell beneath the surf, a rope burned through the
 Sinnerman's hands, and the choice he made when someone needed him to pull. The
-rooms reveal what happened; the Lord makes him answer for it. The sword is part
-of that choice: sheathed, he can run faster but cannot finish a fight; drawn, he
-has to stay and face what is coming.
+rooms reveal what happened; three shore-echoes can be questioned with E, and
+the Lord makes him answer for it. The sword is part of that choice: sheathed,
+he can run faster but cannot finish a fight; drawn, he has to stay and face what
+is coming.
 
 **2.5D** here means what it says: the world is a real 3D scene — a
 raised sea-rock shelf with stone walls, moonlight, fog and a tilted
@@ -55,7 +56,7 @@ The combat verbs are distinct actions, each with its own animation and purpose:
 | **Hold Q** | **Brace** | Guards against one bite, then breaks and goes on cooldown. Moves at 45% pace while held. |
 | **Left click / F** | **Attack** | 1.9 m reach. Two unupgraded hits kill a standard hound; the first staggers it. |
 | **X / mouse wheel** | **Draw / sheathe** | Sheathed movement is 1.10× faster, but attacks cannot kill. Drawing restores full damage. |
-| **E** | **Use shrine** | Buys one available altar while in range. |
+| **E** | **Speak / use** | Talks to a nearby story character; otherwise buys the selected shrine altar. |
 
 | Input | Action |
 |---|---|

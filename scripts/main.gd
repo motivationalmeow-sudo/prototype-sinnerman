@@ -106,10 +106,12 @@ var _breath_timer: float = 0.0
 @onready var enemies_node: Node3D = $Enemies
 @onready var director: WaveDirector = $WaveDirector
 @onready var shrines_node: Node3D = level.shrines_node()
+var story_npcs_node: Node3D
 
 
 func _ready() -> void:
 	_rng.randomize()
+	story_npcs_node = level.get_node("StoryNPCs") as Node3D
 	director.setup(player, enemies_node, EnemyScene, level)
 	_start_soft_title_transition()
 	director.wave_started.connect(_on_wave_started)
@@ -172,6 +174,11 @@ func _ready() -> void:
 			shrine.purchase_requested.connect(_on_shrine_purchase)
 			shrine.armed.connect(_on_shrine_armed)
 			shrine.reset()
+	for child in story_npcs_node.get_children():
+		var npc := child as StoryNPC
+		if npc != null:
+			npc.bind_player(player)
+			npc.dialogue_requested.connect(_on_npc_dialogue)
 
 	player.active = false
 	_place_portal()
@@ -281,9 +288,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			# a movement verb - and because E is no longer leap, so this is the
 			# only thing E does.
 			elif key.physical_keycode == KEY_E and state == State.PLAYING:
-				var shrine: Shrine = _shrine_near(player.global_position)
-				if shrine != null:
-					shrine.commit()
+				var npc := _story_npc_near(player.global_position)
+				if npc != null:
+					npc.interact()
+				else:
+					var shrine: Shrine = _shrine_near(player.global_position)
+					if shrine != null:
+						shrine.commit()
 
 
 # --- Run lifecycle --------------------------------------------------------
@@ -375,6 +386,10 @@ func start_run() -> void:
 	_place_portal()
 	player.reset_player(PLAYER_SPAWN)
 	player.set_legacy_mark(_wins > 0)
+	for child in story_npcs_node.get_children():
+		var npc := child as StoryNPC
+		if npc != null:
+			npc.reset_for_run()
 
 	# Souls first: rubble avoids their halos, and it can only avoid pickups that
 	# already exist. Swapping these two lines silently disables that rule.
@@ -1069,6 +1084,26 @@ func _shrine_near(at: Vector3) -> Shrine:
 			best_distance = d
 			best = shrine
 	return best
+
+
+func _story_npc_near(at: Vector3) -> StoryNPC:
+	## Nearest NPC in speaking distance. NPCs take E priority over shrines only
+	## while their own visible LISTEN prompt is available.
+	var best: StoryNPC = null
+	var best_distance: float = 2.8
+	for child in story_npcs_node.get_children():
+		var npc := child as StoryNPC
+		if npc == null or not npc.can_talk(at):
+			continue
+		var distance: float = npc.global_position.distance_to(at)
+		if distance < best_distance:
+			best = npc
+			best_distance = distance
+	return best
+
+
+func _on_npc_dialogue(speaker: String, line: String) -> void:
+	hud.show_message("%s: %s" % [speaker, line], 5.0)
 
 
 func _refuse_purchase(text: String) -> void:

@@ -1,4 +1,4 @@
-[gd_scene load_steps=35 format=3]
+[gd_scene load_steps=36 format=3]
 
 [ext_resource type="Script" path="res://scripts/level.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/shrine.tscn" id="900"]
@@ -6,6 +6,7 @@
 [ext_resource type="Texture2D" path="res://assets/placeholders/sprites/ankh.png" id="3"]
 [ext_resource type="Texture2D" path="res://assets/placeholders/textures/soft_dot.png" id="4"]
 [ext_resource type="Texture2D" path="res://assets/placeholders/textures/stone_hero.png" id="6"]
+[ext_resource type="Script" path="res://scripts/story_npc.gd" id="7"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_shard0"]
 size = Vector3(0.28, 1.1, 0.8)
@@ -718,3 +719,25 @@ position = Vector3(28.0, 0.0, 0.45)
 position = Vector3(65.5, 0.0, 0.45)
 [node name="Shrine2" parent="Shrines" instance=ExtResource("900")]
 position = Vector3(112.0, 0.0, 0.45)
+
+[node name="StoryNPCs" type="Node3D" parent="."]
+[node name="Passenger" type="Node3D" parent="StoryNPCs"]
+position = Vector3(17.4, 0.0, 1.04)
+script = ExtResource("7")
+speaker = "THE PASSENGER"
+dialogue = "You promised we'd both reach shore."
+tint = Color(0.54, 0.78, 0.86, 1)
+
+[node name="Witness" type="Node3D" parent="StoryNPCs"]
+position = Vector3(61.5, 0.0, 1.04)
+script = ExtResource("7")
+speaker = "THE WITNESS"
+dialogue = "Your hands did not slip. You let go."
+tint = Color(0.67, 0.68, 0.82, 1)
+
+[node name="Bellkeeper" type="Node3D" parent="StoryNPCs"]
+position = Vector3(102.5, 0.0, 1.04)
+script = ExtResource("7")
+speaker = "THE BELLKEEPER"
+dialogue = "The Lord will ask what you remember."
+tint = Color(0.82, 0.7, 0.51, 1)
