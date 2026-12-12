@@ -10,7 +10,7 @@
 script = ExtResource("1")
 id = &"world_01_level_04"
 title = "The Last Road"
-summary = "The Last Road: three pendulums make every major arena a timing test."
+summary = "A warmer ochre trail leads into three arena timing trials."
 boss_stage = false
 boss_id = &""
 outro_cutscene = ExtResource("2")

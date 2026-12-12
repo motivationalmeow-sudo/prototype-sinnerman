@@ -108,7 +108,7 @@ const FALL_Y: float = -1.25
 ## Editor-authored pendulum positions as (world X, height above floor).
 ## Stage variants override this array to change hazard rhythm without copying
 ## the full corridor scene or changing its tested jump geometry.
-@export var arena_hazard_positions: Array[Vector2] = [Vector2(81.0, 1.05)]
+@export var arena_hazard_positions: Array[Vector2] = [Vector2(43.0, 1.05)]
 
 ## Optional dressing layers stay exposed for per-stage art direction. The default
 ## keeps the route legible: authored landmarks and structural thresholds remain,
@@ -120,7 +120,14 @@ const FALL_Y: float = -1.25
 @export var show_weather_and_fog: bool = false
 @export var show_side_props: bool = false
 @export var show_facade_accents: bool = false
+@export_range(3.0, 12.0, 0.1) var facade_joint_spacing: float = 5.2
 @export var show_landmark_story_details: bool = false
+@export var show_start_threshold: bool = true
+@export_group("Regional Palette")
+@export var region_palette: Array[Color] = [
+	Color(0.34, 0.42, 0.37), Color(0.38, 0.52, 0.58),
+	Color(0.55, 0.42, 0.30), Color(0.32, 0.48, 0.45),
+]
 
 ## Soul and heart spot positions, read from their Marker3D nodes. Public
 ## because main.gd places pickups at them.
@@ -145,6 +152,8 @@ func _ready() -> void:
 	if show_side_props:
 		_build_props()
 	_build_region_landmarks()
+	if show_start_threshold:
+		_build_start_threshold()
 	_detail_placed_landmarks()
 	if show_roadside_offerings:
 		_build_story_remnants()
@@ -308,20 +317,46 @@ func _add_landmark_detail(parent: Node3D, mesh: PrimitiveMesh, material: Materia
 	parent.add_child(detail)
 
 
+func _region_color(zone: int, lightness: float = 0.0) -> Color:
+	## All region-coded dressing shares one editable hue per zone. Detail layers
+	## derive lighter or darker values rather than drifting into new palettes.
+	var defaults: Array[Color] = [
+		Color(0.34, 0.42, 0.37), Color(0.38, 0.52, 0.58),
+		Color(0.55, 0.42, 0.30), Color(0.32, 0.48, 0.45),
+	]
+	var palette := region_palette if region_palette.size() >= 4 else defaults
+	var base := palette[clampi(zone, 0, 3)]
+	return base.lightened(lightness) if lightness >= 0.0 else base.darkened(-lightness)
+
+
+func _build_start_threshold() -> void:
+	## One quiet, broken arch gives the opening a readable point of entry.
+	## It is visual-only and sits behind the play plane; no collision is added.
+	var threshold := Node3D.new()
+	threshold.name = "StartThresholdLandmark"
+	threshold.set_meta("region_zone", 0)
+	threshold.position = Vector3(2.2, 0.0, -2.8)
+	add_child(threshold)
+	var stone := _region_color(0, -0.45)
+	var post_mesh := _pillar_mesh(0.3, 3.3)
+	_add_region_piece(threshold, post_mesh, stone, Vector3(-1.75, 1.65, 0.0))
+	_add_region_piece(threshold, post_mesh, stone, Vector3(1.75, 1.65, 0.0))
+	_add_region_piece(threshold, _beam_mesh(3.9, 0.28),
+		stone.darkened(0.08), Vector3(-0.12, 3.18, 0.0), -0.035)
+	_add_region_piece(threshold, _beam_mesh(0.72, 0.22),
+		stone.lightened(0.06), Vector3(1.72, 3.08, 0.02), 0.24)
+
+
 func _build_region_landmarks() -> void:
 	## Each 3-screen palette zone gets one distinct silhouette in the far layer:
 	## broken ruin, crystal grove, twin desert obelisks, then a drowned arch.
-	var colors: Array[Color] = [
-		Color(0.17, 0.22, 0.34), Color(0.18, 0.38, 0.48),
-		Color(0.43, 0.29, 0.19), Color(0.13, 0.35, 0.34),
-	]
 	for zone in 4:
 		var landmark := Node3D.new()
 		landmark.name = "RegionLandmark_%d" % zone
 		landmark.set_meta("region_zone", zone)
 		landmark.position = Vector3(zone_start(zone) + 21.0, 0.0, -1.8)
 		add_child(landmark)
-		var primary := colors[zone]
+		var primary := _region_color(zone, -0.30)
 		if show_landmark_story_details:
 			_build_hanging_banner(landmark, primary, zone)
 		match zone:
@@ -651,13 +686,9 @@ func _build_platform_masonry() -> void:
 	band_material.emission_enabled = true
 	band_material.emission = Color(0.012, 0.028, 0.07)
 	band_material.emission_energy_multiplier = 0.3
-	var raised_stone_colors: Array[Color] = [
-		Color(0.14, 0.15, 0.16), Color(0.12, 0.16, 0.18),
-		Color(0.18, 0.15, 0.12), Color(0.11, 0.16, 0.15),
-	]
 	var raised_stone_materials: Array[StandardMaterial3D] = []
 	for region in 4:
-		var stone_color := raised_stone_colors[region]
+		var stone_color := _region_color(region, -0.58)
 		var regional_stone := band_material.duplicate() as StandardMaterial3D
 		regional_stone.albedo_color = stone_color
 		regional_stone.albedo_texture = REGION_STONE_TEXTURES[region]
@@ -676,7 +707,7 @@ func _build_platform_masonry() -> void:
 		_add_facade_piece(joint_material, Vector3((x0 + x1) * 0.5, top - 1.11, center_z), Vector3(width, 0.045, 0.035))
 		# Vertical joints divide long faces into large masonry blocks, avoiding
 		# tiny noisy lines on narrow stepping stones.
-		var joint_count := int(floor(width / 3.4))
+		var joint_count := int(floor(width / facade_joint_spacing))
 		for joint_index in range(1, joint_count):
 			var x := x0 + width * float(joint_index) / float(joint_count)
 			_add_facade_piece(joint_material, Vector3(x, top - 0.59, center_z + 0.002), Vector3(0.045, 1.04, 0.038))
@@ -745,10 +776,6 @@ func _add_facade_piece(material: Material, at: Vector3, dimensions: Vector3) -> 
 func _build_region_ground_detail() -> void:
 	## Subtle region-coded surface stains: moss, frost, ochre dust and algae.
 	## Kept sparse and dark enough that they never compete with actors or pickups.
-	var tints: Array[Color] = [
-		Color(0.11, 0.22, 0.17), Color(0.18, 0.32, 0.38),
-		Color(0.31, 0.23, 0.13), Color(0.09, 0.24, 0.2),
-	]
 	for zone in 4:
 		var selected: Dictionary = {}
 		var widest := 0.0
@@ -772,7 +799,7 @@ func _build_region_ground_detail() -> void:
 			stain.height = 0.018
 			mark.mesh = stain
 			var material := StandardMaterial3D.new()
-			material.albedo_color = tints[zone]
+			material.albedo_color = _region_color(zone, -0.58)
 			material.roughness = 1.0
 			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mark.material_override = material
@@ -798,7 +825,6 @@ func _build_region_ground_detail() -> void:
 
 func _build_region_thresholds() -> void:
 	## Thin inlaid bands mark the palette shifts without creating a raised lip.
-	var colors: Array[Color] = [Color(0.22, 0.35, 0.24), Color(0.25, 0.46, 0.58), Color(0.58, 0.34, 0.18), Color(0.18, 0.42, 0.38)]
 	for zone in range(1, 4):
 		var x := zone_start(zone)
 		if not is_solid_at(x):
@@ -811,7 +837,7 @@ func _build_region_thresholds() -> void:
 		band.mesh = band_mesh
 		var band_material := StandardMaterial3D.new()
 		band_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		band_material.albedo_color = Color(colors[zone], 0.62)
+		band_material.albedo_color = Color(_region_color(zone), 0.42)
 		band_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		band.material_override = band_material
 		band.position = Vector3(x, top + 0.012, FLOOR_Z)
@@ -892,10 +918,6 @@ func _build_portal_guide_lights() -> void:
 func _build_story_remnants() -> void:
 	## Small offerings and broken weapons make the route feel travelled rather
 	## than freshly assembled. One cluster per region, off the centre lane.
-	var metal_tints: Array[Color] = [
-		Color(0.36, 0.39, 0.48), Color(0.28, 0.57, 0.67),
-		Color(0.55, 0.36, 0.19), Color(0.26, 0.49, 0.45),
-	]
 	for zone in 4:
 		var selected: Dictionary = {}
 		var widest := 0.0
@@ -908,14 +930,15 @@ func _build_story_remnants() -> void:
 		if selected.is_empty():
 			continue
 		var x := lerpf(float(selected["x0"]), float(selected["x1"]), 0.68)
+		var metal_tint := _region_color(zone)
 		var remnant := Node3D.new()
 		remnant.set_script(STORY_REMNANT_SCRIPT)
 		remnant.name = "RoadsideOffering_%d" % zone
 		remnant.position = Vector3(x, float(selected["top"]) + 0.025, 0.32)
-		_remnant_box(remnant, Vector3(0.58, 0.035, 0.055), Vector3(0.03, 0.035, 0.0), metal_tints[zone], 0.08)
+		_remnant_box(remnant, Vector3(0.58, 0.035, 0.055), Vector3(0.03, 0.035, 0.0), metal_tint, 0.08)
 		_remnant_box(remnant, Vector3(0.22, 0.055, 0.07), Vector3(-0.38, 0.025, 0.0), Color(0.25, 0.16, 0.11), 0.0)
-		_remnant_box(remnant, Vector3(0.07, 0.19, 0.08), Vector3(-0.25, 0.035, 0.0), metal_tints[zone].lightened(0.16), 0.0)
-		_remnant_box(remnant, Vector3(0.21, 0.028, 0.05), Vector3(0.52, 0.025, 0.02), metal_tints[zone].darkened(0.24), -0.12)
+		_remnant_box(remnant, Vector3(0.07, 0.19, 0.08), Vector3(-0.25, 0.035, 0.0), metal_tint.lightened(0.16), 0.0)
+		_remnant_box(remnant, Vector3(0.21, 0.028, 0.05), Vector3(0.52, 0.025, 0.02), metal_tint.darkened(0.24), -0.12)
 		var token := MeshInstance3D.new()
 		var token_mesh := CylinderMesh.new()
 		token_mesh.top_radius = 0.09
@@ -989,10 +1012,6 @@ func _remnant_box(parent: Node3D, dimensions: Vector3, at: Vector3,
 
 
 func _build_ambient_motes() -> void:
-	var tints: Array[Color] = [
-		Color(0.3, 0.62, 1.0), Color(0.32, 0.86, 0.92),
-		Color(1.0, 0.66, 0.32), Color(0.35, 0.94, 0.7),
-	]
 	var drifts: Array[float] = [0.16, 0.3, 0.12, 0.23]
 	var pulses: Array[float] = [1.1, 2.3, 0.8, 1.7]
 	var sizes: Array[float] = [0.85, 1.2, 0.72, 1.05]
@@ -1000,7 +1019,7 @@ func _build_ambient_motes() -> void:
 		var region := floori(float(i) / 3.0)
 		var mote := AMBIENT_MOTE_SCRIPT.new() as AmbientMote
 		mote.name = "DistantMote_%02d" % i
-		mote.tint = tints[region]
+		mote.tint = _region_color(region, 0.48)
 		mote.drift_rate = drifts[region]
 		mote.pulse_rate = pulses[region]
 		mote.mote_size = sizes[region]
@@ -1013,10 +1032,6 @@ func _build_region_weather() -> void:
 	## Each region gets a sparse weather signature: drifting ash, cold snow,
 	## rising cinders, then slanted rain. Kept behind the actors and sparse enough
 	## that jumps and hazards remain unobscured.
-	var weather_colors: Array[Color] = [
-		Color(0.56, 0.6, 0.72, 0.36), Color(0.58, 0.78, 0.92, 0.38),
-		Color(0.88, 0.43, 0.19, 0.38), Color(0.25, 0.62, 0.72, 0.32),
-	]
 	var directions: Array[Vector3] = [
 		Vector3(0.7, -0.12, 0.0), Vector3(0.18, -0.9, 0.0),
 		Vector3(-0.12, 0.72, 0.0), Vector3(-0.48, -0.92, 0.0),
@@ -1050,7 +1065,7 @@ func _build_region_weather() -> void:
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.albedo_color = weather_colors[zone]
+		material.albedo_color = Color(_region_color(zone, 0.24), 0.34)
 		material.emission_enabled = zone == 2
 		material.emission = Color(0.3, 0.08, 0.015)
 		material.emission_energy_multiplier = 0.32
@@ -1061,13 +1076,12 @@ func _build_region_weather() -> void:
 
 func _build_fog_banks() -> void:
 	## Low-opacity smoke veils soften the lower horizon in two pockets per zone.
-	var tints: Array[Color] = [Color(0.32, 0.43, 0.48), Color(0.48, 0.68, 0.82), Color(0.65, 0.37, 0.22), Color(0.25, 0.52, 0.52)]
 	for zone in 4:
 		for bank_index in 2:
 			var x := zone_start(zone) + 10.5 + float(bank_index) * 21.0
 			var bank := FOG_BANK_SCRIPT.new() as FogBank
 			bank.name = "RegionalFog_%d_%d" % [zone, bank_index]
-			bank.tint = tints[zone]
+			bank.tint = _region_color(zone, 0.2)
 			bank.phase = float(zone * 2 + bank_index) * 1.7
 			bank.drift = 0.045 + float((zone + bank_index) % 3) * 0.018
 			bank.width = 1.7 if bank_index == 0 else 2.2
@@ -1109,7 +1123,7 @@ func _add_region_piece(parent: Node3D, mesh: PrimitiveMesh, color: Color,
 	if mesh is BoxMesh or mesh is CylinderMesh:
 		# Give the broad architecture a subdued masonry surface instead of
 		# large fields of flat saturated color. Crystals keep their own material.
-		var weathered_stone := color.darkened(0.1).lerp(Color(0.27, 0.29, 0.3), 0.35)
+		var weathered_stone := color.darkened(0.08).lerp(Color(0.32, 0.34, 0.36), 0.24)
 		region_piece_material.albedo_color = weathered_stone
 		var texture_zone := clampi(int(parent.get_meta("region_zone", 0)), 0, 3)
 		region_piece_material.albedo_texture = REGION_STONE_TEXTURES[texture_zone]
@@ -1118,23 +1132,6 @@ func _add_region_piece(parent: Node3D, mesh: PrimitiveMesh, color: Color,
 	piece.position = at
 	piece.rotation.z = tilt
 	parent.add_child(piece)
-	if mesh is CylinderMesh:
-		var pillar_mesh := mesh as CylinderMesh
-		var base_radius := pillar_mesh.bottom_radius
-		for band_index in 2:
-			var fraction := -0.34 if band_index == 0 else 0.34
-			var ring_radius := lerpf(pillar_mesh.bottom_radius, pillar_mesh.top_radius, (fraction + 0.5))
-			var ring := TorusMesh.new()
-			ring.inner_radius = ring_radius * 0.96
-			ring.outer_radius = ring_radius * 1.045
-			_add_region_piece(parent, ring, color.lightened(0.12), at + Vector3(0.0, pillar_mesh.height * fraction, 0.0))
-		# Three shallow vertical flutes break up the cylindrical face and read
-		# like carved ribs rather than smooth pipework in side view.
-		for flute_index in 3:
-			var flute := BoxMesh.new()
-			flute.size = Vector3(maxf(0.018, base_radius * 0.055), pillar_mesh.height * 0.54, 0.024)
-			var offset := float(flute_index - 1) * base_radius * 0.31
-			_add_region_piece(parent, flute, color.darkened(0.16), Vector3(at.x + offset, at.y, at.z + base_radius * 0.91))
 
 
 func _is_focal_space(x: float) -> bool:
@@ -1331,10 +1328,6 @@ func _build_jump_telegraphs() -> void:
 	var sorted := _spans.duplicate()
 	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return float(a["x0"]) < float(b["x0"]))
-	var cue_colors: Array[Color] = [
-		Color(0.38, 0.34, 0.25), Color(0.28, 0.39, 0.42),
-		Color(0.46, 0.34, 0.22), Color(0.27, 0.4, 0.37),
-	]
 	for index in range(sorted.size() - 1):
 		var left: Dictionary = sorted[index]
 		var right: Dictionary = sorted[index + 1]
@@ -1348,16 +1341,16 @@ func _build_jump_telegraphs() -> void:
 		var zone := zone_at(gap_start)
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.albedo_color = cue_colors[zone]
+		material.albedo_color = _region_color(zone, -0.05)
 		var top := float(left["top"])
-		for stripe_index in 3:
+		for stripe_index in 4:
 			var stripe := MeshInstance3D.new()
 			stripe.name = "RunUpCue_%02d_%d" % [index, stripe_index]
 			var mesh := BoxMesh.new()
-			mesh.size = Vector3(0.075, 0.012, 0.62)
+			mesh.size = Vector3(0.1, 0.012, 0.62)
 			stripe.mesh = mesh
 			stripe.material_override = material
-			stripe.position = Vector3(gap_start - 0.32 - float(stripe_index) * 0.16,
+			stripe.position = Vector3(gap_start - 0.45 - float(stripe_index) * 0.24,
 				top + 0.018, FLOOR_Z)
 			stripe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(stripe)

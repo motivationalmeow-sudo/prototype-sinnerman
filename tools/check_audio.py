@@ -27,6 +27,7 @@ Exit code 1 on any silent failure.
 
 from __future__ import annotations
 
+import math
 import re
 import sys
 import wave
@@ -106,8 +107,38 @@ def main() -> int:
                 problems.append(f"{kind} '{cue}' -> {path} is "
                                 f"{full.stat().st_size} bytes: a placeholder")
 
-    # 3. no orphan files
+    # 3. biome ambience is authored on the biome resource rather than in the
+    # AudioManager cue tables, so validate and count its stream explicitly.
+    biome_path = ROOT / "data" / "campaign" / "biomes" / "broken_march.tres"
+    biome = biome_path.read_text()
+    ambient_ext = re.search(
+        r'\[ext_resource type="AudioStream" path="res://([^\"]+)" id="(\w+)"\]', biome)
+    ambient_ref = re.search(r'ambient_audio = ExtResource\("(\w+)"\)', biome)
+    ambient_name = ""
+    if ambient_ext is None or ambient_ref is None \
+            or ambient_ext.group(2) != ambient_ref.group(1):
+        problems.append("Broken March must assign its ambient loop through the biome resource")
+    else:
+        ambient_path = ambient_ext.group(1)
+        ambient_name = ambient_path.rsplit("/", 1)[-1]
+        full = ROOT / ambient_path
+        if not full.exists() or full.read_bytes()[:4] != b"RIFF":
+            problems.append(f"Broken March ambient loop {ambient_path} is missing or not WAV")
+        elif full.stat().st_size < 1000:
+            problems.append(f"Broken March ambient loop {ambient_path} is only a placeholder")
+        else:
+            ambient_samples, ambient_rate = read_wav(full)
+            duration = len(ambient_samples) / ambient_rate
+            rms = math.sqrt(sum(sample * sample for sample in ambient_samples) / len(ambient_samples))
+            if not 10.0 <= duration <= 15.0:
+                problems.append(f"Broken March ambience is {duration:.1f}s; expected a 10–15s bed")
+            if not 300.0 <= rms <= 1800.0:
+                problems.append(f"Broken March ambience RMS {rms:.0f} is outside the quiet-bed range")
+
+    # 4. no orphan files
     declared = {p.split("/")[-1] for p in list(sounds.values()) + list(music.values())}
+    if ambient_name:
+        declared.add(ambient_name)
     for wav in sorted(AUDIO_DIR.glob("*.wav")):
         if wav.name not in declared:
             problems.append(

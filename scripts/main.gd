@@ -977,11 +977,24 @@ func _on_wave_started(index: int, total: int, hounds: int) -> void:
 	_wave_hit_taken = false
 	var wave_name: String = director.current_wave_name()
 	var wave_notice := "Wave %d of %d - %s\n%d hounds" % [index + 1, total, wave_name, hounds]
-	if index == 1:
-		wave_notice += " · watch the swinging relic"
+	if _current_arena_has_reliquary():
+		wave_notice += " · watch the reliquary pulse before it crosses"
 	if index == total - 1:
 		wave_notice += " · plated bruiser"
 	hud.show_message(wave_notice, 2.8)
+
+
+func _current_arena_has_reliquary() -> bool:
+	if level == null or director == null or director.arena_index < 0:
+		return false
+	var arenas := level.get_node_or_null("Arenas") as Node3D
+	if arenas == null or director.arena_index >= arenas.get_child_count():
+		return false
+	var arena_x := arenas.get_child(director.arena_index).global_position.x
+	for point in level.arena_hazard_positions:
+		if absf(point.x - arena_x) <= 6.0:
+			return true
+	return false
 
 
 func _on_wave_cleared(index: int, total: int) -> void:

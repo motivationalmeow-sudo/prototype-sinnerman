@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="BiomeDefinition" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="BiomeDefinition" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/biome_definition.gd" id="1"]
+[ext_resource type="AudioStream" path="res://assets/placeholders/audio/broken_march_ambience.wav" id="2"]
 
 [resource]
 script = ExtResource("1")
@@ -11,5 +12,6 @@ sky_color = Color(0.0627, 0.1020, 0.1647, 1.0)
 fog_color = Color(0.0275, 0.0627, 0.0980, 1.0)
 fog_density = 0.016
 ambient_color = Color(0.1882, 0.2314, 0.3333, 1.0)
+ambient_audio = ExtResource("2")
 accent_color = Color(0.3922, 0.4902, 0.6039, 1.0)
 hazard_ids = Array[StringName]([&"salt_surge", &"crumbling_shelf"])

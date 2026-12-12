@@ -5,16 +5,15 @@ extends Node3D
 @export var far_rate: float = 0.14
 @export var mid_rate: float = 0.42
 @export var chasm_rate: float = 0.72
+## Keep the far skyline as a few readable ruin masses, not a picket fence.
+## The closer authored landmarks provide the zone-specific detail.
+@export var show_distant_ruins: bool = true
 
 var _camera_rig: Node3D
 var _start_camera_x := 0.0
 var _far_start := 0.0
 var _mid_start := 0.0
 var _chasm_start := 0.0
-
-## Keep the far skyline as a few readable ruin masses, not a picket fence.
-## The closer authored landmarks provide the zone-specific detail.
-@export var show_distant_ruins: bool = true
 
 
 func _ready() -> void:

@@ -10,7 +10,7 @@
 script = ExtResource("1")
 id = &"world_01_level_03"
 title = "The Narrowing"
-summary = "The Narrowing: hazards overlap the middle and final approaches."
+summary = "The road darkens as reliquaries overlap the middle and final approaches."
 boss_stage = false
 boss_id = &""
 outro_cutscene = ExtResource("2")
