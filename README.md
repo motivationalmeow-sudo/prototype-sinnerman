@@ -67,6 +67,10 @@ The combat verbs are distinct actions, each with its own animation and purpose:
 | **R** | Restart the run |
 | **Enter** | Start from the title screen; advance the ending dialogue with Enter or Space |
 
+Story dialogue is editable in `data/dialogue.json`. Conversation IDs connect
+level NPCs and game events to the shared dialogue UI; add future NPC text there
+and assign its ID in the level scene. See `DESIGN.md` for the authoring pattern.
+
 Aim is his facing, not the cursor. In profile there is no ground plane to
 raycast onto, so dash, leap and attack all go the way he is looking.
 
@@ -243,6 +247,9 @@ tools/
   check_bindings.py      one key per action, one owner for the keyboard
   check_interact.py      walking arms an altar; only a press buys
   check_ending.py        the gate summons the Lord; only his death opens it
+  check_dialogue_catalog.py editable JSON schema and every static conversation ID
+  check_story_arc.py     story beats stay catalog-driven and event-wired
+  check_story_npcs.py    NPC placement, ID lookup, E/shrine routing and dialogue lifecycle
   check_landmarks.py     four zones, each with a silhouette you can see
   check_boss.py          the Lord can be stood in front of and punished
   check_audio.py         every cue exists, is used, and every beat has a voice

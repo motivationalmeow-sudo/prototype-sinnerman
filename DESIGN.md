@@ -35,13 +35,24 @@ a fight; drawing it means staying and accepting the weight of a choice. Souls
 can buy survival or a sharper blade, so the player spends the dead to keep
 moving. That is meant to create tension, not to secretly punish either upgrade.
 
-Story is delivered through three optional, non-blocking NPC conversations in
-the safe stretches between arenas, then through the Lord and the ending
-sequence. Press E near a figure to listen; otherwise E retains its shrine-use
-behavior. Dialogue never starts automatically during an attack tell. Death
-repeats the route as a roguelike attempt; the repeated bell and rope are
-intentional echoes, not a claim that the protagonist has forgotten what the
-player has already learned.
+Story is authored in `data/dialogue.json`, keyed by stable conversation IDs.
+NPC instances in `scenes/level.tscn` store only their `conversation_id`; event
+scripts request catalog entries and pass them to the shared player-paced HUD.
+To add or revise dialogue, edit the JSON catalog rather than embedding copy in
+GDScript or scene properties. Use a stable dotted ID (`level2.npc_id`) and keep
+entries as `{ "speaker": "...", "text": "..." }` objects. Then set the NPC's
+`conversation_id` in its scene. Event beats request the ID from
+`DialogueCatalog.lines()` or `.text()`; NPCs and event conversations use the
+same HUD reader. Run `python3 tools/check_dialogue_catalog.py` after editing;
+it validates the schema and every static ID reference. Keep future-level NPCs
+on this same ID-based path.
+
+Three optional, non-blocking NPC conversations occupy safe stretches between
+arenas, then the Lord and ending sequence. Press E near a figure to listen;
+otherwise E retains its shrine-use behavior. Dialogue never starts automatically
+during an attack tell. Death repeats the route as a roguelike attempt; the
+repeated bell and rope are intentional echoes, not a claim that the protagonist
+has forgotten what the player has already learned.
 
 ## Presentation: 2.5D, 3D world + 2D billboards
 

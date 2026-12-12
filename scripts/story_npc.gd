@@ -6,12 +6,11 @@ extends Node3D
 ## trigger dialogue automatically: the player chooses to stop and listen, so a
 ## line never competes with an attack tell or interrupts combat.
 
-signal dialogue_requested(speaker: String, line: String)
+signal dialogue_requested(conversation_id: String)
 
 const TALK_REACH: float = 2.8
 
-@export var speaker: String = "THE DROWNED"
-@export_multiline var dialogue: String = "The sea remembers."
+@export var conversation_id: String = ""
 @export var tint: Color = Color(0.44, 0.76, 0.82, 1.0)
 
 var _player: Player
@@ -42,9 +41,11 @@ func can_talk(from: Vector3) -> bool:
 func interact() -> void:
 	if _spoken or _player == null or not _player.active:
 		return
+	if conversation_id.is_empty():
+		return
 	_spoken = true
 	_prompt.hide()
-	dialogue_requested.emit(speaker, dialogue)
+	dialogue_requested.emit(conversation_id)
 
 
 func reset_for_run() -> void:
@@ -112,7 +113,7 @@ func _build_figure() -> void:
 
 	var name_tag := Label3D.new()
 	name_tag.name = "Name"
-	name_tag.text = speaker
+	name_tag.text = str(name).to_upper()
 	name_tag.position.y = 2.05
 	name_tag.font_size = 36
 	name_tag.outline_size = 8

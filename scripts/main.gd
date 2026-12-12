@@ -107,6 +107,7 @@ var _breath_timer: float = 0.0
 @onready var director: WaveDirector = $WaveDirector
 @onready var shrines_node: Node3D = level.shrines_node()
 var story_npcs_node: Node3D
+var dialogue_catalog: DialogueCatalog
 
 
 func _ready() -> void:
@@ -120,6 +121,11 @@ func _ready() -> void:
 	director.hound_killed.connect(_on_hound_killed)
 	_setup_input_map()
 	_load_best()
+	dialogue_catalog = DialogueCatalog.new()
+	dialogue_catalog.load_file()
+	hud.set_start_copy(dialogue_catalog.copy(
+		"menu.intro", "\n\n") + "\n\n"
+		+ dialogue_catalog.text("menu.controls"))
 
 	player.health_changed.connect(hud.set_health)
 	player.health_changed.connect(_on_health_changed)
@@ -160,6 +166,7 @@ func _ready() -> void:
 	hud.start_requested.connect(start_run)
 	hud.restart_requested.connect(start_run)
 	hud.ending_finished.connect(_finish_ending)
+	hud.dialogue_finished.connect(_on_conversation_finished)
 
 	# The camera follows the corridor, not the old shelf.
 	if camera_rig != null:
@@ -258,6 +265,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key := event as InputEventKey
 		if key.pressed and not key.echo:
+			if hud.dialogue_active():
+				if key.physical_keycode == KEY_ENTER or key.physical_keycode == KEY_SPACE:
+					hud.advance_dialogue()
+				elif key.physical_keycode == KEY_ESCAPE and state == State.PAUSED:
+					hud.close_dialogue()
+				get_viewport().set_input_as_handled()
+				return
 			# Esc pauses and resumes. It is the first key anyone reaches for
 			# when a game will not let go of the screen, and there was no
 			# pause at all: Esc did nothing, alt-tab was the only exit, and R
@@ -413,7 +427,9 @@ func start_run() -> void:
 		run_label = "Daily %08d" % _active_seed
 	if HUD.hard_mode:
 		run_label += " · Relentless"
-	hud.show_message(run_label + " · The sea remembers.", 3.0)
+	hud.show_message(
+		run_label + " · " + dialogue_catalog.text("run.start", "The sea remembers."),
+		3.0)
 
 
 func _configure_run_seed() -> void:
@@ -450,7 +466,7 @@ func _retry_boss_checkpoint() -> void:
 	hud.set_time_frozen(false)
 	audio.set_paused(false)
 	audio.play_music("lord")
-	hud.show_message("Lord's arena retry · Breathe, then approach the gate", 3.0)
+	hud.show_message("Lord's arena retry · " + dialogue_catalog.text("run.retry"), 3.0)
 
 
 func _reset_shrines() -> void:
@@ -628,7 +644,7 @@ func _on_fell_out_of_level() -> void:
 	# runs BEFORE `hit` is emitted (below), and hud.show_message keeps the last
 	# thing it was told - so the old order printed "The hounds got you!" on a
 	# death that had nothing to do with them.
-	hud.show_message("The water takes you.", 1.4)
+	hud.show_message(dialogue_catalog.text("run.drowned"), 1.4)
 	_spawn_water_splash()
 	audio.play("hit")
 	if camera_rig != null:
@@ -708,7 +724,7 @@ func _on_player_hit() -> void:
 	audio.play("hit")
 	if camera_rig != null:
 		camera_rig.add_shake(0.9)
-	hud.show_message("The hounds got you!", 1.2)
+	hud.show_message(dialogue_catalog.text("run.caught"), 1.2)
 
 
 func _on_player_died() -> void:
@@ -779,7 +795,7 @@ func _on_portal_entered() -> void:
 	_pending_win_stats = stats
 	# The player holds an idle pose in the open gate's light while each line is
 	# advanced at the player's pace. The result card follows the final beat.
-	hud.begin_ending()
+	hud.begin_ending(dialogue_catalog.lines("ending.epilogue"))
 
 
 func _finish_ending() -> void:
@@ -845,14 +861,9 @@ func _on_wave_cleared(index: int, total: int) -> void:
 	# A rest, deliberately. The corridor between arenas is where the pressure
 	# drops: without it the wave lengths would be one long climb and the arc
 	# would have no valley to climb out of.
-	var memory := ""
-	match index:
-		0:
-			memory = "A bell sounds beneath the surf."
-		1:
-			memory = "The rope burned through his hands."
-		2:
-			memory = "He could have pulled. He chose to let go."
+	var memory_keys: Array[String] = [
+		"memory.bell", "memory.rope", "memory.choice"]
+	var memory := dialogue_catalog.text(memory_keys[index]) if index < memory_keys.size() else ""
 	var clear_notice := memory if not memory.is_empty() else "The next room waits ahead."
 	if clean_bonus:
 		clear_notice += " · clean room +1 soul"
@@ -872,7 +883,7 @@ func _on_all_waves_cleared() -> void:
 	audio.play("portal")
 	if camera_rig != null:
 		camera_rig.add_shake(0.6)
-	hud.show_message("The gate lights over black water. The bell sounds again.", 3.5)
+	hud.show_message(dialogue_catalog.text("gate.lit"), 3.5)
 
 
 func _on_gate_reached() -> void:
@@ -916,13 +927,13 @@ func _summon_lord() -> void:
 		camera_rig.add_shake(2.4)
 	audio.play("lord")
 	audio.play_music("lord")
-	hud.show_message("LORD: You called it survival. The dead called it leaving.", 4.2)
+	hud.show_message(dialogue_catalog.text("lord.arrival"), 4.2)
 
 
 func _on_lord_summoned() -> void:
 	if camera_rig != null:
 		camera_rig.add_shake(1.6)
-	hud.show_message("LORD: They remember the rope.", 2.2)
+	hud.show_message(dialogue_catalog.text("lord.summons"), 2.2)
 
 
 func _on_lord_defeated() -> void:
@@ -934,7 +945,7 @@ func _on_lord_defeated() -> void:
 	audio.play("portal")
 	if camera_rig != null:
 		camera_rig.add_shake(1.0)
-	hud.show_message("The Lord is down. The gate stands open.", 3.5)
+	hud.show_message(dialogue_catalog.text("lord.defeated"), 3.5)
 
 
 # --- Spawning along the corridor ------------------------------------------
@@ -1102,8 +1113,21 @@ func _story_npc_near(at: Vector3) -> StoryNPC:
 	return best
 
 
-func _on_npc_dialogue(speaker: String, line: String) -> void:
-	hud.show_message("%s: %s" % [speaker, line], 5.0)
+func _on_npc_dialogue(conversation_id: String) -> void:
+	if state != State.PLAYING:
+		return
+	var lines := dialogue_catalog.lines(conversation_id)
+	if lines.is_empty():
+		hud.show_message("No dialogue found: %s" % conversation_id, 2.0)
+		return
+	_set_paused(true)
+	hud.hide_pause_panel()
+	hud.begin_conversation(lines)
+
+
+func _on_conversation_finished() -> void:
+	if state == State.PAUSED:
+		_set_paused(false)
 
 
 func _refuse_purchase(text: String) -> void:
