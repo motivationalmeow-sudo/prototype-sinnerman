@@ -990,7 +990,7 @@ func _current_arena_has_reliquary() -> bool:
 	var arenas := level.get_node_or_null("Arenas") as Node3D
 	if arenas == null or director.arena_index >= arenas.get_child_count():
 		return false
-	var arena_x := arenas.get_child(director.arena_index).global_position.x
+	var arena_x: float = arenas.get_child(director.arena_index).global_position.x
 	for point in level.arena_hazard_positions:
 		if absf(point.x - arena_x) <= 6.0:
 			return true
