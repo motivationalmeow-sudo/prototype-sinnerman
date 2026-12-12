@@ -264,22 +264,26 @@ mesh = SubResource("BoxMesh_shard0")
 material_override = SubResource("StandardMaterial3D_shard")
 
 [node name="Shard1" type="MeshInstance3D" parent="Decor"]
+visible = false
 position = Vector3(17.3, 0.700, -1.2)
 mesh = SubResource("BoxMesh_shard1")
 material_override = SubResource("StandardMaterial3D_shard")
 
 [node name="Shard2" type="MeshInstance3D" parent="Decor"]
+visible = false
 position = Vector3(27.9, 0.600, -1.2)
 rotation = Vector3(0, 0.28, 0)
 mesh = SubResource("BoxMesh_shard2")
 material_override = SubResource("StandardMaterial3D_shard")
 
 [node name="Shard3" type="MeshInstance3D" parent="Decor"]
+visible = false
 position = Vector3(34.4, 0.450, -1.2)
 mesh = SubResource("BoxMesh_shard3")
 material_override = SubResource("StandardMaterial3D_shard")
 
 [node name="Shard4" type="MeshInstance3D" parent="Decor"]
+visible = false
 position = Vector3(41.8, 0.650, -1.2)
 mesh = SubResource("BoxMesh_shard4")
 material_override = SubResource("StandardMaterial3D_shard")
@@ -291,18 +295,21 @@ mesh = SubResource("BoxMesh_shard5")
 material_override = SubResource("StandardMaterial3D_shard")
 
 [node name="Shard6" type="MeshInstance3D" parent="Decor"]
+visible = false
 position = Vector3(61.0, 0.600, -1.2)
 rotation = Vector3(0, 0, -0.12)
 mesh = SubResource("BoxMesh_shard6")
 material_override = SubResource("StandardMaterial3D_accent")
 
 [node name="Shard7" type="MeshInstance3D" parent="Decor"]
+visible = false
 position = Vector3(111.0, 0.700, -1.2)
 rotation = Vector3(0, 0, 0.1)
 mesh = SubResource("BoxMesh_shard7")
 material_override = SubResource("StandardMaterial3D_accent")
 
 [node name="Shard8" type="MeshInstance3D" parent="Decor"]
+visible = false
 position = Vector3(133.0, 1.150, -1.2)
 rotation = Vector3(0, 0.36, 0)
 mesh = SubResource("BoxMesh_shard8")
@@ -315,11 +322,13 @@ mesh = SubResource("BoxMesh_shard9")
 material_override = SubResource("StandardMaterial3D_shard")
 
 [node name="Shard10" type="MeshInstance3D" parent="Decor"]
+visible = false
 position = Vector3(82.0, 1.850, -1.2)
 mesh = SubResource("BoxMesh_shard10")
 material_override = SubResource("StandardMaterial3D_accent")
 
 [node name="Shard11" type="MeshInstance3D" parent="Decor"]
+visible = false
 position = Vector3(124.0, 0.750, -1.2)
 mesh = SubResource("BoxMesh_shard11")
 material_override = SubResource("StandardMaterial3D_accent")
@@ -327,29 +336,34 @@ material_override = SubResource("StandardMaterial3D_accent")
 [node name="Landmarks" type="Node3D" parent="."]
 
 [node name="Lean0" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(6.4, 0.45, -4.2)
 rotation = Vector3(0, 0, 0.12)
 mesh = SubResource("BoxMesh_stone_mid")
 material_override = SubResource("StandardMaterial3D_landmark")
 
 [node name="Lean1" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(13.2, -0.15, -6.4)
 rotation = Vector3(0, 0, -0.1)
 mesh = SubResource("BoxMesh_stone_low")
 material_override = SubResource("StandardMaterial3D_landmark")
 
 [node name="Lean2" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(21.8, 0.45, -9.0)
 rotation = Vector3(0, 0, 0.09)
 mesh = SubResource("BoxMesh_stone_mid")
 material_override = SubResource("StandardMaterial3D_landmark")
 
 [node name="Stone0" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(46.0, 1.05, -4.2)
 mesh = SubResource("BoxMesh_stone_tall")
 material_override = SubResource("StandardMaterial3D_landmark")
 
 [node name="Stone1" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(49.5, 1.05, -9.0)
 mesh = SubResource("BoxMesh_stone_tall")
 material_override = SubResource("StandardMaterial3D_landmark")
@@ -360,11 +374,13 @@ mesh = SubResource("BoxMesh_stone_spire")
 material_override = SubResource("StandardMaterial3D_landmark")
 
 [node name="Stone3" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(62.0, 0.45, -4.2)
 mesh = SubResource("BoxMesh_stone_mid")
 material_override = SubResource("StandardMaterial3D_landmark")
 
 [node name="Stone4" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(70.5, 1.05, -9.0)
 mesh = SubResource("BoxMesh_stone_tall")
 material_override = SubResource("StandardMaterial3D_landmark")
@@ -385,11 +401,13 @@ mesh = SubResource("BoxMesh_stone_slab")
 material_override = SubResource("StandardMaterial3D_ruin")
 
 [node name="ArchS" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(104.0, -0.15, -6.4)
 mesh = SubResource("BoxMesh_stone_low")
 material_override = SubResource("StandardMaterial3D_ruin")
 
 [node name="ArchS2" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(112.5, 0.45, -9.0)
 mesh = SubResource("BoxMesh_stone_mid")
 material_override = SubResource("StandardMaterial3D_ruin")
@@ -463,6 +481,7 @@ material_override = SubResource("StandardMaterial3D_gate")
 [node name="Atmosphere" type="Node3D" parent="."]
 
 [node name="Mote00" type="Sprite3D" parent="Atmosphere"]
+visible = false
 position = Vector3(10, 4.1, -2.6)
 texture = ExtResource("4")
 pixel_size = 0.003
@@ -470,6 +489,7 @@ billboard = 1
 modulate = Color(0.48, 0.68, 1, 0.34)
 
 [node name="Mote01" type="Sprite3D" parent="Atmosphere"]
+visible = false
 position = Vector3(32, 4.8, -2.6)
 texture = ExtResource("4")
 pixel_size = 0.003
@@ -477,6 +497,7 @@ billboard = 1
 modulate = Color(0.42, 0.76, 0.9, 0.3)
 
 [node name="Mote02" type="Sprite3D" parent="Atmosphere"]
+visible = false
 position = Vector3(55, 4.2, -2.6)
 texture = ExtResource("4")
 pixel_size = 0.003
@@ -484,6 +505,7 @@ billboard = 1
 modulate = Color(0.58, 0.62, 1, 0.32)
 
 [node name="Mote03" type="Sprite3D" parent="Atmosphere"]
+visible = false
 position = Vector3(76, 5.0, -2.6)
 texture = ExtResource("4")
 pixel_size = 0.003
@@ -491,6 +513,7 @@ billboard = 1
 modulate = Color(0.42, 0.76, 0.9, 0.3)
 
 [node name="Mote04" type="Sprite3D" parent="Atmosphere"]
+visible = false
 position = Vector3(99, 4.5, -2.6)
 texture = ExtResource("4")
 pixel_size = 0.003
@@ -498,6 +521,7 @@ billboard = 1
 modulate = Color(0.58, 0.62, 1, 0.32)
 
 [node name="Mote05" type="Sprite3D" parent="Atmosphere"]
+visible = false
 position = Vector3(121, 4.1, -2.6)
 texture = ExtResource("4")
 pixel_size = 0.003
@@ -505,6 +529,7 @@ billboard = 1
 modulate = Color(0.48, 0.68, 1, 0.34)
 
 [node name="Mote06" type="Sprite3D" parent="Atmosphere"]
+visible = false
 position = Vector3(145, 4.8, -2.6)
 texture = ExtResource("4")
 pixel_size = 0.003
@@ -512,6 +537,7 @@ billboard = 1
 modulate = Color(0.42, 0.76, 0.9, 0.3)
 
 [node name="Mote07" type="Sprite3D" parent="Atmosphere"]
+visible = false
 position = Vector3(164, 4.3, -2.6)
 texture = ExtResource("4")
 pixel_size = 0.003
@@ -519,31 +545,37 @@ billboard = 1
 modulate = Color(0.58, 0.62, 1, 0.32)
 
 [node name="Tower0" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(130.0, 1.45, -9.0)
 mesh = SubResource("BoxMesh_stone_spire")
 material_override = SubResource("StandardMaterial3D_spire")
 
 [node name="Tower1" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(134.0, 1.05, -4.2)
 mesh = SubResource("BoxMesh_stone_tall")
 material_override = SubResource("StandardMaterial3D_spire")
 
 [node name="Tower2" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(139.0, 1.45, -6.4)
 mesh = SubResource("BoxMesh_stone_spire")
 material_override = SubResource("StandardMaterial3D_spire")
 
 [node name="Tower3" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(146.5, 1.05, -9.0)
 mesh = SubResource("BoxMesh_stone_tall")
 material_override = SubResource("StandardMaterial3D_spire")
 
 [node name="Tower4" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(152.0, 1.45, -6.4)
 mesh = SubResource("BoxMesh_stone_spire")
 material_override = SubResource("StandardMaterial3D_spire")
 
 [node name="Tower5" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(158.0, 0.45, -4.2)
 mesh = SubResource("BoxMesh_stone_mid")
 material_override = SubResource("StandardMaterial3D_spire")
