@@ -669,8 +669,8 @@ func _build_help() -> void:
 		# 736, which is everything up to the Best label at 760. "Esc/R" was the
 		# alternative and is worse: one column for two different verbs is the
 		# sort of shorthand that reads as one control doing two things.
-		"A/D move  Ctrl run  RMB roll  Space jump  G leap  hold Q  "
-		+ "F swing  X sword  Esc pause  R restart",
+		"A/D  Ctrl run  RMB roll  Space jump  G leap  hold Q  "
+		+ "F swing  E speak/use  X sword  Esc pause  R restart",
 		14, Vector2(16, 628), Color(0.62, 0.68, 0.78))
 	keys.size = Vector2(736, 18)
 	# Best run, clipped into its own slot so a long save string cannot collide
