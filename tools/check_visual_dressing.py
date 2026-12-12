@@ -99,8 +99,11 @@ variant_palettes = []
 for stage_name in ("crossing", "narrowing", "last_road", "bellwarden_arena"):
     stage_scene = (ROOT / "scenes" / "levels" / f"broken_march_{stage_name}.tscn").read_text()
     palette = re.search(r"region_palette = Array\[Color\]\(\[(.*?)\]\)", stage_scene)
-    if palette is None or len(re.findall(r"Color\(", palette.group(1))) != 4:
+    if palette is None:
         fail(f"{stage_name} must define four zone colors in its visual profile")
+    colors = re.findall(r"Color\(([^()]*)\)", palette.group(1))
+    if len(colors) != 4 or any(len(color.split(",")) != 4 for color in colors):
+        fail(f"{stage_name} must define four complete RGBA zone colors")
     variant_palettes.append(palette.group(1))
 if len(set(variant_palettes)) != 4:
     fail("each assigned follow-up stage should have a deliberate palette variant")

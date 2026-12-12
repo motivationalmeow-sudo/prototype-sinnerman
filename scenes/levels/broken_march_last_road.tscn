@@ -4,4 +4,4 @@
 
 [node name="Level" instance=ExtResource("1")]
 arena_hazard_positions = Array[Vector2]([Vector2(43.0, 1.05), Vector2(81.0, 1.05), Vector2(121.0, 1.05)])
-region_palette = Array[Color]([Color(0.37, 0.39, 0.31), Color(0.36, 0.48, 0.52), Color(0.62, 0.43, 0.26), Color(0.30, 0.47, 0.40)])
+region_palette = Array[Color]([Color(0.37, 0.39, 0.31, 1.0), Color(0.36, 0.48, 0.52, 1.0), Color(0.62, 0.43, 0.26, 1.0), Color(0.30, 0.47, 0.40, 1.0)])
