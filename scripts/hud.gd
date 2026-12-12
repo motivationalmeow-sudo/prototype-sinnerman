@@ -7,6 +7,7 @@ extends CanvasLayer
 
 signal start_requested
 signal restart_requested
+signal ending_finished
 
 static var reduced_flashes: bool = false
 static var reduced_particles: bool = false
@@ -63,6 +64,12 @@ var _panel_wrappers: Dictionary = {}
 var _win_stats: Label
 var _dead_stats: Label
 var _visual_toggles: Dictionary = {}
+var _ending_panel: PanelContainer
+var _ending_caption: Label
+var _ending_body: Label
+var _ending_hint: Label
+var _ending_index: int = -1
+var _ending_lines: Array[String] = []
 
 
 func _ready() -> void:
@@ -373,6 +380,96 @@ func show_win_panel(stats_text: String) -> void:
 	hide_panels()
 	_win_stats.text = stats_text
 	_reveal(_win_panel)
+
+
+func begin_ending() -> void:
+	## A short, player-paced epilogue: dialogue is advanced, never timed out.
+	_ending_lines = [
+		"The Lord falls. For a moment, the corridor is quiet.",
+		"SINNERMAN: Is that all the road had to say?",
+		"The gate opens onto a pale, empty dawn.",
+		"SINNERMAN: No. The road keeps going.",
+		"He turns from the throne and steps through the light.",
+	]
+	_ending_index = 0
+	if _ending_panel == null:
+		_build_ending_panel()
+	_ending_panel.show()
+	_update_ending_line()
+
+
+func advance_ending() -> void:
+	if _ending_index < 0:
+		return
+	_ending_index += 1
+	if _ending_index >= _ending_lines.size():
+		_ending_index = -1
+		_ending_panel.hide()
+		ending_finished.emit()
+		return
+	_update_ending_line()
+
+
+func _update_ending_line() -> void:
+	_ending_body.text = _ending_lines[_ending_index]
+	_ending_hint.text = "%02d / %02d     Enter or Space to continue" % [
+		_ending_index + 1, _ending_lines.size()]
+	var tween := create_tween()
+	_ending_body.modulate.a = 0.0
+	tween.tween_property(_ending_body, "modulate:a", 1.0, 0.3)
+
+
+func _build_ending_panel() -> void:
+	var overlay := Control.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.z_index = 30
+	add_child(overlay)
+	var shade := ColorRect.new()
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.012, 0.018, 0.04, 0.38)
+	overlay.add_child(shade)
+	_ending_panel = PanelContainer.new()
+	_ending_panel.anchor_left = 0.08
+	_ending_panel.anchor_right = 0.92
+	_ending_panel.anchor_top = 0.68
+	_ending_panel.anchor_bottom = 0.96
+	_ending_panel.add_theme_stylebox_override("panel", _panel_style())
+	overlay.add_child(_ending_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	_ending_panel.add_child(box)
+	_ending_caption = Label.new()
+	_ending_caption.text = "THE ROAD AHEAD"
+	_ending_caption.add_theme_font_size_override("font_size", 16)
+	_ending_caption.add_theme_color_override("font_color", Color(0.77, 0.65, 0.43))
+	box.add_child(_ending_caption)
+	_ending_body = Label.new()
+	_ending_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ending_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_ending_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_ending_body.add_theme_font_size_override("font_size", 22)
+	_ending_body.add_theme_color_override("font_color", Color(0.94, 0.92, 0.86))
+	box.add_child(_ending_body)
+	_ending_hint = Label.new()
+	_ending_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_ending_hint.add_theme_font_size_override("font_size", 13)
+	_ending_hint.add_theme_color_override("font_color", Color(0.68, 0.7, 0.73))
+	box.add_child(_ending_hint)
+	_ending_panel.hide()
+
+
+func _panel_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.025, 0.032, 0.05, 0.94)
+	style.border_color = Color(0.72, 0.59, 0.38, 0.9)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 24.0
+	style.content_margin_right = 24.0
+	style.content_margin_top = 14.0
+	style.content_margin_bottom = 12.0
+	return style
 
 
 func show_pause_panel() -> void:
