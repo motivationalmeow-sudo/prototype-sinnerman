@@ -334,10 +334,10 @@ def draw_shrine_frame(base: Image.Image, cam: SideCam, centre_x: float,
                       ground: float, z: float, warm: bool = False) -> None:
     """Project a compact timber market stall with counter and striped canopy."""
     d = ImageDraw.Draw(base)
-    wood = (62, 64, 62, 255)
-    trim = (43, 45, 43, 255)
-    dark, light = ((34, 25, 20, 255), (48, 38, 27, 255)) if warm else \
-                  ((22, 31, 28, 255), (38, 46, 36, 255))
+    wood = (75, 72, 64, 255)
+    trim = (51, 51, 46, 255)
+    dark, light = ((54, 39, 27, 255), (78, 59, 38, 255)) if warm else \
+                  ((31, 48, 39, 255), (53, 70, 51, 255))
 
     def poly(points: list[tuple[float, float, float]], color: tuple,
              outline: tuple | None = None) -> None:
