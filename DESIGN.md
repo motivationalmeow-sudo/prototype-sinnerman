@@ -274,26 +274,24 @@ just asserted here.
 
 ## Roadmap (in order)
 
-1. **The rest of the art.** The sword swing (six profile frames) and the death
-   (eight, ending with the sword stuck in the ground) are in. The rest follow
-   the same path, and `check_strips.py` refuses a batch that would resize the
-   character or over-match an old drawing.
-   **The gap to close:** idle, walk, jump, roll and slide are still drawn
-   empty-handed, so the sword materialises when he swings. A redraw of those
-   six with the sword held removes it. The gate prints the split every run.
-2. **What is behind the gate.** Deliberately undefined. The slice ends when
-   the gate opens; that is the right place to stop and decide whether floor 2
-   is a new corridor, a boss, or a run summary.
-3. **Length.** Walking dominates the 2.5–3 minutes, not fighting. If the slice
-   should hold attention for longer, more hounds per room is the cheaper lever
-   than more corridor.
-5. **Sprite art:** the hand-drawn sheets replace the generated placeholders as
-   they arrive, one batch at a time (the generated PNGs stay as fallbacks).
-6. **Soundtrack:** a simple loop (drums + piano stab, nod to the song)
-   via generated audio or imported tracks.
-7. **Meta-progression:** unlockable dash upgrade / extra heart
-   between runs (roguelike staple) — only if the core fight is fun.
-8. **Export:** Windows/Linux/macOS presets, icon, versioning.
+1. **Playtest the story and combat in-engine.** The rope-and-tide arc now runs
+   from the opening through the room memories, the Lord's accusation, and a
+   player-paced ending. Verify that players can read each beat without missing
+   attacks, and that the ending dialogue advances cleanly to the result panel.
+2. **Polish the first run.** Correct controls and onboarding before expanding
+   content. In particular, validate both movement pace modes and update the
+   in-game control legend and docs together when bindings change.
+3. **Deepen encounters only where tests show a need.** The hounds, shrines, and
+   Lord already form a complete loop. A distinct enemy role or a more varied
+   boss phase should add a new decision, not just more health or speed.
+4. **Presentation pass.** Stage the ending with character performance, camera,
+   lighting, and sound; then ensure accessibility settings preserve important
+   tells and dialogue readability.
+5. **Release readiness.** Clear the project-wide lint/runtime gates, test on
+   supported hardware and input devices, then version and package the build.
+
+Do not add meta-progression or more floors until playtests show the current
+combat and story loop is compelling enough to support them.
 
 ## Open questions for the next session
 
