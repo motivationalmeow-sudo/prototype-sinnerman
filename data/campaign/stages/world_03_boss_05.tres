@@ -1,11 +1,16 @@
-[gd_resource type="Resource" script_class="CampaignStage" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="CampaignStage" load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/campaign_stage.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/levels/ashen_waste_the_ashen_judge.tscn" id="2"]
+[ext_resource type="Resource" path="res://data/campaign/biomes/ashen_waste.tres" id="3"]
 
 [resource]
 script = ExtResource("1")
 id = &"world_03_boss_05"
 title = "The Ashen Judge"
-summary = "Boss encounter: The Ashen Judge, with a dedicated arena and intro/outro sequence."
+summary = "The Ashen Judge holds the final gate. Three sweeps announce the arena before the duel."
+scene = ExtResource("2")
+biome = ExtResource("3")
 boss_stage = true
 boss_id = &"boss.ashen_waste"
+grant_flags = Array[StringName]([&"ashen_waste.the_ashen_judge_cleared"])

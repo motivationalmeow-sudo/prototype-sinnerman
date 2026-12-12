@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/level.tscn" id="1"]
+
+[node name="Level" instance=ExtResource("1")]
+arena_hazard_positions = Array[Vector2]([Vector2(43.0, 1.05), Vector2(81.0, 1.05), Vector2(121.0, 1.05)])
+region_palette = Array[Color]([Color(0.332, 0.332, 0.602, 1.0), Color(0.348, 0.328, 0.648, 1.0), Color(0.312, 0.452, 0.652, 1.0), Color(0.288, 0.278, 0.548, 1.0)])
+show_ambient_motes = true
+show_weather_and_fog = true
+show_landmark_story_details = true

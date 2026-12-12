@@ -51,6 +51,13 @@ def main() -> int:
     for stage_path in stage_files:
         if re.search(r'^scene = ExtResource', stage_path.read_text(encoding="utf-8"), re.M):
             assigned_scenes += 1
+    world_scene_paths: dict[str, set[str]] = {}
+    regional_dressing = {
+        "the_pale_frost": ("show_ambient_motes = true", "show_landmark_story_details = true"),
+        "the_ashen_waste": ("show_ground_scatter = true", "show_facade_accents = true"),
+        "the_verdant_ruin": ("show_ground_scatter = true", "show_roadside_offerings = true", "show_side_props = true"),
+        "the_starless_deep": ("show_ambient_motes = true", "show_weather_and_fog = true", "show_landmark_story_details = true"),
+    }
     for world_path in world_files:
         world = world_path.read_text(encoding="utf-8")
         world_id = re.search(r'^id = &"([^\"]+)"', world, re.M)
@@ -86,6 +93,42 @@ def main() -> int:
                         broken_march_hazard_counts.append(1)
                 if not re.search(r'^outro_cutscene = ExtResource', stage, re.M):
                     problems.append(f"first-world stage {ref} has no authored transition cutscene")
+            else:
+                scene_match = re.search(r'path="res://scenes/([^\"]+\.tscn)"', stage)
+                if scene_match is None:
+                    problems.append(f"{ref} has no playable Level scene")
+                else:
+                    scene_path = scene_match.group(1)
+                    world_scene_paths.setdefault(world_path.stem, set()).add(scene_path)
+                    level_scene = ROOT / "scenes" / scene_path
+                    if not level_scene.is_file():
+                        problems.append(f"stage scene is missing: {scene_path}")
+                    elif not scene_path.startswith("levels/"):
+                        problems.append(f"{ref} should use an authored level variant scene")
+                    else:
+                        scene_source = level_scene.read_text(encoding="utf-8")
+                        profile = re.search(
+                            r'arena_hazard_positions = Array\[Vector2\]\(\[(.*?)\]\)',
+                            scene_source)
+                        expected_counts = [1, 2, 2, 3, 3]
+                        actual_count = len(re.findall(r'Vector2\(', profile.group(1))) \
+                            if profile is not None else 0
+                        if actual_count != expected_counts[index]:
+                            problems.append(
+                                f"{scene_path} has {actual_count} hazards; "
+                                f"expected {expected_counts[index]} for stage {index + 1}")
+                        palette = re.search(
+                            r'region_palette = Array\[Color\]\(\[(.*?)\]\)',
+                            scene_source)
+                        rgba = re.findall(r'Color\(([^()]*)\)', palette.group(1)) \
+                            if palette is not None else []
+                        if len(rgba) != 4 or any(len(color.split(",")) != 4 for color in rgba):
+                            problems.append(f"{scene_path} needs four explicit RGBA zone colors")
+                        for dressing in regional_dressing.get(world_path.stem, ()):
+                            if dressing not in scene_source:
+                                problems.append(f"{scene_path} is missing regional dressing: {dressing}")
+                if not re.search(r'^biome = ExtResource', stage, re.M):
+                    problems.append(f"{ref} has no biome assignment")
             stage_id = re.search(r'^id = &"([^\"]+)"', stage, re.M)
             boss = re.search(r'^boss_stage = (true|false)', stage, re.M)
             if stage_id is None:
@@ -101,6 +144,11 @@ def main() -> int:
         problems.append(f"first world has {len(broken_march_scenes)} distinct playable stage scenes; expected 5")
     if broken_march_hazard_counts != [1, 2, 2, 3, 3]:
         problems.append(f"first-world hazard escalation is {broken_march_hazard_counts}; expected [1, 2, 2, 3, 3]")
+    for world_name, scene_paths in world_scene_paths.items():
+        if len(scene_paths) != 5:
+            problems.append(f"{world_name} has {len(scene_paths)} distinct playable scenes; expected 5")
+    if assigned_scenes != 25:
+        problems.append(f"campaign has {assigned_scenes}/25 playable stage scenes")
     main_source = (ROOT / "scripts" / "main.gd").read_text(encoding="utf-8")
     level_source = (ROOT / "scripts" / "level.gd").read_text(encoding="utf-8")
     runtime_links = {
@@ -132,9 +180,7 @@ def main() -> int:
             print("FAIL " + problem)
         return 1
     playable_broken_march = sum(1 for scene in broken_march_scenes if (ROOT / "scenes" / scene).is_file())
-    print(f"check_campaign_content: 5 worlds, 25 stages; Broken March has {playable_broken_march}/5 playable stage scenes, hazards {broken_march_hazard_counts}, and {len(cutscenes)} cutscenes")
-    if assigned_scenes < 25:
-        print(f"NOTE: {25 - assigned_scenes} stage scene slots still need gameplay scenes assigned")
+    print(f"check_campaign_content: 5 worlds, 25/25 playable stages; Broken March has {playable_broken_march}/5 scenes, hazards {broken_march_hazard_counts}, and {len(cutscenes)} cutscenes")
     return 0
 
 

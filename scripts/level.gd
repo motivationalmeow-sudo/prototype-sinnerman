@@ -1316,6 +1316,8 @@ func _build_arena_hazard() -> void:
 		var point := arena_hazard_positions[index]
 		var hazard := SWING_HAZARD_SCRIPT.new() as SwingHazard
 		hazard.name = "SwingingReliquary_%02d" % index
+		var hazard_zone := clampi(floori(point.x / 42.0), 0, 3)
+		hazard.reliquary_tint = _region_color(hazard_zone, 0.12)
 		hazard.position = Vector3(point.x, ground_height_at(point.x) + point.y, PLAY_Z)
 		add_child(hazard)
 

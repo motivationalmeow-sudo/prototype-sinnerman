@@ -7,6 +7,7 @@ extends Area3D
 @export var sweep_width: float = 1.0
 @export var cycle_speed: float = 0.78
 @export var damage_cooldown: float = 1.0
+@export var reliquary_tint: Color = Color(0.27, 0.21, 0.14, 1.0)
 ## Restrained warm pulse starts shortly before the reliquary crosses the lane.
 @export_range(0.0, 1.0, 0.05) var telegraph_intensity: float = 0.6
 
@@ -40,11 +41,11 @@ func _ready() -> void:
 	orb.mesh = orb_mesh
 	orb.scale = Vector3(1.0, 1.2, 0.72)
 	_orb_material = StandardMaterial3D.new()
-	_orb_material.albedo_color = Color(0.27, 0.21, 0.14, 1.0)
+	_orb_material.albedo_color = reliquary_tint
 	_orb_material.roughness = 0.82
 	_orb_material.metallic = 0.18
 	_orb_material.emission_enabled = true
-	_orb_material.emission = Color(0.18, 0.07, 0.025)
+	_orb_material.emission = reliquary_tint.lightened(0.18)
 	_orb_material.emission_energy_multiplier = 0.22
 	orb.material_override = _orb_material
 	add_child(orb)

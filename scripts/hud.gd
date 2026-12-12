@@ -807,7 +807,7 @@ func _make_panel(title: String, body: String, button_text: String, is_start: boo
 	vbox.add_child(button)
 
 	_panel_wrappers[panel] = centre
-	return {"panel": panel, "body": body_label}
+	return {"panel": panel, "body": body_label, "button": button}
 
 
 func _make_campaign_button(parent: VBoxContainer) -> void:
@@ -839,17 +839,34 @@ func _build_panels() -> void:
 	_start_panel = start["panel"] as PanelContainer
 	_start_body_label = start["body"] as Label
 	var start_box := _start_panel.get_child(0) as VBoxContainer
-	_make_visual_toggle(start_box, "Reduce screen flashes", "flashes", reduced_flashes)
-	_make_visual_toggle(start_box, "Reduce particles", "particles", reduced_particles)
-	_make_visual_toggle(start_box, "Reduce glow", "glow", reduced_glow)
-	_make_visual_toggle(start_box, "Reduce motion", "motion", reduced_motion)
-	_make_movement_settings(start_box)
-	_make_challenge_selector(start_box)
+	var options_toggle := Button.new()
+	options_toggle.text = "⚙  Settings & accessibility"
+	options_toggle.focus_mode = Control.FOCUS_NONE
+	options_toggle.add_theme_font_size_override("font_size", 16)
+	start_box.add_child(options_toggle)
+	var options_scroll := ScrollContainer.new()
+	options_scroll.custom_minimum_size = Vector2(0.0, 220.0)
+	options_scroll.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	options_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	options_scroll.visible = false
+	start_box.add_child(options_scroll)
+	var options_box := VBoxContainer.new()
+	options_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	options_scroll.add_child(options_box)
+	_make_visual_toggle(options_box, "Reduce screen flashes", "flashes", reduced_flashes)
+	_make_visual_toggle(options_box, "Reduce particles", "particles", reduced_particles)
+	_make_visual_toggle(options_box, "Reduce glow", "glow", reduced_glow)
+	_make_visual_toggle(options_box, "Reduce motion", "motion", reduced_motion)
+	_make_movement_settings(options_box)
+	_make_challenge_selector(options_box)
 	var campaign_button := Button.new()
 	campaign_button.text = "View Campaign Map"
 	campaign_button.focus_mode = Control.FOCUS_NONE
 	campaign_button.pressed.connect(func() -> void: campaign_requested.emit())
-	start_box.add_child(campaign_button)
+	options_box.add_child(campaign_button)
+	options_toggle.pressed.connect(func() -> void:
+		options_scroll.visible = not options_scroll.visible
+		options_toggle.text = "⚙  Hide settings" if options_scroll.visible else "⚙  Settings & accessibility")
 
 	var win := _make_panel(
 		"The gate opens",
