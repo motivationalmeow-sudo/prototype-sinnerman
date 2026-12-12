@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="CampaignStage" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/campaign_stage.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"world_01_boss_05"
+title = "The Bellwarden"
+summary = "Boss encounter: The Bellwarden, with a dedicated arena and intro/outro sequence."
+boss_stage = true
+boss_id = &"boss.broken_march"

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WorldDefinition" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/world_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://data/campaign/biomes/starless_deep.tres" id="2"]
+[ext_resource type="Resource" path="res://data/campaign/stages/world_05_level_01.tres" id="3"]
+[ext_resource type="Resource" path="res://data/campaign/stages/world_05_level_02.tres" id="4"]
+[ext_resource type="Resource" path="res://data/campaign/stages/world_05_level_03.tres" id="5"]
+[ext_resource type="Resource" path="res://data/campaign/stages/world_05_level_04.tres" id="6"]
+[ext_resource type="Resource" path="res://data/campaign/stages/world_05_boss_05.tres" id="7"]
+
+[resource]
+script = ExtResource("1")
+id = &"world_05"
+display_name = "The Starless Deep"
+synopsis = "A world beneath the tide, lit by distant constellations."
+biome = ExtResource("2")
+stages = [ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6"), ExtResource("7")]

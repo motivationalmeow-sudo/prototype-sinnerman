@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BiomeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/biome_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"pale_frost"
+display_name = "The Pale Frost"
+description = "Wind-scoured ice, brittle paths, and a silence that carries."
+sky_color = Color(0.0627, 0.1059, 0.2078, 1.0)
+fog_color = Color(0.0314, 0.0784, 0.1490, 1.0)
+fog_density = 0.016
+ambient_color = Color(0.2196, 0.3098, 0.4588, 1.0)
+accent_color = Color(0.5961, 0.7843, 0.9373, 1.0)
+hazard_ids = Array[StringName]([&"slick_ice", &"whiteout_gust"])

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BiomeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/biome_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"verdant_ruin"
+display_name = "The Verdant Ruin"
+description = "A drowned green empire reclaimed by roots, spores, and memory."
+sky_color = Color(0.0627, 0.1412, 0.1098, 1.0)
+fog_color = Color(0.0314, 0.0863, 0.0627, 1.0)
+fog_density = 0.016
+ambient_color = Color(0.1569, 0.3686, 0.2824, 1.0)
+accent_color = Color(0.6078, 0.7490, 0.4039, 1.0)
+hazard_ids = Array[StringName]([&"root_snare", &"spore_cloud"])

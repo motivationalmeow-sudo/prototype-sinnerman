@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BiomeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/biome_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"ashen_waste"
+display_name = "The Ashen Waste"
+description = "A burned kingdom where cinders hide the ground and old voices."
+sky_color = Color(0.1608, 0.0784, 0.0588, 1.0)
+fog_color = Color(0.0784, 0.0431, 0.0471, 1.0)
+fog_density = 0.016
+ambient_color = Color(0.4196, 0.1882, 0.1373, 1.0)
+accent_color = Color(0.8824, 0.4824, 0.2706, 1.0)
+hazard_ids = Array[StringName]([&"falling_cinder", &"smoke_veil"])
