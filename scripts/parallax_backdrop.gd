@@ -12,9 +12,14 @@ var _far_start := 0.0
 var _mid_start := 0.0
 var _chasm_start := 0.0
 
+## Keep the far skyline as a few readable ruin masses, not a picket fence.
+## The closer authored landmarks provide the zone-specific detail.
+@export var show_distant_ruins: bool = true
+
 
 func _ready() -> void:
-	_build_distant_skyline()
+	if show_distant_ruins:
+		_build_distant_skyline()
 	_camera_rig = get_node_or_null(camera_rig_path) as Node3D
 	var far := get_node_or_null("Far") as Node3D
 	var mid := get_node_or_null("Mid") as Node3D
@@ -52,7 +57,7 @@ func _build_distant_skyline() -> void:
 	window_mat.emission_enabled = true
 	window_mat.emission = Color(0.018, 0.055, 0.13)
 	window_mat.emission_energy_multiplier = 0.65
-	var towers: Array[float] = [5.0, 16.5, 29.0, 42.5, 57.0, 70.5, 84.0, 98.0, 113.5, 127.0, 143.0, 158.5]
+	var towers: Array[float] = [8.0, 29.0, 53.0, 77.0, 101.0, 125.0, 151.0]
 	var region_tints: Array[Color] = [
 		Color(0.68, 0.78, 1.0), Color(0.58, 0.86, 1.0),
 		Color(1.0, 0.72, 0.48), Color(0.52, 0.92, 0.84),

@@ -110,6 +110,18 @@ const FALL_Y: float = -1.25
 ## the full corridor scene or changing its tested jump geometry.
 @export var arena_hazard_positions: Array[Vector2] = [Vector2(81.0, 1.05)]
 
+## Optional dressing layers stay exposed for per-stage art direction. The default
+## keeps the route legible: authored landmarks and structural thresholds remain,
+## while scattered accents can be enabled selectively in the Inspector.
+@export_group("Art Direction")
+@export var show_ground_scatter: bool = false
+@export var show_roadside_offerings: bool = false
+@export var show_ambient_motes: bool = false
+@export var show_weather_and_fog: bool = false
+@export var show_side_props: bool = false
+@export var show_facade_accents: bool = false
+@export var show_landmark_story_details: bool = false
+
 ## Soul and heart spot positions, read from their Marker3D nodes. Public
 ## because main.gd places pickups at them.
 var soul_spots: Array[Vector3] = []
@@ -126,16 +138,21 @@ func _ready() -> void:
 	_read_spots()
 	_build_bridges()
 	_build_platform_masonry()
-	_build_region_ground_detail()
+	if show_ground_scatter:
+		_build_region_ground_detail()
 	_build_region_thresholds()
 	_build_arena_runes()
-	_build_props()
+	if show_side_props:
+		_build_props()
 	_build_region_landmarks()
 	_detail_placed_landmarks()
-	_build_story_remnants()
-	_build_ambient_motes()
-	_build_region_weather()
-	_build_fog_banks()
+	if show_roadside_offerings:
+		_build_story_remnants()
+	if show_ambient_motes:
+		_build_ambient_motes()
+	if show_weather_and_fog:
+		_build_region_weather()
+		_build_fog_banks()
 	_build_portal_guide_lights()
 	_build_gap_water()
 	_build_jump_telegraphs()
@@ -305,7 +322,8 @@ func _build_region_landmarks() -> void:
 		landmark.position = Vector3(zone_start(zone) + 21.0, 0.0, -1.8)
 		add_child(landmark)
 		var primary := colors[zone]
-		_build_hanging_banner(landmark, primary, zone)
+		if show_landmark_story_details:
+			_build_hanging_banner(landmark, primary, zone)
 		match zone:
 			0:
 				_add_region_piece(landmark, _pillar_mesh(0.5, 4.4), primary, Vector3(-1.6, 2.2, 0))
@@ -338,10 +356,11 @@ func _build_region_landmarks() -> void:
 				# A narrow dark split on one crown stone breaks the otherwise
 				# too-perfect symmetry of the restored-looking peak.
 				_add_region_piece(landmark, _beam_mesh(0.28, 0.035), primary.darkened(0.38), Vector3(0.67, 4.82, 0.27), -0.28)
-		_build_landmark_vignette(landmark, zone, primary)
-		if zone == 0 or zone == 2:
-			_add_ambient_debris(landmark, primary)
-			_build_broken_statue(landmark, primary, zone)
+		if show_landmark_story_details:
+			_build_landmark_vignette(landmark, zone, primary)
+			if zone == 0 or zone == 2:
+				_add_ambient_debris(landmark, primary)
+				_build_broken_statue(landmark, primary, zone)
 
 
 func _build_landmark_vignette(parent: Node3D, zone: int, tint: Color) -> void:
@@ -661,9 +680,9 @@ func _build_platform_masonry() -> void:
 		for joint_index in range(1, joint_count):
 			var x := x0 + width * float(joint_index) / float(joint_count)
 			_add_facade_piece(joint_material, Vector3(x, top - 0.59, center_z + 0.002), Vector3(0.045, 1.04, 0.038))
-		# Recessed blue-grey inset blocks break the long straight edge into a
-		# legible retaining wall without reading as extra platform collision.
-		if width > 7.0:
+		# Optional facade accents add a richer masonry pass. Off by default so
+		# the continuous wall reads as one calm foundation beneath the route.
+		if show_facade_accents and width > 7.0:
 			for inset_index in 2:
 				var t := 0.28 if inset_index == 0 else 0.72
 				var inset := MeshInstance3D.new()
