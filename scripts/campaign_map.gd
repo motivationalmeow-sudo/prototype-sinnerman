@@ -90,13 +90,13 @@ func _refresh() -> void:
 		world_cutscenes.append(world.world_intro)
 	if world.world_outro != null:
 		world_cutscenes.append(world.world_outro)
-	for stage: CampaignStage in world.stages:
-		if stage == null:
+	for cutscene_stage in world.stages:
+		if cutscene_stage == null:
 			continue
-		if stage.intro_cutscene != null:
-			world_cutscenes.append(stage.intro_cutscene)
-		if stage.outro_cutscene != null:
-			world_cutscenes.append(stage.outro_cutscene)
+		if cutscene_stage.intro_cutscene != null:
+			world_cutscenes.append(cutscene_stage.intro_cutscene)
+		if cutscene_stage.outro_cutscene != null:
+			world_cutscenes.append(cutscene_stage.outro_cutscene)
 	for cutscene: CutsceneDefinition in world_cutscenes:
 		if not cutscene.replayable:
 			continue

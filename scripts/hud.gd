@@ -854,7 +854,7 @@ func _build_panels() -> void:
 	_win_panel = win["panel"] as PanelContainer
 	_win_stats = win["body"] as Label
 	_style_result_panel(_win_panel, "✦  The gate opens", Color(0.78, 0.62, 0.34), Color(1.0, 0.88, 0.58))
-	_make_campaign_button(_win_panel.get_child(0).get_child(0) as VBoxContainer)
+	_make_campaign_button(_win_panel.get_child(0) as VBoxContainer)
 
 	var dead := _make_panel(
 		"Caught by the hounds",
@@ -862,7 +862,7 @@ func _build_panels() -> void:
 	_dead_panel = dead["panel"] as PanelContainer
 	_dead_stats = dead["body"] as Label
 	_style_result_panel(_dead_panel, "✕  Caught by the hounds", Color(0.62, 0.25, 0.3), Color(0.9, 0.59, 0.6))
-	_make_campaign_button(_dead_panel.get_child(0).get_child(0) as VBoxContainer)
+	_make_campaign_button(_dead_panel.get_child(0) as VBoxContainer)
 
 	# The pause card. Esc both opens and closes it; R is the only way out of a
 	# run, so the card says so rather than making the player find out.
