@@ -10,7 +10,7 @@
 script = ExtResource("1")
 id = &"world_01_level_01"
 title = "The Threshold"
-summary = "The Broken March: the current playable corridor prototype."
+summary = "The Threshold: cross the first arena and learn the reliquary's slow sweep."
 scene = ExtResource("2")
 biome = ExtResource("3")
 boss_stage = false

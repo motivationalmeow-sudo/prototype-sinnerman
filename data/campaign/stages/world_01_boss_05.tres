@@ -10,7 +10,7 @@
 script = ExtResource("1")
 id = &"world_01_boss_05"
 title = "The Bellwarden"
-summary = "The Bellwarden waits beyond three reliquary hazards at the gate."
+summary = "Slate and brass mark the gate where the Bellwarden waits beyond three reliquaries."
 boss_stage = true
 boss_id = &"boss.broken_march"
 outro_cutscene = ExtResource("2")

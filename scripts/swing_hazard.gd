@@ -1,12 +1,14 @@
 class_name SwingHazard
 extends Area3D
-## A single slow, readable pendulum hazard in the second arena.
+## A single slow, readable pendulum hazard introduces the sweep in the first arena.
 ## It damages on contact but never blocks movement; the player can wait, jump,
 ## dash or brace through its predictable sweep.
 
 @export var sweep_width: float = 1.0
 @export var cycle_speed: float = 0.78
 @export var damage_cooldown: float = 1.0
+## Restrained warm pulse starts shortly before the reliquary crosses the lane.
+@export_range(0.0, 1.0, 0.05) var telegraph_intensity: float = 0.6
 
 var _origin := Vector3.ZERO
 var _time := 0.0
@@ -74,7 +76,12 @@ func _physics_process(delta: float) -> void:
 	position.y = _origin.y + (1.0 - cos(phase)) * 0.14
 	rotation.z = sin(phase) * 0.16
 	if _orb_material != null:
-		_orb_material.emission_energy_multiplier = 0.08 if HUD.reduced_glow else 0.22
+		# The reliable mid-sweep is the danger moment. A slow warm brightening
+		# begins just before it, giving the player a readable timing cue without
+		# a screen flash or a new object cluttering the arena.
+		var approach := clampf(1.0 - absf(sin(phase)) * 2.2, 0.0, 1.0)
+		var pulse := approach * telegraph_intensity
+		_orb_material.emission_energy_multiplier = 0.08 if HUD.reduced_glow else 0.12 + pulse * 0.5
 	if HUD.reduced_motion and _chain != null:
 		_chain.rotation.z = 0.0
 	else:

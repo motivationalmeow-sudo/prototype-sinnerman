@@ -369,6 +369,7 @@ mesh = SubResource("BoxMesh_stone_tall")
 material_override = SubResource("StandardMaterial3D_landmark")
 
 [node name="Stone2" type="MeshInstance3D" parent="Landmarks"]
+visible = false
 position = Vector3(55.0, 1.45, -6.4)
 mesh = SubResource("BoxMesh_stone_spire")
 material_override = SubResource("StandardMaterial3D_landmark")
@@ -481,7 +482,6 @@ material_override = SubResource("StandardMaterial3D_gate")
 [node name="Atmosphere" type="Node3D" parent="."]
 
 [node name="Mote00" type="Sprite3D" parent="Atmosphere"]
-visible = false
 position = Vector3(10, 4.1, -2.6)
 texture = ExtResource("4")
 pixel_size = 0.003
@@ -505,7 +505,6 @@ billboard = 1
 modulate = Color(0.58, 0.62, 1, 0.32)
 
 [node name="Mote03" type="Sprite3D" parent="Atmosphere"]
-visible = false
 position = Vector3(76, 5.0, -2.6)
 texture = ExtResource("4")
 pixel_size = 0.003
@@ -521,7 +520,6 @@ billboard = 1
 modulate = Color(0.58, 0.62, 1, 0.32)
 
 [node name="Mote05" type="Sprite3D" parent="Atmosphere"]
-visible = false
 position = Vector3(121, 4.1, -2.6)
 texture = ExtResource("4")
 pixel_size = 0.003
@@ -537,7 +535,6 @@ billboard = 1
 modulate = Color(0.42, 0.76, 0.9, 0.3)
 
 [node name="Mote07" type="Sprite3D" parent="Atmosphere"]
-visible = false
 position = Vector3(164, 4.3, -2.6)
 texture = ExtResource("4")
 pixel_size = 0.003

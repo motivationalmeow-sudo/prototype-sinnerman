@@ -25,6 +25,21 @@ def _text() -> str:
     return LEVEL_SCENE.read_text()
 
 
+def _hidden_scene_nodes(text: str | None = None) -> set[str]:
+    """Names explicitly hidden in the authored scene tree.
+
+    Composition previews should match Godot's visible-node result rather than
+    resurrecting decorations deliberately hidden by art-direction settings.
+    """
+    source = _text() if text is None else text
+    hidden: set[str] = set()
+    for section in re.split(r"(?=^\[node )", source, flags=re.M):
+        header = re.match(r'\[node name="([^"]+)"', section)
+        if header and re.search(r"^visible = false$", section, re.M):
+            hidden.add(header.group(1))
+    return hidden
+
+
 def solids() -> list[tuple[float, float, float]]:
     """Every Floor block as (x_start, x_end, top_y), sorted by x.
 
@@ -87,15 +102,19 @@ def shards() -> list[tuple[float, float, float]]:
 def shard_meshes() -> list[dict]:
     """Detailed shard mesh transforms for the composition preview."""
     text = _text()
+    hidden = _hidden_scene_nodes(text)
     out = []
     node_re = re.compile(
         r'\[node name="(Shard\d+)" type="MeshInstance3D" parent="Decor"\]\n'
+        r'(?:visible = false\n)?'
         r'position = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n'
         r'(?:rotation = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n)?'
         r'mesh = SubResource\("(\w+)"\)\n'
         r'material_override = SubResource\("(\w+)"\)')
     for m in node_re.finditer(text):
         name, x, y, z, rx, ry, rz, mesh_id, material = m.groups()
+        if name in hidden:
+            continue
         mesh = re.search(
             rf'\[sub_resource type="BoxMesh" id="{re.escape(mesh_id)}"\]\n'
             rf'size = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)', text)
@@ -140,15 +159,19 @@ def foreground_meshes() -> list[dict]:
 def landmark_boxes() -> list[dict]:
     """Authored BoxMesh landmarks with dimensions and material identity."""
     text = _text()
+    hidden = _hidden_scene_nodes(text)
     out = []
     pattern = re.compile(
         r'\[node name="(\w+)" type="MeshInstance3D" parent="Landmarks"\]\n'
+        r'(?:visible = false\n)?'
         r'position = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n'
         r'(?:rotation = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n)?'
         r'mesh = SubResource\("(\w+)"\)\n'
         r'material_override = SubResource\("(\w+)"\)')
     for m in pattern.finditer(text):
         name, x, y, z, rx, ry, rz, mesh_id, material = m.groups()
+        if name in hidden:
+            continue
         size = re.search(
             rf'\[sub_resource type="BoxMesh" id="{re.escape(mesh_id)}"\]\n'
             rf'size = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)', text)
@@ -164,15 +187,20 @@ def landmark_boxes() -> list[dict]:
 
 def motes() -> list[dict]:
     """Small atmospheric billboard anchors above the playable band."""
+    text = _text()
+    hidden = _hidden_scene_nodes(text)
     out = []
     for m in re.finditer(
-            r'\[node name="Mote\d+" type="Sprite3D" parent="Atmosphere"\]\n'
+            r'\[node name="(Mote\d+)" type="Sprite3D" parent="Atmosphere"\]\n'
+            r'(?:visible = false\n)?'
             r'position = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)\n'
             r'texture = ExtResource\("4"\)\n'
             r'pixel_size = ([\d.]+)\n'
             r'billboard = 1\n'
-            r'modulate = Color\(([-\d.]+), ([-\d.]+), ([-\d.]+), ([-\d.]+)\)', _text()):
-        x, y, z, size, r, g, b, a = m.groups()
+            r'modulate = Color\(([-\d.]+), ([-\d.]+), ([-\d.]+), ([-\d.]+)\)', text):
+        name, x, y, z, size, r, g, b, a = m.groups()
+        if name in hidden:
+            continue
         out.append({"x": float(x), "y": float(y), "z": float(z),
                     "pixel_size": float(size),
                     "tint": tuple(float(v) for v in (r, g, b, a))})

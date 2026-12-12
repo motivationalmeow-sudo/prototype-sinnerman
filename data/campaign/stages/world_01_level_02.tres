@@ -10,7 +10,7 @@
 script = ExtResource("1")
 id = &"world_01_level_02"
 title = "The Crossing"
-summary = "The Crossing: twin pendulums guard the early and middle arenas."
+summary = "Sea-cold stone marks the crossing; reliquaries sweep the first two arenas."
 boss_stage = false
 boss_id = &""
 outro_cutscene = ExtResource("2")
