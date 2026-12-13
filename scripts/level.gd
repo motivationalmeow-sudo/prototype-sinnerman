@@ -1207,8 +1207,9 @@ func _build_props() -> void:
 
 
 func _build_bridges() -> void:
-	## A few narrow gaps get rough stone causeways. They are real walkable
-	## platforms, not decoration; the remaining gaps stay lethal-water jumps.
+	## Stone causeways join every authored platform into one continuous route.
+	## Their deck follows each pair of platform heights, keeping the original
+	## silhouettes while removing lethal gaps from the playable path.
 	if _spans.size() < 2:
 		return
 	var sorted := _spans.duplicate()
@@ -1216,18 +1217,18 @@ func _build_bridges() -> void:
 		return float(a["x0"]) < float(b["x0"]))
 	var bridge_count := 0
 	for i in range(sorted.size() - 1):
-		if bridge_count >= 3:
-			break
 		var left: Dictionary = sorted[i]
 		var right: Dictionary = sorted[i + 1]
 		var x0 := float(left["x1"])
 		var x1 := float(right["x0"])
 		var gap := x1 - x0
-		# Leave the level's tiny seams alone; bridges should read as a feature.
-		if gap < 0.65 or gap > 1.15:
+		if gap < 0.12:
 			continue
-		var top := (float(left["top"]) + float(right["top"])) * 0.5
-		var span := gap + 0.12
+		var left_top := float(left["top"])
+		var right_top := float(right["top"])
+		var top := (left_top + right_top) * 0.5
+		var slope := atan2(right_top - left_top, gap)
+		var span := gap + 0.16
 		var bridge := StaticBody3D.new()
 		bridge.name = "StoneBridge_%02d" % bridge_count
 		bridge.collision_layer = 2
@@ -1275,14 +1276,15 @@ func _build_bridges() -> void:
 			joint.position = Vector3((float(joint_index) - 0.5) * span * 0.42, 0.006, 0.45)
 			bridge.add_child(joint)
 		bridge.position = Vector3((x0 + x1) * 0.5, top, 0.0)
+		bridge.rotation.z = slope
 		add_child(bridge)
 		_spans.append({"x0": x0, "x1": x1, "top": top})
 		bridge_count += 1
 
 
 func _build_gap_water() -> void:
-	## Shallow, dark water sits beneath every authored platform gap. It is
-	## scenery rather than a collider: touching it is handled by the fall plane.
+	## Shallow, dark water remains visible beneath the causeways as scenery.
+	## All platform gaps are bridged; this water has no collision or damage.
 	if _spans.size() < 2:
 		return
 	var sorted := _spans.duplicate()
@@ -1298,7 +1300,7 @@ func _build_gap_water() -> void:
 		if x1 - x0 < 0.12:
 			continue
 		var water := MeshInstance3D.new()
-		water.name = "LethalWater_%02d" % i
+		water.name = "CausewayWater_%02d" % i
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(x1 - x0, 3.6)
 		water.mesh = plane
