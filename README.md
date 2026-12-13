@@ -71,7 +71,9 @@ The combat verbs are distinct actions, each with its own animation and purpose:
 The run settings include **Story assist**, which slows hound approaches and extends
 bite telegraphs for a more forgiving combat pace without changing campaign rewards. An
 optional first-run combat tip explains the enemy's eye-flare tell and defensive response.
-Controller vibration on impacts and kills can be toggled in accessibility settings.
+Bite windups and nearby timed biome hazards now pair their visual tells with distinct,
+rate-limited sound cues. Controller vibration on impacts and kills can be toggled in
+accessibility settings.
 Keyboard bindings can be changed in **Settings & accessibility**: choose an action,
 then press an unused key. Escape cancels a pending rebind; a key already assigned to
 another action is rejected. Defaults remain in effect until a custom binding is saved.

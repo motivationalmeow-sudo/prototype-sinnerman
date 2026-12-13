@@ -4,6 +4,8 @@ extends Area3D
 ## The visible mesh and trigger volume are built together so the warning matches
 ## the collision the player must answer.
 
+signal warning_started(world_position: Vector3)
+
 @export_enum("Ice", "Ember vent", "Thorn growth", "Tidal surge") var kind: int = 0
 @export var active_duration: float = 0.9
 @export var cycle_duration: float = 3.4
@@ -11,6 +13,7 @@ extends Area3D
 @export var half_extents: Vector3 = Vector3(2.4, 0.65, 1.15)
 
 var _elapsed: float = 0.0
+var _warning_active: bool = false
 var _damage_cooldowns: Dictionary = {}
 var _surface: MeshInstance3D
 var _material: StandardMaterial3D
@@ -18,6 +21,7 @@ var _thorn_meshes: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
+	add_to_group("regional_hazards")
 	collision_layer = 0
 	collision_mask = 1
 	monitoring = true
@@ -39,6 +43,9 @@ func _physics_process(delta: float) -> void:
 	var active_from := cycle_duration - active_duration
 	var warning := phase >= active_from - warning_time
 	var active_now := phase >= active_from
+	if warning and not _warning_active:
+		warning_started.emit(global_position)
+	_warning_active = warning
 	if _material != null:
 		_material.emission_energy_multiplier = 0.45 if warning else 0.12
 		_material.albedo_color.a = 0.92 if active_now else (0.58 if warning else 0.34)

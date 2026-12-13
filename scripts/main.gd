@@ -104,6 +104,7 @@ var _campaign_resume_loaded: bool = false
 var _stage_selected_manually: bool = false
 var _last_zone: int = -1
 var _last_bite_warning_msec: int = -1000
+var _last_hazard_warning_msec: int = -1000
 var _region_environment_tween: Tween
 var _breath_timer: float = 0.0
 var _pending_rebind_action: String = ""
@@ -131,6 +132,7 @@ func _ready() -> void:
 	story_npcs_node = level.get_node("StoryNPCs") as Node3D
 	_apply_biome_definition()
 	director.setup(player, enemies_node, EnemyScene, level)
+	_connect_regional_hazard_warnings()
 	_start_soft_title_transition()
 	director.wave_started.connect(_on_wave_started)
 	director.wave_cleared.connect(_on_wave_cleared)
@@ -528,6 +530,7 @@ func _install_campaign_stage(stage: CampaignStage) -> bool:
 	add_child(selected_level)
 	move_child(selected_level, insert_index)
 	level = selected_level
+	_connect_regional_hazard_warnings()
 	shrines_node = level.shrines_node()
 	story_npcs_node = level.get_node("StoryNPCs") as Node3D
 	if camera_rig != null:
@@ -701,6 +704,7 @@ func start_run() -> void:
 	clean_waves = 0
 	_wave_hit_taken = false
 	_last_bite_warning_msec = -1000
+	_last_hazard_warning_msec = -1000
 	_boss_checkpoint_unlocked = false
 	run_time = 0.0
 	_last_zone = -1
@@ -1622,6 +1626,26 @@ func _refuse_purchase(text: String) -> void:
 	## walk away, collect the difference, and come back.
 	hud.show_message(text, 2.2)
 	audio.play("hit")
+
+
+func _connect_regional_hazard_warnings() -> void:
+	for child in level.get_children():
+		var hazard := child as RegionalHazard
+		if hazard == null or hazard.warning_started.is_connected(_on_regional_hazard_warning):
+			continue
+		hazard.warning_started.connect(_on_regional_hazard_warning)
+
+
+func _on_regional_hazard_warning(world_position: Vector3) -> void:
+	## The environmental warning reinforces the glow, but only when the player
+	## is close enough for it to matter. Throttle simultaneous hazard cycles.
+	if absf(world_position.x - player.global_position.x) > 12.0:
+		return
+	var now := Time.get_ticks_msec()
+	if now - _last_hazard_warning_msec < 650:
+		return
+	_last_hazard_warning_msec = now
+	audio.play("hazard_warning")
 
 
 func _on_bite_telegraph_started() -> void:

@@ -25,6 +25,7 @@ const SOUND_PATHS := {
 	"lord": "res://assets/placeholders/audio/lord.wav",
 	"arm": "res://assets/placeholders/audio/arm.wav",
 	"bite_warning": "res://assets/placeholders/audio/bite_warning.wav",
+	"hazard_warning": "res://assets/placeholders/audio/hazard_warning.wav",
 }
 
 ## Looping beds, played by name through play_music().

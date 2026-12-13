@@ -190,6 +190,15 @@ def main():
     warning = mix(tone(190.0, 0.19, 0.22, freq_end=340.0), noise(0.16, 0.07))
     write_wav("bite_warning.wav", warning)
 
+    # Regional hazard: a short descending metallic ping, different from the
+    # hound's rasp. The main scene only plays it near the player and throttles
+    # overlapping zone warnings to keep the mix clear.
+    hazard_warning = mix(
+        tone(470.0, 0.20, 0.17, freq_end=260.0),
+        clang(0.17, 0.08, (1.0, 2.76)),
+    )
+    write_wav("hazard_warning.wav", hazard_warning)
+
 
 if __name__ == "__main__":
     main()

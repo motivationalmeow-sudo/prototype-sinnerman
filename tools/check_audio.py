@@ -46,6 +46,7 @@ REQUIRED_CUES = {
     "the Lord arriving": "lord",
     "an altar arming": "arm",
     "a hound telegraphing its bite": "bite_warning",
+    "a nearby regional hazard warning": "hazard_warning",
     "the boss fight": "lord",          # also a music bed, checked below
     "the corridor": "chase",
     "the start panel": "menu",
@@ -159,6 +160,13 @@ def main() -> int:
         problems.append("main.gd does not listen for forwarded bite warnings")
     if "audio.play(\"bite_warning\")" not in main_source or "< 420" not in main_source:
         problems.append("bite warnings are not played and throttled for pack readability")
+    hazard_source = (SCRIPTS / "regional_hazard.gd").read_text()
+    if "warning_started.emit(global_position)" not in hazard_source:
+        problems.append("regional hazards do not emit a warning at the start of their tell")
+    if "hazard.warning_started.connect(_on_regional_hazard_warning)" not in main_source:
+        problems.append("main.gd does not listen for regional hazard warnings")
+    if "audio.play(\"hazard_warning\")" not in main_source or "12.0" not in main_source or "< 650" not in main_source:
+        problems.append("regional warning audio is not proximity-gated and throttled")
 
     # 5. the moments that carry the run
     for moment, cue in REQUIRED_CUES.items():
