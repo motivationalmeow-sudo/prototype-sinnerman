@@ -49,6 +49,12 @@ LINKS = {
         r'if bool\(_director\.get\("active"\)\):',
     "resumes back into PLAYING":
         r'_state_name\("PLAYING"\)',
+    "checks the initial objective in the runtime harness":
+        r'_check_objective\("run start", "Reach the first arena"\)',
+    "checks the combat objective in the runtime harness":
+        r'_check_objective\("active combat", "Defeat the hounds"\)',
+    "checks the final gate objective in the runtime harness":
+        r'_check_objective\("open gate", "Exit through the open gate"\)',
     # Stronger than "the counter reached the last wave": the director must say
     # it finished. Counting kills was not enough - it moved on 0.7 s before the
     # director emitted all_waves_cleared, so the gate was judged too early and

@@ -853,7 +853,7 @@ func _make_cooldown_badge(x: float, glyph: String, tint: Color) -> CooldownIcon:
 func set_objective(text: String) -> void:
 	if _objective_label == null or _objective_backplate == null:
 		return
-	_objective_label.text = text
+	_objective_label.text = "OBJECTIVE · " + text if not text.is_empty() else ""
 	_objective_label.visible = not text.is_empty()
 	_objective_backplate.visible = not text.is_empty()
 
@@ -874,6 +874,7 @@ func _build_objective() -> void:
 	_objective_backplate.hide()
 	add_child(_objective_backplate)
 	_objective_label = _make_label("", 16, Vector2(346, 111), Color(0.84, 0.9, 0.84))
+	_objective_label.name = "ObjectiveLabel"
 	_objective_label.size = Vector2(460, 24)
 	_objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_objective_label.hide()

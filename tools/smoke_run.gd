@@ -98,6 +98,7 @@ var _checked: PackedStringArray = []
 var _started: bool = false
 var _reported_pause: bool = false
 var _pause_wave_before: int = -1
+var _checked_objective_phases: Array[String] = []
 var _finishing: bool = false
 
 
@@ -138,6 +139,22 @@ func _settled() -> bool:
 ## The state enum is declared on main.gd; read it rather than repeating numbers.
 func _state() -> int:
 	return int(_main.get("state"))
+
+
+func _check_objective(phase: String, expected: String) -> bool:
+	if _checked_objective_phases.has(phase):
+		return true
+	var label := _main.get_node_or_null("HUD/ObjectiveLabel") as Label
+	if label == null:
+		_fail.append("HUD has no persistent objective label during %s" % phase)
+		return false
+	var actual := str(label.text)
+	if not actual.contains(expected):
+		_fail.append("objective during %s is '%s', expected '%s'" % [phase, actual, expected])
+		return false
+	_checked_objective_phases.append(phase)
+	_checked.append("objective: %s → %s" % [phase, expected if not expected.is_empty() else "cleared"])
+	return true
 
 
 func _state_name(wanted: String) -> bool:
@@ -270,6 +287,7 @@ func _stage_start() -> bool:
 	if not _state_name("PLAYING"):
 		_fail.append("pressing Start left the game in %s, not PLAYING "
 			% _state_label())
+	_check_objective("run start", "Reach the first arena")
 	var clock: float = float(_main.get("run_time"))
 	if clock <= 0.0:
 		_fail.append("the run clock never advanced: the game loaded "
@@ -348,6 +366,8 @@ func _stage_waves() -> bool:
 	# and the harness reported the gate as broken. The director clears `active`
 	# and drops out of `waiting_for_arena` only when the last wave is truly
 	# finished, which is the condition this stage actually wants.
+	if _director_value("wave_index") >= 0:
+		_check_objective("active combat", "Defeat the hounds")
 	var waves_done: bool = not _director_flag("active") \
 		and not _director_flag("waiting_for_arena")
 	if waves_done and _hounds().is_empty() and _settled():
@@ -377,6 +397,7 @@ func _stage_gate_lit() -> bool:
 	if not bool(portal.get("is_lit")):
 		_fail.append("the last wave is dead but the gate is not lit: the run "
 			+ "has nothing to walk toward")
+	_check_objective("lit gate", "Reach the lit gate")
 	_checked.append("gate: lit after the last wave")
 	_enter("summon")
 	return false
@@ -397,6 +418,7 @@ func _stage_summon() -> bool:
 		_player.global_position.y, _player.global_position.z)
 	var lord: Variant = _main.get("_lord")
 	if lord != null:
+		_check_objective("Lord fight", "Defeat the Lord")
 		_checked.append("lord: summoned by the lit gate")
 		_enter("lord_fight")
 		return false
@@ -433,6 +455,7 @@ func _stage_gate_open() -> bool:
 		_fail.append("the Lord is down but the gate did not open: the run can "
 			+ "never be finished")
 		return true
+	_check_objective("open gate", "Exit through the open gate")
 	_checked.append("gate: opened when the Lord fell")
 	_enter("enter_gate")
 	return false
@@ -471,6 +494,7 @@ func _stage_win() -> bool:
 		_fail.append("standing in the open gate left the game in %s, not WIN: "
 			% _state_label() + "the run cannot be completed")
 		return true
+	_check_objective("run complete", "")
 	if not _advance_ending_and_check():
 		return true
 	_enter("death")
