@@ -155,6 +155,7 @@ func _ready() -> void:
 	if show_side_props:
 		_build_props()
 	_build_region_landmarks()
+	_build_world_silhouettes()
 	if show_start_threshold:
 		_build_start_threshold()
 	_detail_placed_landmarks()
@@ -571,6 +572,56 @@ func _build_region_landmarks() -> void:
 			if zone == 0 or zone == 2:
 				_add_ambient_debris(landmark, primary)
 				_build_broken_statue(landmark, primary, zone)
+
+
+func _build_world_silhouettes() -> void:
+	## A repeating background motif gives each world a second recognition cue
+	## beyond its entry gate. These non-colliding forms sit behind the route and
+	## remain visible as the camera moves through each biome.
+	var world_index := clampi(floori(float(route_profile) / 5.0), 0, 4)
+	var palettes: Array[Color] = [
+		Color(0.38, 0.58, 0.56), Color(0.48, 0.78, 1.0), Color(0.95, 0.37, 0.18),
+		Color(0.35, 0.72, 0.36), Color(0.42, 0.36, 0.88)
+	]
+	for zone in 4:
+		var setpiece := Node3D.new()
+		setpiece.name = "WorldSilhouette_%02d_%d" % [world_index + 1, zone + 1]
+		setpiece.set_meta("region_zone", zone)
+		setpiece.position = Vector3(zone_start(zone) + 8.0, 0.0, -4.1)
+		add_child(setpiece)
+		var tint := palettes[world_index]
+	match world_index:
+		0: # Staggered, broken road markers.
+			_add_region_piece(setpiece, _pillar_mesh(0.38, 3.0), tint, Vector3(-1.0, 1.5, 0.0), 0.12)
+			_add_region_piece(setpiece, _pillar_mesh(0.28, 4.2), tint.darkened(0.18), Vector3(1.0, 2.1, 0.0), -0.08)
+			_add_region_piece(setpiece, _beam_mesh(2.0, 0.18), tint, Vector3(0.15, 3.7, 0.0), 0.24)
+		1: # A cold crystal stand, with three sharp spires.
+			for i in 3:
+				var height := 2.8 + float((i + zone) % 3) * 0.8
+				_add_region_piece(setpiece, _crystal_mesh(0.42, height), tint.lightened(float(i) * 0.05), Vector3(float(i - 1) * 0.72, height * 0.5, 0.0))
+		2: # Kiln stacks and a cinder plume.
+			for side in [-1.0, 1.0]:
+				_add_region_piece(setpiece, _pillar_mesh(0.42, 2.6), tint.darkened(0.24), Vector3(side * 0.9, 1.3, 0.0))
+			var ember := SphereMesh.new()
+			ember.radius = 0.5
+			ember.height = 1.7
+			_add_region_piece(setpiece, ember, tint, Vector3(0.0, 3.1, 0.0))
+		3: # Layered canopy silhouettes.
+			_add_region_piece(setpiece, _pillar_mesh(0.28, 3.4), tint.darkened(0.28), Vector3(0.0, 1.7, 0.0))
+			for side in [-1.0, 1.0]:
+				var canopy := SphereMesh.new()
+				canopy.radius = 1.05
+				canopy.height = 1.5
+				_add_region_piece(setpiece, canopy, tint, Vector3(side * 0.9, 3.2, 0.0))
+		4: # Deep-sea beacon rings and dark drowned posts.
+			for side in [-1.0, 1.0]:
+				_add_region_piece(setpiece, _pillar_mesh(0.32, 3.2), tint.darkened(0.24), Vector3(side * 1.25, 1.6, 0.0))
+			var halo := TorusMesh.new()
+			halo.inner_radius = 0.52
+			halo.outer_radius = 0.68
+			halo.rings = 12
+			halo.ring_segments = 8
+			_add_region_piece(setpiece, halo, tint.lightened(0.12), Vector3(0.0, 3.3, 0.0))
 
 
 func _build_landmark_vignette(parent: Node3D, zone: int, tint: Color) -> void:
