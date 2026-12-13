@@ -41,13 +41,14 @@ const WAVE_STEP := 1.38582
 
 ## One entry per arena. `count` is hounds, `swift` is how many run faster than
 ## the player, `seconds` is the wave's weight on the arc - literally the work
-## the player is asked to do in that room. 16 -> 22 -> 31 -> 43 is a geometric
-## ramp at WAVE_STEP, chosen so the last wave starts at 61.8% of the total.
+## the player is asked to do in that room. Target durations ramp geometrically
+## so the last wave starts at 61.8% of the total; its roster is deliberately
+## smaller, keeping the climax demanding without overwhelming.
 const WAVES: Array[Dictionary] = [
 	{"name": "The Threshold", "count": 2, "swift": 0, "seconds": 16.0},
 	{"name": "The Crossing", "count": 3, "swift": 1, "seconds": 22.2},
 	{"name": "The Narrowing", "count": 4, "swift": 2, "seconds": 30.7},
-	{"name": "The Gate", "count": 6, "swift": 3, "seconds": 42.6},
+	{"name": "The Gate", "count": 5, "swift": 2, "seconds": 42.6},
 ]
 
 ## Arena centres along X. The corridor is 12 screens of 14 m; the arenas sit at
