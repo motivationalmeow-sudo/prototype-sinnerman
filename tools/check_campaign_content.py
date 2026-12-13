@@ -91,6 +91,8 @@ def main() -> int:
                         problems.append(f"first-world stage scene is missing: {scene_path}")
                     elif scene_path.startswith("levels/"):
                         level_source = level_scene.read_text(encoding="utf-8")
+                        if "region_palette = Array[Color]" in level_source:
+                            problems.append(f"{scene_path} uses the parser-fragile typed palette array")
                         profile = re.search(r'arena_hazard_positions = Array\[Vector2\]\(\[(.*?)\]\)', level_source)
                         if profile is None or not profile.group(1).strip():
                             problems.append(f"{scene_path} has no editor-authored hazard profile")
@@ -112,6 +114,8 @@ def main() -> int:
                         problems.append(f"{ref} should use an authored level variant scene")
                     else:
                         scene_source = level_scene.read_text(encoding="utf-8")
+                        if "region_palette = Array[Color]" in scene_source:
+                            problems.append(f"{scene_path} uses the parser-fragile typed palette array")
                         profile = re.search(
                             r'arena_hazard_positions = Array\[Vector2\]\(\[(.*?)\]\)',
                             scene_source)
@@ -122,13 +126,15 @@ def main() -> int:
                             problems.append(
                                 f"{scene_path} has {actual_count} hazards; "
                                 f"expected {expected_counts[index]} for stage {index + 1}")
-                        palette = re.search(
-                            r'region_palette = Array\[Color\]\(\[(.*?)\]\)',
-                            scene_source)
-                        rgba = re.findall(r'Color\(([^()]*)\)', palette.group(1)) \
-                            if palette is not None else []
+                        rgba = []
+                        for zone in range(4):
+                            color = re.search(
+                                rf'^region_color_zone{zone} = Color\(([^()]*)\)$',
+                                scene_source, re.M)
+                            if color is not None:
+                                rgba.append(color.group(1))
                         if len(rgba) != 4 or any(len(color.split(",")) != 4 for color in rgba):
-                            problems.append(f"{scene_path} needs four explicit RGBA zone colors")
+                            problems.append(f"{scene_path} needs four scalar RGBA zone colors")
                         for dressing in regional_dressing.get(world_path.stem, ()):
                             if dressing not in scene_source:
                                 problems.append(f"{scene_path} is missing regional dressing: {dressing}")

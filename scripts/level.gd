@@ -124,10 +124,10 @@ const FALL_Y: float = -1.25
 @export var show_landmark_story_details: bool = false
 @export var show_start_threshold: bool = true
 @export_group("Regional Palette")
-@export var region_palette: Array[Color] = [
-	Color(0.34, 0.42, 0.37), Color(0.38, 0.52, 0.58),
-	Color(0.55, 0.42, 0.30), Color(0.32, 0.48, 0.45),
-]
+@export var region_color_zone0: Color = Color(0.34, 0.42, 0.37, 1.0)
+@export var region_color_zone1: Color = Color(0.38, 0.52, 0.58, 1.0)
+@export var region_color_zone2: Color = Color(0.55, 0.42, 0.30, 1.0)
+@export var region_color_zone3: Color = Color(0.32, 0.48, 0.45, 1.0)
 
 ## Soul and heart spot positions, read from their Marker3D nodes. Public
 ## because main.gd places pickups at them.
@@ -320,11 +320,10 @@ func _add_landmark_detail(parent: Node3D, mesh: PrimitiveMesh, material: Materia
 func _region_color(zone: int, lightness: float = 0.0) -> Color:
 	## All region-coded dressing shares one editable hue per zone. Detail layers
 	## derive lighter or darker values rather than drifting into new palettes.
-	var defaults: Array[Color] = [
-		Color(0.34, 0.42, 0.37), Color(0.38, 0.52, 0.58),
-		Color(0.55, 0.42, 0.30), Color(0.32, 0.48, 0.45),
+	var palette: Array[Color] = [
+		region_color_zone0, region_color_zone1,
+		region_color_zone2, region_color_zone3,
 	]
-	var palette := region_palette if region_palette.size() >= 4 else defaults
 	var base := palette[clampi(zone, 0, 3)]
 	return base.lightened(lightness) if lightness >= 0.0 else base.darkened(-lightness)
 

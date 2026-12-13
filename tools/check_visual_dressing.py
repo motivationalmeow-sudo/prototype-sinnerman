@@ -40,8 +40,9 @@ if not re.search(r"@export_range\(3\.0, 12\.0, 0\.1\) var facade_joint_spacing: 
     fail("masonry joint spacing must remain safely adjustable in the Inspector")
 if not re.search(r"@export var show_start_threshold: bool = true", LEVEL_GD):
     fail("the opening threshold must be on by default and Inspector-editable")
-if "@export var region_palette: Array[Color] = [" not in LEVEL_GD:
-    fail("the shared four-zone palette must be editable in the Inspector")
+for zone in range(4):
+    if not re.search(rf"@export var region_color_zone{zone}: Color = Color\(", LEVEL_GD):
+        fail("the shared four-zone palette must use editable scalar Color properties")
 if "stone_road_soft.png" not in BLOCK_SCENE:
     fail("the corridor should use the softened road-stone texture")
 if not (ROOT / "assets" / "placeholders" / "textures" / "stone_road_soft.png").is_file():
@@ -98,13 +99,15 @@ for name in hidden:
 variant_palettes = []
 for stage_name in ("crossing", "narrowing", "last_road", "bellwarden_arena"):
     stage_scene = (ROOT / "scenes" / "levels" / f"broken_march_{stage_name}.tscn").read_text()
-    palette = re.search(r"region_palette = Array\[Color\]\(\[(.*?)\]\)", stage_scene)
-    if palette is None:
-        fail(f"{stage_name} must define four zone colors in its visual profile")
-    colors = re.findall(r"Color\(([^()]*)\)", palette.group(1))
-    if len(colors) != 4 or any(len(color.split(",")) != 4 for color in colors):
-        fail(f"{stage_name} must define four complete RGBA zone colors")
-    variant_palettes.append(palette.group(1))
+    colors = []
+    for zone in range(4):
+        color = re.search(
+            rf"^region_color_zone{zone} = Color\(([^()]*)\)$",
+            stage_scene, re.M)
+        if color is None or len(color.group(1).split(",")) != 4:
+            fail(f"{stage_name} must define four complete RGBA zone colors")
+        colors.append(color.group(1))
+    variant_palettes.append(tuple(colors))
 if len(set(variant_palettes)) != 4:
     fail("each assigned follow-up stage should have a deliberate palette variant")
 
