@@ -24,6 +24,8 @@ const SOUND_PATHS := {
 	"leap": "res://assets/placeholders/audio/leap.wav",
 	"lord": "res://assets/placeholders/audio/lord.wav",
 	"arm": "res://assets/placeholders/audio/arm.wav",
+	"bite_warning": "res://assets/placeholders/audio/bite_warning.wav",
+	"hazard_warning": "res://assets/placeholders/audio/hazard_warning.wav",
 }
 
 ## Looping beds, played by name through play_music().
@@ -166,7 +168,9 @@ func _crossfade_to(next: AudioStream) -> void:
 	_music_tween = create_tween()
 	_music_tween.tween_property(_music, "volume_db", -40.0, MUSIC_FADE * 0.5)
 	_music_tween.tween_callback(func() -> void: _music.stream = next)
-	_music_tween.tween_property(_music, "volume_db", MUSIC_VOLUME_DB + _music_gain_db, MUSIC_FADE * 0.5)
+	_music_tween.tween_property(
+		_music, "volume_db", MUSIC_VOLUME_DB + _music_gain_db, MUSIC_FADE * 0.5
+	)
 
 
 func stop_music() -> void:

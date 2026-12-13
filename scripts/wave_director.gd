@@ -19,6 +19,8 @@ signal wave_cleared(index: int, total: int)
 signal all_waves_cleared
 ## Emitted for every hound killed in a wave. main.gd pays the soul.
 signal hound_killed(hound: Enemy)
+## Forwarded from hounds so the main scene can play one throttled warning cue.
+signal bite_telegraph_started
 
 ## The golden ratio, kept as a constant because it is the thing being
 ## *approximated*: a geometric ramp is as close as four waves can get to a
@@ -239,6 +241,7 @@ func _spawn_hound(swift: bool, armored: bool = false) -> void:
 	hound.position = _spawn_point(swift, _spawn_queue)
 	_spawn_queue += 1
 	hound.died.connect(_on_hound_died)
+	hound.bite_telegraph_started.connect(_on_bite_telegraph_started)
 	enemy_parent.add_child(hound)
 
 
@@ -338,6 +341,10 @@ func _floor_y(x: float) -> float:
 	if level == null:
 		return 0.0
 	return level.ground_height_at(x)
+
+
+func _on_bite_telegraph_started() -> void:
+	bite_telegraph_started.emit()
 
 
 func _on_hound_died(hound: Enemy) -> void:
