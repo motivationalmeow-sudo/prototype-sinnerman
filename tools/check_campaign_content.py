@@ -226,7 +226,10 @@ def main() -> int:
         "completed chapters auto-advance": "campaign_map.next_stage_after(campaign_stage)" in main_source and "_advance_campaign_stage" in main_source,
         "campaign map can find the next chapter": "func next_stage_after(stage: CampaignStage) -> CampaignStage:" in map_source,
         "completed stages cannot be replayed from the map": "button.disabled = completed or not unlocked or stage.scene == null" in map_source and "not CampaignState.is_stage_complete(stage.id)" in map_source,
-        "boss outro does not loop": "not _campaign_outro_playing and not _campaign_outro_finished" in main_source,
+        "boss outro does not loop": re.search(
+            r"not\s+_campaign_outro_playing\s+and\s+not\s+_campaign_outro_finished",
+            main_source,
+        ) is not None,
     }
     for label, passed in runtime_links.items():
         if not passed:
