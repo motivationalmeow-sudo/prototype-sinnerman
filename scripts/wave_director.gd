@@ -231,6 +231,10 @@ func _spawn_hound(swift: bool, armored: bool = false) -> void:
 		hound.eye_color = Color(1.0, 0.22, 0.18, 1.0)
 	if HUD.hard_mode:
 		hound.speed_multiplier *= 1.08
+	if HUD.story_assist:
+		hound.speed_multiplier *= 0.86
+		hound.windup_time += 0.18
+		hound.bite_cooldown *= 1.12
 	hound.position = _spawn_point(swift, _spawn_queue)
 	_spawn_queue += 1
 	hound.died.connect(_on_hound_died)

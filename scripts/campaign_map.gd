@@ -89,7 +89,7 @@ func _refresh() -> void:
 		var completed := CampaignState.is_stage_complete(stage.id)
 		var button := Button.new()
 		var kind := "BOSS" if stage.boss_stage else "STAGE %d" % (index + 1)
-		var status := "CLEARED" if completed else ("READY" if unlocked else "LOCKED")
+		var status := CampaignState.stage_record_label(stage.id) if completed else ("READY" if unlocked else "LOCKED")
 		if stage.scene == null and not completed:
 			status = "SCENE NEEDED" if unlocked else status
 		button.text = "%s   %s   %s" % [kind, stage.title, status]

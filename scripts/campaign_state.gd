@@ -5,6 +5,7 @@ extends Node
 const SAVE_PATH := "user://campaign_progress.cfg"
 
 var completed_stages: Array[String] = []
+var stage_records: Dictionary = {}
 var narrative_flags: Array[String] = []
 var seen_cutscenes: Array[String] = []
 var current_stage_id: String = "world_01_level_01"
@@ -50,6 +51,40 @@ func complete_stage(stage_id: StringName, granted_flags: Array[StringName] = [])
 	_save()
 
 
+func record_stage_result(
+		stage_id: StringName, run_time: float, clean_waves: int,
+		total_waves: int, hits_taken: int) -> void:
+	var id := String(stage_id)
+	var previous: Dictionary = stage_records.get(id, {})
+	var best_time := minf(float(previous.get("best_time", run_time)), run_time)
+	var best_clean := maxi(int(previous.get("best_clean_waves", 0)), clean_waves)
+	var perfect := bool(previous.get("no_hit", false)) or hits_taken == 0
+	stage_records[id] = {
+		"best_time": best_time,
+		"best_clean_waves": best_clean,
+		"total_waves": maxi(int(previous.get("total_waves", 0)), total_waves),
+		"no_hit": perfect,
+	}
+	_save()
+
+
+func stage_record_label(stage_id: StringName) -> String:
+	var record: Dictionary = stage_records.get(String(stage_id), {})
+	if record.is_empty():
+		return "CLEARED"
+	var medal := "CLEARED"
+	if bool(record.get("no_hit", false)):
+		medal = "PERFECT"
+	elif int(record.get("best_clean_waves", 0)) >= int(record.get("total_waves", 999)):
+		medal = "CLEAN"
+	var best_time := maxf(0.0, float(record.get("best_time", 0.0)))
+	if best_time <= 0.0:
+		return medal
+	var minutes := int(best_time / 60.0)
+	var seconds := int(best_time) % 60
+	return "%s · PB %d:%02d" % [medal, minutes, seconds]
+
+
 func is_stage_complete(stage_id: StringName) -> bool:
 	return completed_stages.has(String(stage_id))
 
@@ -89,6 +124,7 @@ func _load() -> void:
 	if config.load(SAVE_PATH) != OK:
 		return
 	completed_stages.assign(config.get_value("campaign", "completed_stages", []))
+	stage_records = config.get_value("campaign", "stage_records", {})
 	narrative_flags.assign(config.get_value("campaign", "narrative_flags", []))
 	seen_cutscenes.assign(config.get_value("campaign", "seen_cutscenes", []))
 	current_stage_id = str(config.get_value("campaign", "current_stage_id", current_stage_id))
@@ -102,6 +138,7 @@ func _load() -> void:
 func _save() -> void:
 	var config := ConfigFile.new()
 	config.set_value("campaign", "completed_stages", completed_stages)
+	config.set_value("campaign", "stage_records", stage_records)
 	config.set_value("campaign", "narrative_flags", narrative_flags)
 	config.set_value("campaign", "seen_cutscenes", seen_cutscenes)
 	config.set_value("campaign", "current_stage_id", current_stage_id)

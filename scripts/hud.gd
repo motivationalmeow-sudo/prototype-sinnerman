@@ -9,6 +9,7 @@ signal start_requested
 signal restart_requested
 signal campaign_requested
 signal continue_requested
+signal rebind_requested(action: String)
 signal ending_finished
 signal dialogue_finished
 
@@ -16,11 +17,18 @@ static var reduced_flashes: bool = false
 static var reduced_particles: bool = false
 static var reduced_glow: bool = false
 static var reduced_motion: bool = false
+static var controller_vibration: bool = true
 static var daily_challenge: bool = false
 static var hard_mode: bool = false
+static var story_assist: bool = false
+static var tutorial_tips: bool = true
 static var movement_speed_scale: float = 1.0
 static var movement_accel_scale: float = 1.0
 static var hold_to_run: bool = true
+static var music_volume: float = 0.8
+static var effects_volume: float = 0.85
+static var ambience_volume: float = 0.65
+const AUDIO_SETTINGS_PATH := "user://audio_settings.cfg"
 const VISUAL_SETTINGS_PATH := "user://visual_settings.cfg"
 const RUN_SETTINGS_PATH := "user://run_settings.cfg"
 
@@ -69,6 +77,7 @@ var _win_stats: Label
 var _dead_stats: Label
 var _start_body_label: Label
 var _continue_button: Button
+var _rebind_buttons: Dictionary = {}
 var _visual_toggles: Dictionary = {}
 var _ending_panel: PanelContainer
 var _ending_caption: Label
@@ -85,12 +94,14 @@ func _ready() -> void:
 	layer = 10
 	_load_visual_settings()
 	_load_run_settings()
+	_load_audio_settings()
 	_build_bottom_bar()
 	_build_boss_bar()
 	_build_message()
 	_build_panels()
 	_build_help()
 	_apply_visual_settings()
+	_apply_audio_settings()
 
 
 func _process(delta: float) -> void:
@@ -158,6 +169,97 @@ func show_region_title(title: String, tint: Color) -> void:
 	_region_tween.tween_property(_region_label, "modulate:a", 0.0, 0.75)
 
 
+func _load_audio_settings() -> void:
+	var config := ConfigFile.new()
+	if config.load(AUDIO_SETTINGS_PATH) != OK:
+		return
+	music_volume = clampf(float(config.get_value("audio", "music", music_volume)), 0.0, 1.0)
+	effects_volume = clampf(float(config.get_value("audio", "effects", effects_volume)), 0.0, 1.0)
+	ambience_volume = clampf(float(config.get_value("audio", "ambience", ambience_volume)), 0.0, 1.0)
+
+
+func _save_audio_settings() -> void:
+	var config := ConfigFile.new()
+	config.set_value("audio", "music", music_volume)
+	config.set_value("audio", "effects", effects_volume)
+	config.set_value("audio", "ambience", ambience_volume)
+	config.save(AUDIO_SETTINGS_PATH)
+	_apply_audio_settings()
+
+
+func _apply_audio_settings() -> void:
+	var manager := get_parent().get_node_or_null("AudioManager") as AudioManager
+	if manager != null:
+		manager.set_mix_levels(music_volume, effects_volume, ambience_volume)
+
+
+func set_rebind_status(action: String, status: String) -> void:
+	var button := _rebind_buttons.get(action) as Button
+	if button != null:
+		button.text = status
+
+
+func refresh_rebind_labels() -> void:
+	for action in _rebind_buttons:
+		var button := _rebind_buttons[action] as Button
+		button.text = KeyBindings.binding_label(String(action))
+
+
+func _make_rebind_settings(parent: VBoxContainer) -> void:
+	var heading := Label.new()
+	heading.text = "Gameplay keyboard bindings · pause Esc, restart R, menu Enter stay fixed"
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(heading)
+	var action_names := {
+		"move_left": "Move left", "move_right": "Move right", "jump": "Jump",
+		"run": "Run", "dash": "Dash", "leap": "Leap", "brace": "Brace",
+		"attack": "Attack", "interact": "Interact", "sheath": "Draw / sheathe",
+	}
+	for action in KeyBindings.REMAPPABLE_ACTIONS:
+		var row := HBoxContainer.new()
+		parent.add_child(row)
+		var label := Label.new()
+		label.text = action_names[action]
+		label.custom_minimum_size.x = 140.0
+		row.add_child(label)
+		var button := Button.new()
+		button.text = KeyBindings.binding_label(action)
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(func() -> void: rebind_requested.emit(action))
+		row.add_child(button)
+		_rebind_buttons[action] = button
+
+
+func _make_audio_settings(parent: VBoxContainer) -> void:
+	var heading := Label.new()
+	heading.text = "Audio mix"
+	heading.add_theme_font_size_override("font_size", 16)
+	parent.add_child(heading)
+	for setting in [
+		{"name": "Music", "key": "music", "value": music_volume},
+		{"name": "Effects", "key": "effects", "value": effects_volume},
+		{"name": "Ambience", "key": "ambience", "value": ambience_volume},
+	]:
+		var row := HBoxContainer.new()
+		parent.add_child(row)
+		var label := Label.new()
+		label.text = setting["name"]
+		label.custom_minimum_size.x = 90.0
+		row.add_child(label)
+		var slider := HSlider.new()
+		slider.min_value = 0.0
+		slider.max_value = 100.0
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.value = float(setting["value"]) * 100.0
+		row.add_child(slider)
+		slider.value_changed.connect(func(value: float) -> void:
+			match String(setting["key"]):
+				"music": music_volume = value / 100.0
+				"effects": effects_volume = value / 100.0
+				"ambience": ambience_volume = value / 100.0
+			_save_audio_settings())
+
+
 func _load_visual_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load(VISUAL_SETTINGS_PATH) != OK:
@@ -166,6 +268,7 @@ func _load_visual_settings() -> void:
 	reduced_particles = bool(config.get_value("visual", "reduced_particles", false))
 	reduced_glow = bool(config.get_value("visual", "reduced_glow", false))
 	reduced_motion = bool(config.get_value("visual", "reduced_motion", false))
+	controller_vibration = bool(config.get_value("visual", "controller_vibration", true))
 
 
 func _save_visual_settings() -> void:
@@ -174,6 +277,7 @@ func _save_visual_settings() -> void:
 	config.set_value("visual", "reduced_particles", reduced_particles)
 	config.set_value("visual", "reduced_glow", reduced_glow)
 	config.set_value("visual", "reduced_motion", reduced_motion)
+	config.set_value("visual", "controller_vibration", controller_vibration)
 	config.save(VISUAL_SETTINGS_PATH)
 	_apply_visual_settings()
 
@@ -183,6 +287,8 @@ func _load_run_settings() -> void:
 	if config.load(RUN_SETTINGS_PATH) == OK:
 		daily_challenge = bool(config.get_value("run", "daily_challenge", false))
 		hard_mode = bool(config.get_value("run", "hard_mode", false))
+		story_assist = bool(config.get_value("run", "story_assist", false))
+		tutorial_tips = bool(config.get_value("run", "tutorial_tips", true))
 		movement_speed_scale = clampf(float(config.get_value("movement", "speed", 1.0)), 0.8, 1.2)
 		movement_accel_scale = clampf(float(config.get_value("movement", "acceleration", 1.0)), 0.7, 1.4)
 		hold_to_run = bool(config.get_value("movement", "hold_to_run", true))
@@ -192,6 +298,8 @@ func _save_run_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value("run", "daily_challenge", daily_challenge)
 	config.set_value("run", "hard_mode", hard_mode)
+	config.set_value("run", "story_assist", story_assist)
+	config.set_value("run", "tutorial_tips", tutorial_tips)
 	config.set_value("movement", "speed", movement_speed_scale)
 	config.set_value("movement", "acceleration", movement_accel_scale)
 	config.set_value("movement", "hold_to_run", hold_to_run)
@@ -777,6 +885,7 @@ func _build_help() -> void:
 		+ "F swing  E speak/use  X sword  Esc pause  R restart",
 		14, Vector2(16, 628), Color(0.62, 0.68, 0.78))
 	keys.size = Vector2(736, 18)
+	keys.tooltip_text = "Gamepad: left stick move · A jump · B dash · X attack · Y interact · LB leap · RB brace"
 	# Best run, clipped into its own slot so a long save string cannot collide
 	# with the control legend on a narrow window.
 	_best_label = _make_label("Best:  —", 13, Vector2(760, 628), Color(0.72, 0.74, 0.82))
@@ -914,8 +1023,11 @@ func _build_panels() -> void:
 	_make_visual_toggle(options_box, "Reduce particles", "particles", reduced_particles)
 	_make_visual_toggle(options_box, "Reduce glow", "glow", reduced_glow)
 	_make_visual_toggle(options_box, "Reduce motion", "motion", reduced_motion)
+	_make_visual_toggle(options_box, "Controller vibration", "vibration", controller_vibration)
 	_make_movement_settings(options_box)
 	_make_challenge_selector(options_box)
+	_make_audio_settings(options_box)
+	_make_rebind_settings(options_box)
 	var campaign_button := Button.new()
 	campaign_button.text = "Replay a Level"
 	campaign_button.focus_mode = Control.FOCUS_NONE
@@ -953,6 +1065,7 @@ func _build_panels() -> void:
 	_make_visual_toggle(pause_box, "Reduce particles", "particles", reduced_particles)
 	_make_visual_toggle(pause_box, "Reduce glow", "glow", reduced_glow)
 	_make_visual_toggle(pause_box, "Reduce motion", "motion", reduced_motion)
+	_make_visual_toggle(pause_box, "Controller vibration", "vibration", controller_vibration)
 	_make_movement_settings(pause_box)
 
 
@@ -1026,6 +1139,21 @@ func _make_challenge_selector(parent: VBoxContainer) -> void:
 		_save_run_settings())
 	row.add_child(selector)
 	parent.add_child(row)
+	var assist := CheckButton.new()
+	assist.text = "Story assist: slower hounds, longer bite tells"
+	assist.button_pressed = story_assist
+	assist.tooltip_text = "Reduces enemy approach speed and gives more time to react. It does not change story content or campaign rewards."
+	assist.toggled.connect(func(enabled: bool) -> void:
+		story_assist = enabled
+		_save_run_settings())
+	parent.add_child(assist)
+	var tips := CheckButton.new()
+	tips.text = "Show first-run combat tips"
+	tips.button_pressed = tutorial_tips
+	tips.toggled.connect(func(enabled: bool) -> void:
+		tutorial_tips = enabled
+		_save_run_settings())
+	parent.add_child(tips)
 
 
 func _style_result_panel(panel: PanelContainer, title: String,
@@ -1052,6 +1180,7 @@ func _make_visual_toggle(parent: VBoxContainer, caption: String,
 		"particles": "Reduce weather, smoke, footsteps, and brief combat bursts.",
 		"glow": "Lower bloom and emissive light intensity.",
 		"motion": "Reduce camera shake, bobbing, and environmental sway.",
+		"vibration": "Enable or disable controller rumble on impacts and kills.",
 	}.get(setting, "Visual accessibility option.")
 	toggle.button_pressed = enabled_now
 	toggle.focus_mode = Control.FOCUS_ALL
@@ -1066,6 +1195,7 @@ func _make_visual_toggle(parent: VBoxContainer, caption: String,
 			"particles": reduced_particles = enabled
 			"glow": reduced_glow = enabled
 			"motion": reduced_motion = enabled
+			"vibration": controller_vibration = enabled
 		for peer in _visual_toggles[setting] as Array:
 			if peer != toggle:
 				(peer as CheckButton).set_pressed_no_signal(enabled)
