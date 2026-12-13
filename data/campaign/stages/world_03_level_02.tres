@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="CampaignStage" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/campaign_stage.gd" id="1"]
-[ext_resource type="PackedScene" path="res://scenes/levels/ashen_waste_charred_orchard.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/levels/level12.tscn" id="2"]
 [ext_resource type="Resource" path="res://data/campaign/biomes/ashen_waste.tres" id="3"]
 
 [ext_resource type="Resource" path="res://data/campaign/cutscenes/ashen_waste_after_charred_orchard.tres" id="4"]
