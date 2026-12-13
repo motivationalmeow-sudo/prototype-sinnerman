@@ -283,6 +283,8 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if hud.title_sequence_active:
+		return
 	if cutscene_player.is_playing() or campaign_map.visible:
 		return
 	if event is InputEventKey:
