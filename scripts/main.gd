@@ -80,6 +80,8 @@ var biome_definition: BiomeDefinition = preload("res://data/campaign/biomes/brok
 ## Assign any CampaignStage resource to launch that level directly without
 ## unlocking it or recording completion. Leave empty for normal campaign flow.
 @export var test_stage: CampaignStage
+## Ignores all incoming damage, but only while test_stage is assigned.
+@export var test_invincible: bool = false
 
 var state: State = State.MENU
 var souls_collected: int = 0
@@ -247,7 +249,10 @@ func _start_test_stage() -> void:
 	if test_stage == null:
 		return
 	start_run()
-	hud.show_message("GODOT TEST · %s" % test_stage.title, 4.0)
+	var test_label := "GODOT TEST · %s" % test_stage.title
+	if test_invincible:
+		test_label += " · INVINCIBLE"
+	hud.show_message(test_label, 4.0)
 
 
 func _tween_region_environment(zone: int) -> void:
@@ -733,6 +738,7 @@ func _campaign_mechanic_hint(stage: CampaignStage) -> String:
 
 
 func start_run() -> void:
+	player.set_test_invincible(test_stage != null and test_invincible)
 	if campaign_stage != null and test_stage == null:
 		CampaignState.set_current_stage(campaign_stage.id)
 	_hits_taken = 0
@@ -816,6 +822,8 @@ func start_run() -> void:
 	var run_label := "Run %08d" % _active_seed
 	if test_stage != null:
 		run_label = "TEST · " + run_label
+		if test_invincible:
+			run_label += " · INVINCIBLE"
 	if HUD.daily_challenge:
 		run_label = ("TEST · " if test_stage != null else "") + "Daily %08d" % _active_seed
 	if HUD.hard_mode:

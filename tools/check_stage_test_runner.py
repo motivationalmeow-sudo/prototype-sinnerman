@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MAIN = (ROOT / "scripts" / "main.gd").read_text(encoding="utf-8")
+PLAYER = (ROOT / "scripts" / "player.gd").read_text(encoding="utf-8")
 
 
 def body(name: str) -> str:
@@ -29,6 +30,14 @@ def main() -> int:
         failures.append("test mode does not begin the selected stage")
 
     start_run = body("start_run")
+    if "@export var test_invincible: bool = false" not in MAIN:
+        failures.append("Main has no opt-in invincibility checkbox for test runs")
+    if "player.set_test_invincible(test_stage != null and test_invincible)" not in start_run:
+        failures.append("test invincibility is not restricted to direct test-stage runs")
+    damage_match = re.search(r"^func take_damage\(.*?(?=^func |\Z)", PLAYER, re.M | re.S)
+    damage = damage_match.group(0) if damage_match else ""
+    if "_test_invincible" not in damage or "func set_test_invincible(enabled: bool)" not in PLAYER:
+        failures.append("the player damage path ignores the test invincibility switch")
     if "campaign_stage != null and test_stage == null" not in start_run:
         failures.append("test runs overwrite the campaign resume stage")
     ending = body("_finish_ending")
