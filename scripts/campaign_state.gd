@@ -8,6 +8,7 @@ var completed_stages: Array[String] = []
 var narrative_flags: Array[String] = []
 var seen_cutscenes: Array[String] = []
 var current_stage_id: String = "world_01_level_01"
+var progress_started: bool = false
 var cutscene_text_speed: float = 1.0
 var reduced_cutscene_motion: bool = false
 
@@ -20,7 +21,12 @@ func set_current_stage(stage_id: StringName) -> void:
 	if String(stage_id).is_empty():
 		return
 	current_stage_id = String(stage_id)
+	progress_started = true
 	_save()
+
+
+func has_progress_save() -> bool:
+	return progress_started
 
 
 func is_stage_unlocked(stage: CampaignStage, previous_stage_id: StringName = &"") -> bool:
@@ -86,6 +92,9 @@ func _load() -> void:
 	narrative_flags.assign(config.get_value("campaign", "narrative_flags", []))
 	seen_cutscenes.assign(config.get_value("campaign", "seen_cutscenes", []))
 	current_stage_id = str(config.get_value("campaign", "current_stage_id", current_stage_id))
+	progress_started = bool(config.get_value(
+		"campaign", "progress_started",
+		config.has_section_key("campaign", "current_stage_id") or not completed_stages.is_empty()))
 	cutscene_text_speed = clampf(float(config.get_value("accessibility", "text_speed", 1.0)), 0.5, 2.0)
 	reduced_cutscene_motion = bool(config.get_value("accessibility", "reduced_motion", false))
 
@@ -96,6 +105,7 @@ func _save() -> void:
 	config.set_value("campaign", "narrative_flags", narrative_flags)
 	config.set_value("campaign", "seen_cutscenes", seen_cutscenes)
 	config.set_value("campaign", "current_stage_id", current_stage_id)
+	config.set_value("campaign", "progress_started", progress_started)
 	config.set_value("accessibility", "text_speed", cutscene_text_speed)
 	config.set_value("accessibility", "reduced_motion", reduced_cutscene_motion)
 	config.save(SAVE_PATH)

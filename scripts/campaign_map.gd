@@ -36,6 +36,13 @@ func open_map() -> void:
 	show()
 
 
+func open_map_for_stage(stage: CampaignStage) -> void:
+	var target_world := world_index_for_stage(stage)
+	if target_world >= 0:
+		_world_index = target_world
+	open_map()
+
+
 func close_map(restore_context: bool = true) -> void:
 	_root.hide()
 	hide()
@@ -136,6 +143,16 @@ func _select_world(index: int) -> void:
 func _select_stage(stage: CampaignStage) -> void:
 	if stage.scene != null and not CampaignState.is_stage_complete(stage.id):
 		stage_selected.emit(stage)
+
+
+func world_index_for_stage(stage: CampaignStage) -> int:
+	if campaign == null or stage == null:
+		return -1
+	for world_index in campaign.worlds.size():
+		for candidate in campaign.worlds[world_index].stages:
+			if candidate == stage:
+				return world_index
+	return -1
 
 
 func next_stage_after(stage: CampaignStage) -> CampaignStage:

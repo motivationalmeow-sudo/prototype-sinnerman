@@ -8,6 +8,7 @@ extends CanvasLayer
 signal start_requested
 signal restart_requested
 signal campaign_requested
+signal continue_requested
 signal ending_finished
 signal dialogue_finished
 
@@ -67,6 +68,7 @@ var _panel_wrappers: Dictionary = {}
 var _win_stats: Label
 var _dead_stats: Label
 var _start_body_label: Label
+var _continue_button: Button
 var _visual_toggles: Dictionary = {}
 var _ending_panel: PanelContainer
 var _ending_caption: Label
@@ -87,7 +89,6 @@ func _ready() -> void:
 	_build_message()
 	_build_panels()
 	_build_help()
-	show_start_panel("")
 	_apply_visual_settings()
 
 
@@ -380,9 +381,54 @@ func set_start_copy(text: String) -> void:
 		_start_body_label.text = text
 
 
+func set_continue_available(available: bool) -> void:
+	if _continue_button != null:
+		_continue_button.disabled = not available
+		_continue_button.tooltip_text = "No saved campaign progress yet." if not available else "Continue your saved campaign."
+
+
+func play_title_sequence(best_text: String) -> void:
+	## A brief branded splash, then the menu's title-card reveal.
+	var splash := ColorRect.new()
+	splash.name = "SplashScreen"
+	splash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	splash.color = Color("#090d17")
+	splash.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(splash)
+	var title := Label.new()
+	title.text = "SINNERMAN"
+	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 58)
+	title.add_theme_color_override("font_color", Color("#e7d4a2"))
+	splash.add_child(title)
+	var subtitle := Label.new()
+	subtitle.text = "THE SEA REMEMBERS"
+	subtitle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	subtitle.position.y = 72.0
+	subtitle.add_theme_font_size_override("font_size", 16)
+	subtitle.add_theme_color_override("font_color", Color("#8d9aaa"))
+	splash.add_child(subtitle)
+	var intro := create_tween()
+	intro.tween_interval(1.15)
+	intro.tween_property(splash, "modulate:a", 0.0, 0.55)
+	intro.tween_callback(func() -> void:
+		splash.queue_free()
+		show_start_panel(best_text))
+
+
 func show_start_panel(best_text: String) -> void:
 	hide_panels()
 	_reveal(_start_panel)
+	# A restrained title-card reveal doubles as the opening intro animation.
+	var wrapper := _panel_wrappers.get(_start_panel) as Control
+	if wrapper != null:
+		wrapper.modulate.a = 0.0
+		var intro := create_tween()
+		intro.tween_property(wrapper, "modulate:a", 1.0, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	if best_text != "":
 		_best_label.text = best_text
 
@@ -813,14 +859,6 @@ func _make_panel(title: String, body: String, button_text: String, is_start: boo
 	return {"panel": panel, "body": body_label, "button": button}
 
 
-func _make_campaign_button(parent: VBoxContainer) -> void:
-	var button := Button.new()
-	button.text = "View Campaign Map"
-	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(func() -> void: campaign_requested.emit())
-	parent.add_child(button)
-
-
 func _build_panels() -> void:
 	# A title card, not a manual.
 	#
@@ -838,7 +876,7 @@ func _build_panels() -> void:
 		"SINNERMAN",
 		"The sea remembers. Listen for its voices.\n\n"
 		+ "The keys are along the bottom of the screen.",
-		"▶   Start Run", true)
+		"▶   New Game", true)
 	_start_panel = start["panel"] as PanelContainer
 	_start_body_label = start["body"] as Label
 	var start_box := _start_panel.get_child(0) as VBoxContainer
@@ -847,6 +885,11 @@ func _build_panels() -> void:
 	options_toggle.focus_mode = Control.FOCUS_NONE
 	options_toggle.add_theme_font_size_override("font_size", 16)
 	start_box.add_child(options_toggle)
+	_continue_button = Button.new()
+	_continue_button.text = "Continue"
+	_continue_button.focus_mode = Control.FOCUS_NONE
+	_continue_button.pressed.connect(func() -> void: continue_requested.emit())
+	start_box.add_child(_continue_button)
 	var options_scroll := ScrollContainer.new()
 	options_scroll.custom_minimum_size = Vector2(0.0, 220.0)
 	options_scroll.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -863,10 +906,10 @@ func _build_panels() -> void:
 	_make_movement_settings(options_box)
 	_make_challenge_selector(options_box)
 	var campaign_button := Button.new()
-	campaign_button.text = "View Campaign Map"
+	campaign_button.text = "Replay a Level"
 	campaign_button.focus_mode = Control.FOCUS_NONE
 	campaign_button.pressed.connect(func() -> void: campaign_requested.emit())
-	options_box.add_child(campaign_button)
+	start_box.add_child(campaign_button)
 	options_toggle.pressed.connect(func() -> void:
 		options_scroll.visible = not options_scroll.visible
 		options_toggle.text = "⚙  Hide settings" if options_scroll.visible else "⚙  Settings & accessibility")
@@ -878,7 +921,6 @@ func _build_panels() -> void:
 	_win_restart_button = win["button"] as Button
 	_win_stats = win["body"] as Label
 	_style_result_panel(_win_panel, "✦  The gate opens", Color(0.78, 0.62, 0.34), Color(1.0, 0.88, 0.58))
-	_make_campaign_button(_win_panel.get_child(0) as VBoxContainer)
 
 	var dead := _make_panel(
 		"Caught by the hounds",
@@ -886,7 +928,6 @@ func _build_panels() -> void:
 	_dead_panel = dead["panel"] as PanelContainer
 	_dead_stats = dead["body"] as Label
 	_style_result_panel(_dead_panel, "✕  Caught by the hounds", Color(0.62, 0.25, 0.3), Color(0.9, 0.59, 0.6))
-	_make_campaign_button(_dead_panel.get_child(0) as VBoxContainer)
 
 	# The pause card. Esc both opens and closes it; R is the only way out of a
 	# run, so the card says so rather than making the player find out.
