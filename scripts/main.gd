@@ -76,6 +76,10 @@ const LordScene = preload("res://scenes/lord.tscn")
 var campaign_stage: CampaignStage = preload("res://data/campaign/stages/world_01_level_01.tres")
 @export
 var biome_definition: BiomeDefinition = preload("res://data/campaign/biomes/broken_march.tres")
+@export_group("Godot Test Runner")
+## Assign any CampaignStage resource to launch that level directly without
+## unlocking it or recording completion. Leave empty for normal campaign flow.
+@export var test_stage: CampaignStage
 
 var state: State = State.MENU
 var souls_collected: int = 0
@@ -233,6 +237,17 @@ func _ready() -> void:
 	state = State.MENU
 	hud.play_title_sequence(_best_text())
 	audio.play_music("menu")
+	if test_stage != null:
+		if _install_campaign_stage(test_stage):
+			_apply_biome_definition()
+			call_deferred("_start_test_stage")
+
+
+func _start_test_stage() -> void:
+	if test_stage == null:
+		return
+	start_run()
+	hud.show_message("GODOT TEST · %s" % test_stage.title, 4.0)
 
 
 func _tween_region_environment(zone: int) -> void:
@@ -677,7 +692,7 @@ func _on_cutscene_finished(cutscene_id: StringName, _was_skipped: bool) -> void:
 
 
 func start_run() -> void:
-	if campaign_stage != null:
+	if campaign_stage != null and test_stage == null:
 		CampaignState.set_current_stage(campaign_stage.id)
 	_hits_taken = 0
 	_campaign_stage_marked = false
@@ -710,8 +725,9 @@ func start_run() -> void:
 	_last_zone = -1
 	_lord = null
 	hud.set_boss(false)
-	_runs_played += 1
-	_save_best()
+	if test_stage == null:
+		_runs_played += 1
+		_save_best()
 	director.reset()
 	# The director is switched off on death; a run that never re-armed it would
 	# be a corridor with no fight in it.
@@ -757,8 +773,10 @@ func start_run() -> void:
 		director.arena_index + 1
 	)
 	var run_label := "Run %08d" % _active_seed
+	if test_stage != null:
+		run_label = "TEST · " + run_label
 	if HUD.daily_challenge:
-		run_label = "Daily %08d" % _active_seed
+		run_label = ("TEST · " if test_stage != null else "") + "Daily %08d" % _active_seed
 	if HUD.hard_mode:
 		run_label += " · Relentless"
 	if HUD.story_assist:
@@ -1128,9 +1146,10 @@ func _on_player_died() -> void:
 	if camera_rig != null:
 		camera_rig.add_shake(1.4)
 	_freeze_enemies()
-	if souls_collected > _best_souls:
-		_best_souls = souls_collected
-	_save_best()
+	if test_stage == null:
+		if souls_collected > _best_souls:
+			_best_souls = souls_collected
+		_save_best()
 	hud.set_best(_best_text())
 	# Let the death animation play before the panel covers the shelf.
 	await get_tree().create_timer(death_panel_delay).timeout
@@ -1168,12 +1187,13 @@ func _on_portal_entered() -> void:
 	hud.flash_end_transition(Color(0.28, 0.75, 0.93))
 	audio.stop_music()
 	audio.play("win")
-	_wins += 1
-	if _best_time <= 0.0 or run_time < _best_time:
-		_best_time = run_time
-	if souls_collected > _best_souls:
-		_best_souls = souls_collected
-	_save_best()
+	if test_stage == null:
+		_wins += 1
+		if _best_time <= 0.0 or run_time < _best_time:
+			_best_time = run_time
+		if souls_collected > _best_souls:
+			_best_souls = souls_collected
+		_save_best()
 	player.active = false
 	_freeze_enemies()
 	hud.set_best(_best_text())
@@ -1212,6 +1232,9 @@ func _on_portal_entered() -> void:
 		]
 	)
 	_pending_win_stats = stats
+	if test_stage != null:
+		_finish_ending()
+		return
 	if campaign_stage != null and not campaign_stage.boss_stage:
 		if campaign_stage.outro_cutscene != null:
 			_campaign_outro_playing = true
@@ -1234,6 +1257,11 @@ func _on_portal_entered() -> void:
 
 func _finish_ending() -> void:
 	if state != State.WIN:
+		return
+	if test_stage != null:
+		## A Godot test run proves the selected stage but never advances or writes
+		## campaign unlocks, medals, or best-run records.
+		hud.show_win_panel(_pending_win_stats, true)
 		return
 	if (
 		campaign_stage != null

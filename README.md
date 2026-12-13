@@ -91,6 +91,22 @@ pendulums, Pale Frost's slick ice, Ashen Waste's timed ember vents, Verdant
 Ruin's warning thorns, and Starless Deep's tidal surges. Route silhouettes and
 traversal rhythms differ stage to stage; stone causeways keep the routes joined.
 World/biome/stage and visual-novel beat Resources are edited in Godot's Inspector.
+
+### Test any campaign stage directly in Godot
+
+1. Open `scenes/main.tscn` and select the root `Main` node.
+2. In the Inspector's **Godot Test Runner** group, assign any of the 25
+   `CampaignStage` resources from `data/campaign/stages/` to `test_stage`.
+3. Run the project (F6/F5). The selected stage starts immediately, regardless
+   of unlock state or saved progress.
+4. Complete its route to reach a replayable test-results panel; use **Restart**
+   to test the same stage again. Clear `test_stage` to restore normal campaign
+   flow.
+
+Test mode skips story cutscenes and does not record stage completion, campaign
+medals, wins, best times, or resume position. Cutscenes can still be previewed
+from the campaign map's replay list.
+
 Cleared stages
 record their best time, clean-wave record, and whether a no-hit run has ever
 been achieved; the campaign map marks each clear as CLEARED, CLEAN, or PERFECT.
