@@ -103,6 +103,7 @@ var _campaign_outro_finished: bool = false
 var _campaign_resume_loaded: bool = false
 var _stage_selected_manually: bool = false
 var _last_zone: int = -1
+var _last_bite_warning_msec: int = -1000
 var _region_environment_tween: Tween
 var _breath_timer: float = 0.0
 var _pending_rebind_action: String = ""
@@ -135,6 +136,7 @@ func _ready() -> void:
 	director.wave_cleared.connect(_on_wave_cleared)
 	director.all_waves_cleared.connect(_on_all_waves_cleared)
 	director.hound_killed.connect(_on_hound_killed)
+	director.bite_telegraph_started.connect(_on_bite_telegraph_started)
 	_setup_input_map()
 	KeyBindings.apply_saved_bindings()
 	hud.refresh_rebind_labels()
@@ -698,6 +700,7 @@ func start_run() -> void:
 	souls_collected = 0
 	clean_waves = 0
 	_wave_hit_taken = false
+	_last_bite_warning_msec = -1000
 	_boss_checkpoint_unlocked = false
 	run_time = 0.0
 	_last_zone = -1
@@ -1619,6 +1622,16 @@ func _refuse_purchase(text: String) -> void:
 	## walk away, collect the difference, and come back.
 	hud.show_message(text, 2.2)
 	audio.play("hit")
+
+
+func _on_bite_telegraph_started() -> void:
+	## Add a restrained sound cue to the existing eye flare and floor ring.
+	## Throttle overlapping hounds so a pack stays legible instead of noisy.
+	var now := Time.get_ticks_msec()
+	if now - _last_bite_warning_msec < 420:
+		return
+	_last_bite_warning_msec = now
+	audio.play("bite_warning")
 
 
 func _on_hound_killed(_hound: Enemy) -> void:

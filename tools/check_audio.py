@@ -45,6 +45,7 @@ REQUIRED_CUES = {
     "the leap": "leap",
     "the Lord arriving": "lord",
     "an altar arming": "arm",
+    "a hound telegraphing its bite": "bite_warning",
     "the boss fight": "lord",          # also a music bed, checked below
     "the corridor": "chase",
     "the start panel": "menu",
@@ -145,7 +146,21 @@ def main() -> int:
                 f"assets/placeholders/audio/{wav.name} is generated but nothing in "
                 f"AudioManager references it - a sound nobody hears")
 
-    # 4. the moments that carry the run
+    # The bite cue must be driven by the actual windup, forwarded through the
+    # director, and rate-limited at the main scene so packs do not become noise.
+    enemy_source = (SCRIPTS / "enemy.gd").read_text()
+    director_source = (SCRIPTS / "wave_director.gd").read_text()
+    main_source = (SCRIPTS / "main.gd").read_text()
+    if "bite_telegraph_started.emit()" not in enemy_source:
+        problems.append("a hound bite windup does not emit its warning cue")
+    if "hound.bite_telegraph_started.connect(_on_bite_telegraph_started)" not in director_source:
+        problems.append("the wave director does not forward hound warning cues")
+    if "director.bite_telegraph_started.connect(_on_bite_telegraph_started)" not in main_source:
+        problems.append("main.gd does not listen for forwarded bite warnings")
+    if "audio.play(\"bite_warning\")" not in main_source or "< 420" not in main_source:
+        problems.append("bite warnings are not played and throttled for pack readability")
+
+    # 5. the moments that carry the run
     for moment, cue in REQUIRED_CUES.items():
         if cue not in sounds and cue not in music:
             problems.append(f"nothing plays for {moment} (expected cue '{cue}')")

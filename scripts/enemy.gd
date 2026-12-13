@@ -13,6 +13,8 @@ extends CharacterBody3D
 
 ## Fired once, when a killing blow lands. main.gd pays a soul for it.
 signal died(hound: Enemy)
+## Raised once at bite wind-up so the warning is audible as well as visible.
+signal bite_telegraph_started
 
 # Centre height of the billboard (174 px * 0.0086 m/px / 2).
 const SPRITE_BASE_Y := 0.75
@@ -308,6 +310,7 @@ func _update_bite(delta: float, dist: float) -> void:
 	# made the catch radius bypass the range test entirely.)
 	if dist <= lunge_range:
 		_windup_left = windup_time
+		bite_telegraph_started.emit()
 
 
 func is_stunned() -> bool:

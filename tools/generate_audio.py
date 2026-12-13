@@ -14,7 +14,7 @@ import struct
 import wave
 
 SAMPLE_RATE = 22050
-OUT_DIR = os.path.join(os.path.dirname(__file__), "..", "assets", "audio")
+OUT_DIR = os.path.join(os.path.dirname(__file__), "..", "assets", "placeholders", "audio")
 
 
 def write_wav(name, samples):
@@ -183,6 +183,12 @@ def main():
     # An altar arming. Quiet, short, and a small step UP - the "you may" before
     # the "you will". It fires when you step in range, so it must not nag.
     write_wav("arm.wav", tone(587.33, 0.09, 0.22, freq_end=659.25))
+
+    # Bite warning: a brief rising rasp that reinforces the hound's existing
+    # eye-flare and ground ring. Keep it short and soft; overlapping warnings
+    # are throttled by main.gd during pack fights.
+    warning = mix(tone(190.0, 0.19, 0.22, freq_end=340.0), noise(0.16, 0.07))
+    write_wav("bite_warning.wav", warning)
 
 
 if __name__ == "__main__":
