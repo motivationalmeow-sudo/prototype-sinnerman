@@ -715,6 +715,7 @@ func start_run() -> void:
 	_reset_shrines()
 
 	_place_portal()
+	level.set_exit_guidance(false)
 	player.reset_player(PLAYER_SPAWN)
 	player.set_legacy_mark(_wins > 0)
 	for child in story_npcs_node.get_children():
@@ -1357,6 +1358,7 @@ func _on_all_waves_cleared() -> void:
 	if state != State.PLAYING:
 		return
 	if campaign_stage != null and not campaign_stage.boss_stage:
+		level.set_exit_guidance(true)
 		hud.show_message("The road onward is clear.", 2.5)
 		portal.open_portal()
 		return
@@ -1423,6 +1425,7 @@ func _on_lord_defeated() -> void:
 	_lord = null
 	hud.set_boss(false)
 	audio.play_music("chase")
+	level.set_exit_guidance(true)
 	portal.open_portal()
 	audio.play("portal")
 	if camera_rig != null:
