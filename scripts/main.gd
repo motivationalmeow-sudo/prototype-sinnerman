@@ -251,33 +251,37 @@ func _start_test_stage() -> void:
 
 
 func _tween_region_environment(zone: int) -> void:
-	## A restrained ambient/fog grade shifts with the architecture, adding a
-	## cinematic regional transition without tinting sprites or gameplay cues.
+	## Shift the grade within each biome without washing out its world identity.
+	## Keep these colors separate from gameplay cues and readable silhouettes.
 	var world_environment := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if world_environment == null or world_environment.environment == null:
 		return
 	var environment := world_environment.environment
-	var ambient: Array[Color] = [
-		Color(0.28, 0.3, 0.36),
-		Color(0.27, 0.32, 0.38),
-		Color(0.34, 0.3, 0.25),
-		Color(0.25, 0.32, 0.32),
+	var world_index := clampi(floori(float(level.route_profile) / 5.0), 0, 4)
+	var world_ambient: Array[Color] = [
+		Color(0.25, 0.36, 0.34), Color(0.28, 0.42, 0.58), Color(0.48, 0.25, 0.15),
+		Color(0.20, 0.42, 0.26), Color(0.23, 0.23, 0.48)
 	]
-	var fog: Array[Color] = [
-		Color(0.045, 0.052, 0.072),
-		Color(0.052, 0.068, 0.09),
-		Color(0.08, 0.062, 0.048),
-		Color(0.04, 0.07, 0.072),
+	var world_fog: Array[Color] = [
+		Color(0.045, 0.074, 0.078), Color(0.055, 0.095, 0.16), Color(0.12, 0.052, 0.026),
+		Color(0.032, 0.09, 0.048), Color(0.038, 0.032, 0.12)
 	]
+	var zone_tint: Color = level.region_color_zone0
+	match zone:
+		1: zone_tint = level.region_color_zone1
+		2: zone_tint = level.region_color_zone2
+		3: zone_tint = level.region_color_zone3
+	var ambient := world_ambient[world_index].lerp(zone_tint, 0.16)
+	var fog := world_fog[world_index].lerp(zone_tint, 0.10)
 	if _region_environment_tween != null and _region_environment_tween.is_running():
 		_region_environment_tween.kill()
 	_region_environment_tween = create_tween()
 	_region_environment_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_region_environment_tween.parallel().tween_property(
-		environment, "ambient_light_color", ambient[zone], 1.25
+		environment, "ambient_light_color", ambient, 1.25
 	)
 	_region_environment_tween.parallel().tween_property(
-		environment, "fog_light_color", fog[zone], 1.25
+		environment, "fog_light_color", fog, 1.25
 	)
 
 
@@ -288,16 +292,26 @@ func _process(delta: float) -> void:
 	var current_zone := level.zone_at(player.global_position.x)
 	if current_zone != _last_zone:
 		_last_zone = current_zone
-		var zone_titles: Array[String] = [
-			"◆  THE BROKEN MARCH", "❄  THE PALE FROST", "✦  THE ASHEN WASTE", "≈  THE DROWNED REACH"
+		var world_index := clampi(floori(float(level.route_profile) / 5.0), 0, 4)
+		var region_names: Array[Array] = [
+			["THE SHATTERED CAUSEWAY", "THE BELL ROAD", "SALT-RUIN SHELF", "THE LAST CROSSING"],
+			["WHITEOUT", "GLASS LAKE", "THE BLUE PASS", "WINTER HOLD"],
+			["CINDER ROAD", "CHARRED ORCHARD", "THE KILN", "SMOKE CROWN"],
+			["ROOTBOUND GATE", "MOSS CATHEDRAL", "THE SUNKEN COURT", "THORNWAY"],
+			["LOW LANTERNS", "THE TRENCH", "BELLGLASS REACH", "THE BLACK CURRENT"]
 		]
-		var zone_tints: Array[Color] = [
-			Color(0.72, 0.82, 0.67),
-			Color(0.56, 0.82, 0.96),
-			Color(0.97, 0.68, 0.4),
-			Color(0.42, 0.82, 0.76)
+		var world_names: Array[String] = [
+			"THE BROKEN MARCH", "THE PALE FROST", "THE ASHEN WASTE",
+			"THE VERDANT RUIN", "THE STARLESS DEEP"
 		]
-		hud.show_region_title(zone_titles[current_zone], zone_tints[current_zone])
+		var world_accents: Array[Color] = [
+			Color(0.72, 0.82, 0.67), Color(0.56, 0.82, 0.96), Color(0.97, 0.68, 0.4),
+			Color(0.53, 0.9, 0.58), Color(0.66, 0.58, 1.0)
+		]
+		hud.show_region_title(
+			"%s · %s" % [world_names[world_index], region_names[world_index][current_zone]],
+			world_accents[world_index]
+		)
 		_tween_region_environment(current_zone)
 	if current_zone == 1 and player.is_on_floor() and absf(player.velocity.x) < 0.15:
 		_breath_timer -= delta
@@ -691,16 +705,31 @@ func _on_cutscene_finished(cutscene_id: StringName, _was_skipped: bool) -> void:
 		_finish_ending()
 
 
-func _campaign_location_label(stage: CampaignStage) -> String:
+func _campaign_world_label(stage: CampaignStage) -> String:
 	if campaign_map.campaign == null:
-		return stage.title
+		return "CAMPAIGN STAGE"
 	for world_index in campaign_map.campaign.worlds.size():
 		var world: WorldDefinition = campaign_map.campaign.worlds[world_index]
-		for stage_index in world.stages.size():
-			if world.stages[stage_index] == stage:
-				var stage_kind := "BOSS" if stage.boss_stage else "STAGE %02d" % (stage_index + 1)
-				return "WORLD %02d · %s  /  %s · %s" % [world_index + 1, world.display_name.to_upper(), stage_kind, stage.title]
-	return stage.title
+		if stage in world.stages:
+			return "WORLD %02d · %s" % [world_index + 1, world.display_name.to_upper()]
+	return "CAMPAIGN STAGE"
+
+
+func _campaign_mechanic_hint(stage: CampaignStage) -> String:
+	if campaign_map.campaign == null:
+		return ""
+	var hints: Array[String] = [
+		"WATCH THE SWINGING RELIQUARIES · Dash through the clear rhythm",
+		"SLICK ICE · Keep moving to carry momentum across the frozen floor",
+		"EMBER VENTS · Read the warning glow before crossing",
+		"WARNING THORNS · Cross when the growth retracts",
+		"TIDAL SURGES · Move during the lull between waves",
+	]
+	for world_index in campaign_map.campaign.worlds.size():
+		var world: WorldDefinition = campaign_map.campaign.worlds[world_index]
+		if stage in world.stages:
+			return hints[world_index]
+	return ""
 
 
 func start_run() -> void:
@@ -794,7 +823,13 @@ func start_run() -> void:
 	if HUD.story_assist:
 		run_label += " · Story assist"
 	if campaign_stage != null:
-		run_label = "%s · %s" % [_campaign_location_label(campaign_stage), run_label]
+		var world_label := _campaign_world_label(campaign_stage)
+		run_label = "%s · %s · %s" % [world_label, campaign_stage.title, run_label]
+		hud.show_chapter_title(
+			world_label,
+			("BOSS · " if campaign_stage.boss_stage else "") + campaign_stage.title,
+			_campaign_mechanic_hint(campaign_stage)
+		)
 	hud.show_message(
 		run_label + " · " + dialogue_catalog.text("run.start", "The sea remembers."), 3.0
 	)
