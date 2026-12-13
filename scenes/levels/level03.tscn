@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/level.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/worlds/brokenmarch_features.tscn" id="world"]
 
 [node name="Level03" instance=ExtResource("1")]
 route_profile = 2
@@ -10,3 +11,5 @@ region_color_zone0 = Color(0.25, 0.33, 0.33, 1.0)
 region_color_zone1 = Color(0.30, 0.43, 0.52, 1.0)
 region_color_zone2 = Color(0.45, 0.34, 0.27, 1.0)
 region_color_zone3 = Color(0.24, 0.40, 0.42, 1.0)
+
+[node name="WorldFeatures" parent="." instance=ExtResource("world")]

@@ -90,7 +90,10 @@ environmental dressing, plus signature traversal mechanics: Broken March's
 pendulums, Pale Frost's slick ice, Ashen Waste's timed ember vents, Verdant
 Ruin's warning thorns, and Starless Deep's tidal surges. Route silhouettes and
 traversal rhythms differ stage to stage; stone causeways keep the routes joined.
-World/biome/stage and visual-novel beat Resources are edited in Godot's Inspector.
+Every numbered level scene instances an editable world set-piece scene under
+`scenes/worlds/` (for example, frost crystals or drowned beacon rings), while
+its own floor route remains in `scenes/levels/levelNN.tscn`. World/biome/stage
+and visual-novel beat Resources are edited in Godot's Inspector.
 
 ### Test any campaign stage directly in Godot
 

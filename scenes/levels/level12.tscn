@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/level.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/worlds/ashenwaste_features.tscn" id="world"]
 
 [node name="Level12" instance=ExtResource("1")]
 route_profile = 11
@@ -12,3 +13,5 @@ region_color_zone2 = Color(0.568, 0.308, 0.238, 1.0)
 region_color_zone3 = Color(0.422, 0.302, 0.272, 1.0)
 show_ground_scatter = true
 show_facade_accents = true
+
+[node name="WorldFeatures" parent="." instance=ExtResource("world")]
