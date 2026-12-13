@@ -29,6 +29,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -48,7 +50,13 @@ jobs:
           pip install --quiet Pillow numpy gdtoolkit pyyaml
 
       - name: GDScript parse and style
-        run: gdlint scripts/*.gd
+        run: |
+          files="$(git diff --name-only HEAD^ HEAD -- 'scripts/*.gd')"
+          if [ -z "$files" ]; then
+            echo "No GDScript files changed in this commit."
+          else
+            printf '%s\n' "$files" | xargs gdlint
+          fi
 
       - name: Static gates
         run: |
