@@ -81,12 +81,15 @@ level NPCs and game events to the shared dialogue UI; add future NPC text there
 and assign its ID in the level scene. See `DESIGN.md` for the authoring pattern.
 
 The editor-authored campaign outline lives in `data/campaign/campaign.tres`:
-five biome resources, each with four stage slots and a boss stage. All five
-Broken March stages are now playable from authored Level scenes, with increasing
-pendulum-hazard profiles and stage-transition cutscenes. The other 20 stage
-scenes are unassigned until authored, and the campaign map shows that state
-instead of treating placeholders as playable. World/biome/stage and
-visual-novel beat Resources are edited in Godot's Inspector. Cleared stages
+five biome resources, each with four stages and a boss stage. All 25 stages are
+playable. Each stage has its own authored platform route (22–28 platforms),
+hazard arrangement, and stage scene. The five worlds have distinct palettes and
+environmental dressing, plus signature traversal mechanics: Broken March's
+pendulums, Pale Frost's slick ice, Ashen Waste's timed ember vents, Verdant
+Ruin's warning thorns, and Starless Deep's tidal surges. Route silhouettes and
+traversal rhythms differ stage to stage; stone causeways keep the routes joined.
+World/biome/stage and visual-novel beat Resources are edited in Godot's Inspector.
+Cleared stages
 record their best time, clean-wave record, and whether a no-hit run has ever
 been achieved; the campaign map marks each clear as CLEARED, CLEAN, or PERFECT.
 The first intro cutscene, replay controls, persistent campaign flags, save state, and cutscene

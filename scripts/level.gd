@@ -1,18 +1,11 @@
 class_name Level
 extends Node3D
-## The deterministic twelve-screen side-scrolling route.
+## The deterministic twelve-screen side-scrolling level runtime.
 ##
-## The layout lives in scenes/level.tscn as real nodes: one Block per floor,
-## Marker3D per soul spot, MeshInstance3D per shard. Open the scene and you can
-## see the jumps and drag a ledge.
-##
-## The authored route lives in scenes/level.tscn as real floor nodes and markers.
-## This script reads those into a cache for questions such as "what is the ground
-## height at x?" and builds deterministic supplementary bridges and non-colliding
-## environmental dressing. The authored jumps never vary between runs.
-##
-## Consistent spacing and recognizable landmarks let players learn the route;
-## hounds and souls are the main run-to-run variations.
+## Each campaign scene authors a complete platform route in route_layout_json.
+## This script materializes it as real Block nodes, aligns floor-attached markers
+## and actors, then builds connected causeways and regional environmental dressing.
+## Every stage's route is bespoke but stays fixed between runs.
 ##
 ## Coordinates: X runs along the corridor (left to right), Y is up, Z is depth.
 ## The play plane is Z = 0 and the camera looks from +Z, so the player sees the
@@ -56,8 +49,7 @@ const FLOOR_Z: float = 0.45
 ## camera, so this clearance is positive. check_visibility.py measures the boots
 ## against the wall, the near edge and the far edge, and fails on any of them.
 const ACTOR_CLEARANCE_Z: float = 0.1403
-const PLAY_Z: float = FLOOR_Z + VISUAL_OFFSET_Z + SLAB_SIZE_Z * 0.5 \
-		+ ACTOR_CLEARANCE_Z
+const PLAY_Z: float = FLOOR_Z + VISUAL_OFFSET_Z + SLAB_SIZE_Z * 0.5 + ACTOR_CLEARANCE_Z
 ## A screen is 14 m wide. This is a DESIGN grid - where zones begin and end and
 ## which screen a marker belongs to - not a measurement of the frame. It was 14
 ## because that was the frame at 26 deg; the lens is 29.6 deg now and shows
@@ -88,6 +80,7 @@ const SLAB_DEPTH: float = 1.2
 ## scenes/pickup.tscn; tools/check_lighting.py fails if the two drift apart.
 const HALO_RANGE: float = 2.8
 const HALO_LIFT: float = 0.8
+const BlockScene: PackedScene = preload("res://scenes/block.tscn")
 const INTERACTIVE_PROP_SCRIPT := preload("res://scripts/interactive_prop.gd")
 const AMBIENT_MOTE_SCRIPT := preload("res://scripts/ambient_mote.gd")
 const GUIDE_LIGHT_SCRIPT := preload("res://scripts/guide_light.gd")
@@ -95,6 +88,7 @@ const STORY_REMNANT_SCRIPT := preload("res://scripts/story_remnant.gd")
 const BANNER_SWAY_SCRIPT := preload("res://scripts/banner_sway.gd")
 const FOG_BANK_SCRIPT := preload("res://scripts/fog_bank.gd")
 const SWING_HAZARD_SCRIPT := preload("res://scripts/swing_hazard.gd")
+const REGIONAL_HAZARD_SCRIPT := preload("res://scripts/regional_hazard.gd")
 const REGION_STONE_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/placeholders/textures/stone_hero.png"),
 	preload("res://assets/placeholders/textures/stone_frost.png"),
@@ -109,6 +103,14 @@ const FALL_Y: float = -1.25
 ## Stage variants override this array to change hazard rhythm without copying
 ## the full corridor scene or changing its tested jump geometry.
 @export var arena_hazard_positions: Array[Vector2] = [Vector2(43.0, 1.05)]
+## Stable 0..24 campaign index. Nonzero profiles reshape minor stepping stones
+## so each stage has its own skyline while the connected causeways preserve a
+## safe, continuous route.
+@export_range(0, 24, 1) var route_profile: int = 0
+## Explicit JSON platform descriptors: [centre X, top Y, width]. Each stage
+## scene owns a complete route instead of inheriting the generic floor plan.
+@export_multiline var route_layout_json: String = ""
+var route_platforms: Array[Vector3] = []
 
 ## Optional dressing layers stay exposed for per-stage art direction. The default
 ## keeps the route legible: authored landmarks and structural thresholds remain,
@@ -138,8 +140,9 @@ var heart_spots: Array[Vector3] = []
 var _spans: Array[Dictionary] = []
 
 
-
 func _ready() -> void:
+	_load_route_layout()
+	_apply_route_profile()
 	_read_solids()
 	_prune_floating_debris()
 	_read_spots()
@@ -166,6 +169,7 @@ func _ready() -> void:
 	_build_gap_water()
 	_build_jump_telegraphs()
 	_build_arena_hazard()
+	_build_world_mechanics()
 
 
 func _detail_placed_landmarks() -> void:
@@ -190,7 +194,12 @@ func _detail_placed_landmarks() -> void:
 	rune_material.emission_enabled = true
 	rune_material.emission = Color(0.045, 0.2, 0.48)
 	rune_material.emission_energy_multiplier = 0.5
-	var zone_trims: Array[Color] = [Color(0.34, 0.42, 0.37), Color(0.38, 0.52, 0.58), Color(0.55, 0.42, 0.3), Color(0.32, 0.48, 0.45)]
+	var zone_trims: Array[Color] = [
+		Color(0.34, 0.42, 0.37),
+		Color(0.38, 0.52, 0.58),
+		Color(0.55, 0.42, 0.3),
+		Color(0.32, 0.48, 0.45)
+	]
 	for child in landmarks.get_children():
 		var pillar := child as MeshInstance3D
 		if pillar == null:
@@ -219,14 +228,28 @@ func _detail_placed_landmarks() -> void:
 		var front_z := center.z + depth * 0.5 + 0.035
 		var cap := BoxMesh.new()
 		cap.size = Vector3(width + 0.16, 0.12, depth + 0.14)
-		_add_landmark_detail(landmarks, cap, masonry_trim, Vector3(center.x, center.y + height * 0.5 + 0.025, center.z))
+		_add_landmark_detail(
+			landmarks,
+			cap,
+			masonry_trim,
+			Vector3(center.x, center.y + height * 0.5 + 0.025, center.z)
+		)
 		if height >= 4.0:
 			for crenel_index in 2:
 				var crenel := BoxMesh.new()
 				var crenel_width := minf(0.26, width * 0.22)
 				crenel.size = Vector3(crenel_width, 0.2 + float(crenel_index) * 0.06, depth * 0.74)
 				var offset := -1.0 if crenel_index == 0 else 1.0
-				_add_landmark_detail(landmarks, crenel, seam_material, Vector3(center.x + offset * width * 0.27, center.y + height * 0.5 + 0.16 + float(crenel_index) * 0.03, center.z))
+				_add_landmark_detail(
+					landmarks,
+					crenel,
+					seam_material,
+					Vector3(
+						center.x + offset * width * 0.27,
+						center.y + height * 0.5 + 0.16 + float(crenel_index) * 0.03,
+						center.z
+					)
+				)
 			# Alternate crowns lose a few chunks of stone, giving the skyline a
 			# broken profile instead of repeating a clean flat cap.
 			if int(round(absf(center.x))) % 2 == 0:
@@ -241,58 +264,106 @@ func _detail_placed_landmarks() -> void:
 					var chip_piece := MeshInstance3D.new()
 					chip_piece.mesh = chip
 					chip_piece.material_override = seam_material
-					chip_piece.position = Vector3(center.x + chip_side * width * 0.34, center.y + height * 0.5 + 0.11, center.z + chip_side * depth * 0.12)
+					chip_piece.position = Vector3(
+						center.x + chip_side * width * 0.34,
+						center.y + height * 0.5 + 0.11,
+						center.z + chip_side * depth * 0.12
+					)
 					chip_piece.rotation.z = chip_side * 0.24
 					chip_piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					landmarks.add_child(chip_piece)
 		var plinth := BoxMesh.new()
 		plinth.size = Vector3(width + 0.22, 0.18, depth + 0.18)
-		_add_landmark_detail(landmarks, plinth, seam_material, Vector3(center.x, center.y - height * 0.5 + 0.09, center.z))
+		_add_landmark_detail(
+			landmarks,
+			plinth,
+			seam_material,
+			Vector3(center.x, center.y - height * 0.5 + 0.09, center.z)
+		)
 		# A narrow recessed lancet window makes the mass read as a tower rather
 		# than a blank cuboid. Its sill, side jambs, and lintel are separate stone.
 		var window_y := center.y + minf(height * 0.16, 0.82)
 		var window := BoxMesh.new()
 		window.size = Vector3(minf(width * 0.16, 0.22), minf(height * 0.19, 0.68), 0.024)
-		_add_landmark_detail(landmarks, window, seam_material, Vector3(center.x, window_y, front_z + 0.016))
+		_add_landmark_detail(
+			landmarks, window, seam_material, Vector3(center.x, window_y, front_z + 0.016)
+		)
 		var jamb_width := 0.035
 		for side in [-1.0, 1.0]:
 			var jamb := BoxMesh.new()
 			jamb.size = Vector3(jamb_width, window.size.y + 0.08, 0.04)
-			_add_landmark_detail(landmarks, jamb, masonry_trim, Vector3(center.x + side * (window.size.x * 0.5 + jamb_width * 0.5), window_y, front_z + 0.026))
+			_add_landmark_detail(
+				landmarks,
+				jamb,
+				masonry_trim,
+				Vector3(
+					center.x + side * (window.size.x * 0.5 + jamb_width * 0.5),
+					window_y,
+					front_z + 0.026
+				)
+			)
 		var sill := BoxMesh.new()
 		sill.size = Vector3(window.size.x + 0.13, 0.045, 0.07)
-		_add_landmark_detail(landmarks, sill, masonry_trim, Vector3(center.x, window_y - window.size.y * 0.5 - 0.035, front_z + 0.03))
+		_add_landmark_detail(
+			landmarks,
+			sill,
+			masonry_trim,
+			Vector3(center.x, window_y - window.size.y * 0.5 - 0.035, front_z + 0.03)
+		)
 		var lintel := BoxMesh.new()
 		lintel.size = Vector3(window.size.x + 0.13, 0.045, 0.07)
-		_add_landmark_detail(landmarks, lintel, masonry_trim, Vector3(center.x, window_y + window.size.y * 0.5 + 0.035, front_z + 0.03))
+		_add_landmark_detail(
+			landmarks,
+			lintel,
+			masonry_trim,
+			Vector3(center.x, window_y + window.size.y * 0.5 + 0.035, front_z + 0.03)
+		)
 		var window_glow := BoxMesh.new()
 		window_glow.size = Vector3(0.025, window.size.y * 0.56, 0.03)
-		_add_landmark_detail(landmarks, window_glow, masonry_rune, Vector3(center.x, window_y, front_z + 0.035))
+		_add_landmark_detail(
+			landmarks, window_glow, masonry_rune, Vector3(center.x, window_y, front_z + 0.035)
+		)
 		for band_y in [center.y - height * 0.34, center.y + height * 0.32]:
 			var band := BoxMesh.new()
 			band.size = Vector3(width * 0.82, 0.055, 0.035)
 			_add_landmark_detail(landmarks, band, seam_material, Vector3(center.x, band_y, front_z))
 			var inlay := BoxMesh.new()
 			inlay.size = Vector3(width * 0.78, 0.022, 0.045)
-			_add_landmark_detail(landmarks, inlay, masonry_trim, Vector3(center.x, band_y + 0.045, front_z + 0.008))
+			_add_landmark_detail(
+				landmarks, inlay, masonry_trim, Vector3(center.x, band_y + 0.045, front_z + 0.008)
+			)
 		# A paired vertical groove and one cyan rune slit add scale and purpose
 		# to each tower, visible even against the very dark night palette.
 		for side in [-1.0, 1.0]:
 			var groove := BoxMesh.new()
 			groove.size = Vector3(0.032, minf(height * 0.58, 3.2), 0.026)
-			_add_landmark_detail(landmarks, groove, seam_material, Vector3(center.x + side * width * 0.28, center.y, front_z + 0.008))
+			_add_landmark_detail(
+				landmarks,
+				groove,
+				seam_material,
+				Vector3(center.x + side * width * 0.28, center.y, front_z + 0.008)
+			)
 		var rune := BoxMesh.new()
 		rune.size = Vector3(0.045, minf(height * 0.26, 0.82), 0.035)
-		_add_landmark_detail(landmarks, rune, masonry_rune, Vector3(center.x, center.y + 0.04, front_z + 0.018))
+		_add_landmark_detail(
+			landmarks, rune, masonry_rune, Vector3(center.x, center.y + 0.04, front_z + 0.018)
+		)
 		# Projecting, offset stone bosses break up the remaining broad face into
 		# believable masonry courses. Each tower gets a slightly different rhythm.
 		var course_count := int(clampf(floor(height / 1.35), 2.0, 5.0))
 		for course_index in course_count:
 			var side := -1.0 if (course_index + int(absf(center.x) * 0.1)) % 2 == 0 else 1.0
 			var boss := BoxMesh.new()
-			boss.size = Vector3(minf(0.24, width * 0.19), 0.12 + float(course_index % 2) * 0.04, 0.075)
+			boss.size = Vector3(
+				minf(0.24, width * 0.19), 0.12 + float(course_index % 2) * 0.04, 0.075
+			)
 			var boss_y := center.y - height * 0.31 + float(course_index) * height * 0.145
-			_add_landmark_detail(landmarks, boss, masonry_trim, Vector3(center.x + side * width * 0.34, boss_y, front_z + 0.045))
+			_add_landmark_detail(
+				landmarks,
+				boss,
+				masonry_trim,
+				Vector3(center.x + side * width * 0.34, boss_y, front_z + 0.045)
+			)
 		# A pair of broken diagonal scars suggests age without painting a noisy
 		# texture over the silhouette or adding any collision geometry.
 		for scar_index in 2:
@@ -302,13 +373,19 @@ func _detail_placed_landmarks() -> void:
 			var scar_piece := MeshInstance3D.new()
 			scar_piece.mesh = scar
 			scar_piece.material_override = seam_material
-			scar_piece.position = Vector3(center.x + scar_side * width * 0.32, center.y - height * 0.22 + float(scar_index) * 0.38, front_z + 0.012)
+			scar_piece.position = Vector3(
+				center.x + scar_side * width * 0.32,
+				center.y - height * 0.22 + float(scar_index) * 0.38,
+				front_z + 0.012
+			)
 			scar_piece.rotation.z = scar_side * 0.28
 			scar_piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			landmarks.add_child(scar_piece)
 
 
-func _add_landmark_detail(parent: Node3D, mesh: PrimitiveMesh, material: Material, at: Vector3) -> void:
+func _add_landmark_detail(
+	parent: Node3D, mesh: PrimitiveMesh, material: Material, at: Vector3
+) -> void:
 	var detail := MeshInstance3D.new()
 	detail.mesh = mesh
 	detail.material_override = material
@@ -321,8 +398,10 @@ func _region_color(zone: int, lightness: float = 0.0) -> Color:
 	## All region-coded dressing shares one editable hue per zone. Detail layers
 	## derive lighter or darker values rather than drifting into new palettes.
 	var palette: Array[Color] = [
-		region_color_zone0, region_color_zone1,
-		region_color_zone2, region_color_zone3,
+		region_color_zone0,
+		region_color_zone1,
+		region_color_zone2,
+		region_color_zone3,
 	]
 	var base := palette[clampi(zone, 0, 3)]
 	return base.lightened(lightness) if lightness >= 0.0 else base.darkened(-lightness)
@@ -340,10 +419,12 @@ func _build_start_threshold() -> void:
 	var post_mesh := _pillar_mesh(0.3, 3.3)
 	_add_region_piece(threshold, post_mesh, stone, Vector3(-1.75, 1.65, 0.0))
 	_add_region_piece(threshold, post_mesh, stone, Vector3(1.75, 1.65, 0.0))
-	_add_region_piece(threshold, _beam_mesh(3.9, 0.28),
-		stone.darkened(0.08), Vector3(-0.12, 3.18, 0.0), -0.035)
-	_add_region_piece(threshold, _beam_mesh(0.72, 0.22),
-		stone.lightened(0.06), Vector3(1.72, 3.08, 0.02), 0.24)
+	_add_region_piece(
+		threshold, _beam_mesh(3.9, 0.28), stone.darkened(0.08), Vector3(-0.12, 3.18, 0.0), -0.035
+	)
+	_add_region_piece(
+		threshold, _beam_mesh(0.72, 0.22), stone.lightened(0.06), Vector3(1.72, 3.08, 0.02), 0.24
+	)
 
 
 func _build_region_landmarks() -> void:
@@ -361,35 +442,89 @@ func _build_region_landmarks() -> void:
 		match zone:
 			0:
 				_add_region_piece(landmark, _pillar_mesh(0.5, 4.4), primary, Vector3(-1.6, 2.2, 0))
-				_add_region_piece(landmark, _pillar_mesh(0.42, 3.2), primary.lightened(0.12), Vector3(1.5, 1.6, 0))
-				_add_region_piece(landmark, _beam_mesh(3.4, 0.34), primary.darkened(0.08), Vector3(-0.05, 4.1, 0))
+				_add_region_piece(
+					landmark, _pillar_mesh(0.42, 3.2), primary.lightened(0.12), Vector3(1.5, 1.6, 0)
+				)
+				_add_region_piece(
+					landmark, _beam_mesh(3.4, 0.34), primary.darkened(0.08), Vector3(-0.05, 4.1, 0)
+				)
 			1:
 				for i in 3:
 					var h := 2.8 + float((i * 2) % 3) * 0.85
-					_add_region_piece(landmark, _crystal_mesh(0.52, h), primary.lightened(float(i) * 0.08), Vector3(float(i - 1) * 0.9, h * 0.5, 0))
+					_add_region_piece(
+						landmark,
+						_crystal_mesh(0.52, h),
+						primary.lightened(float(i) * 0.08),
+						Vector3(float(i - 1) * 0.9, h * 0.5, 0)
+					)
 			2:
 				# Keep the desert gateway as a secondary skyline accent: shorter,
 				# slightly irregular supports leave the shrine and player dominant.
 				_add_region_piece(landmark, _pillar_mesh(0.52, 3.8), primary, Vector3(-1.0, 1.9, 0))
-				_add_region_piece(landmark, _pillar_mesh(0.46, 3.05), primary.lightened(0.08), Vector3(1.15, 1.52, 0))
-				_add_region_piece(landmark, _beam_mesh(2.45, 0.34), primary.darkened(0.12), Vector3(0.05, 3.62, 0), -0.045)
+				_add_region_piece(
+					landmark,
+					_pillar_mesh(0.46, 3.05),
+					primary.lightened(0.08),
+					Vector3(1.15, 1.52, 0)
+				)
+				_add_region_piece(
+					landmark,
+					_beam_mesh(2.45, 0.34),
+					primary.darkened(0.12),
+					Vector3(0.05, 3.62, 0),
+					-0.045
+				)
 			3:
 				_add_region_piece(landmark, _pillar_mesh(0.34, 4.6), primary, Vector3(-1.2, 2.3, 0))
 				_add_region_piece(landmark, _pillar_mesh(0.34, 4.6), primary, Vector3(1.2, 2.3, 0))
 				# Broad battered feet and narrow impost blocks make the opening
 				# read as a supported stone arch, not two freestanding cylinders.
 				for side in [-1.0, 1.0]:
-					_add_region_piece(landmark, _beam_mesh(0.88, 0.3), primary.darkened(0.16), Vector3(side * 1.2, 0.16, 0.02))
-					_add_region_piece(landmark, _beam_mesh(0.7, 0.18), primary.lightened(0.08), Vector3(side * 1.2, 4.44, 0.015))
+					_add_region_piece(
+						landmark,
+						_beam_mesh(0.88, 0.3),
+						primary.darkened(0.16),
+						Vector3(side * 1.2, 0.16, 0.02)
+					)
+					_add_region_piece(
+						landmark,
+						_beam_mesh(0.7, 0.18),
+						primary.lightened(0.08),
+						Vector3(side * 1.2, 4.44, 0.015)
+					)
 				# A broken pointed crown replaces the single flat lintel: the two
 				# sloped stones meet at a chipped keystone, giving the drowned arch
 				# a silhouette that reads as architecture rather than a blue box.
-				_add_region_piece(landmark, _beam_mesh(1.72, 0.24), primary.lightened(0.12), Vector3(-0.62, 4.68, 0), 0.28)
-				_add_region_piece(landmark, _beam_mesh(1.72, 0.24), primary.lightened(0.12), Vector3(0.62, 4.68, 0), -0.28)
-				_add_region_piece(landmark, _beam_mesh(0.34, 0.34), primary.lightened(0.2), Vector3(0.0, 4.91, 0.02), PI * 0.25)
+				_add_region_piece(
+					landmark,
+					_beam_mesh(1.72, 0.24),
+					primary.lightened(0.12),
+					Vector3(-0.62, 4.68, 0),
+					0.28
+				)
+				_add_region_piece(
+					landmark,
+					_beam_mesh(1.72, 0.24),
+					primary.lightened(0.12),
+					Vector3(0.62, 4.68, 0),
+					-0.28
+				)
+				_add_region_piece(
+					landmark,
+					_beam_mesh(0.34, 0.34),
+					primary.lightened(0.2),
+					Vector3(0.0, 4.91, 0.02),
+					PI * 0.25
+				)
 				# A narrow dark split on one crown stone breaks the otherwise
 				# too-perfect symmetry of the restored-looking peak.
-				_add_region_piece(landmark, _beam_mesh(0.28, 0.035), primary.darkened(0.38), Vector3(0.67, 4.82, 0.27), -0.28)
+				_add_region_piece(
+					landmark,
+					_beam_mesh(0.28, 0.035),
+					primary.darkened(0.38),
+					Vector3(0.67, 4.82, 0.27),
+					-0.28
+				)
 		if show_landmark_story_details:
 			_build_landmark_vignette(landmark, zone, primary)
 			if zone == 0 or zone == 2:
@@ -417,7 +552,9 @@ func _build_landmark_vignette(parent: Node3D, zone: int, tint: Color) -> void:
 				pier.bottom_radius = 0.29
 				pier.height = 2.7 if side < 0.0 else 2.1
 				pier.radial_segments = 7
-				_add_landmark_detail(parent, pier, stone, Vector3(-4.2 + side * 1.05, pier.height * 0.5, -0.45))
+				_add_landmark_detail(
+					parent, pier, stone, Vector3(-4.2 + side * 1.05, pier.height * 0.5, -0.45)
+				)
 			var span := BoxMesh.new()
 			span.size = Vector3(2.05, 0.25, 0.34)
 			_add_landmark_detail(parent, span, stone, Vector3(-4.15, 2.55, -0.45))
@@ -610,8 +747,9 @@ func _build_hanging_banner(parent: Node3D, tint: Color, zone: int) -> void:
 		torn_mesh.size = Vector3(strip_width, strip_height, 0.012)
 		torn_strip.mesh = torn_mesh
 		torn_strip.material_override = fray_material
-		torn_strip.position = Vector3(-0.25 + float(fray_index) * 0.25,
-			-0.41 - strip_height * 0.42, 0.026)
+		torn_strip.position = Vector3(
+			-0.25 + float(fray_index) * 0.25, -0.41 - strip_height * 0.42, 0.026
+		)
 		torn_strip.rotation.z = [-0.12, 0.08, -0.16][fray_index]
 		cloth.add_child(torn_strip)
 	for stripe_index in 2:
@@ -702,14 +840,26 @@ func _build_platform_masonry() -> void:
 		var top := float(span["top"])
 		var center_z := 0.45 + SLAB_SIZE_Z * 0.5 + 0.022
 		# A thin worn cap and darker footing give the platform a built-stone edge.
-		_add_facade_piece(band_material, Vector3((x0 + x1) * 0.5, top - 0.055, center_z), Vector3(width, 0.065, 0.035))
-		_add_facade_piece(joint_material, Vector3((x0 + x1) * 0.5, top - 1.11, center_z), Vector3(width, 0.045, 0.035))
+		_add_facade_piece(
+			band_material,
+			Vector3((x0 + x1) * 0.5, top - 0.055, center_z),
+			Vector3(width, 0.065, 0.035)
+		)
+		_add_facade_piece(
+			joint_material,
+			Vector3((x0 + x1) * 0.5, top - 1.11, center_z),
+			Vector3(width, 0.045, 0.035)
+		)
 		# Vertical joints divide long faces into large masonry blocks, avoiding
 		# tiny noisy lines on narrow stepping stones.
 		var joint_count := int(floor(width / facade_joint_spacing))
 		for joint_index in range(1, joint_count):
 			var x := x0 + width * float(joint_index) / float(joint_count)
-			_add_facade_piece(joint_material, Vector3(x, top - 0.59, center_z + 0.002), Vector3(0.045, 1.04, 0.038))
+			_add_facade_piece(
+				joint_material,
+				Vector3(x, top - 0.59, center_z + 0.002),
+				Vector3(0.045, 1.04, 0.038)
+			)
 		# Optional facade accents add a richer masonry pass. Off by default so
 		# the continuous wall reads as one calm foundation beneath the route.
 		if show_facade_accents and width > 7.0:
@@ -733,7 +883,9 @@ func _build_platform_masonry() -> void:
 				chip.mesh = chip_mesh
 				chip.material_override = joint_material
 				var side := -1.0 if chip_index == 0 else 1.0
-				chip.position = Vector3((x0 + x1) * 0.5 + side * (width * 0.5 - 0.24), top - 0.2, center_z + 0.028)
+				chip.position = Vector3(
+					(x0 + x1) * 0.5 + side * (width * 0.5 - 0.24), top - 0.2, center_z + 0.028
+				)
 				chip.rotation.z = side * 0.42
 				chip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				add_child(chip)
@@ -746,17 +898,27 @@ func _build_platform_masonry() -> void:
 					face_stone.name = "RaisedMasonryCourse"
 					var face_mesh := BoxMesh.new()
 					var width_factor := 0.9 if (block_index + course_index) % 2 == 0 else 1.08
-					var block_width := minf(1.05, width / float(blocks_in_course) * 0.62) * width_factor
+					var block_width := (
+						minf(1.05, width / float(blocks_in_course) * 0.62) * width_factor
+					)
 					face_mesh.size = Vector3(block_width, 0.16, 0.045)
 					face_stone.mesh = face_mesh
 					var platform_zone := zone_at((x0 + x1) * 0.5)
-					face_stone.material_override = band_material if (block_index + course_index) % 2 == 0 else raised_stone_materials[platform_zone]
+					face_stone.material_override = (
+						band_material
+						if (block_index + course_index) % 2 == 0
+						else raised_stone_materials[platform_zone]
+					)
 					var fraction := (float(block_index) + 0.5) / float(blocks_in_course)
 					if course_index == 1:
 						fraction += 0.025
 					var course_y := top - (0.68 if course_index == 0 else 0.88)
-					face_stone.position = Vector3(lerpf(x0, x1, fraction), course_y, center_z + 0.04)
-					face_stone.rotation.z = -0.018 if (block_index + course_index) % 2 == 0 else 0.018
+					face_stone.position = Vector3(
+						lerpf(x0, x1, fraction), course_y, center_z + 0.04
+					)
+					face_stone.rotation.z = (
+						-0.018 if (block_index + course_index) % 2 == 0 else 0.018
+					)
 					face_stone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					add_child(face_stone)
 
@@ -803,7 +965,9 @@ func _build_region_ground_detail() -> void:
 			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mark.material_override = material
 			var fraction := 0.28 if mark_index == 0 else 0.73
-			mark.position = Vector3(lerpf(x0, x1, fraction), top + 0.014, 0.24 if mark_index == 0 else 0.68)
+			mark.position = Vector3(
+				lerpf(x0, x1, fraction), top + 0.014, 0.24 if mark_index == 0 else 0.68
+			)
 			mark.rotation.y = float(zone * 3 + mark_index) * 0.42
 			add_child(mark)
 		# A pair of hairline fractures adds wear without making the surface
@@ -817,7 +981,11 @@ func _build_region_ground_detail() -> void:
 			crack_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			crack_material.albedo_color = Color(0.045, 0.065, 0.085, 1.0)
 			crack.material_override = crack_material
-			crack.position = Vector3(x0 + (x1 - x0) * (0.46 + 0.025 * crack_index), top + 0.024, 0.43 + 0.08 * crack_index)
+			crack.position = Vector3(
+				x0 + (x1 - x0) * (0.46 + 0.025 * crack_index),
+				top + 0.024,
+				0.43 + 0.08 * crack_index
+			)
 			crack.rotation.y = 0.18 * (zone + crack_index + 1)
 			add_child(crack)
 
@@ -863,7 +1031,9 @@ func _build_arena_runes() -> void:
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.emission_enabled = true
 	material.emission = Color(0.025, 0.09, 0.14)
-	var arena_tints: Array[Color] = [Color(0.26, 0.56, 0.82), Color(0.33, 0.68, 0.78), Color(0.78, 0.43, 0.22)]
+	var arena_tints: Array[Color] = [
+		Color(0.26, 0.56, 0.82), Color(0.33, 0.68, 0.78), Color(0.78, 0.43, 0.22)
+	]
 	for arena_index in 3:
 		var arena_material := material.duplicate() as StandardMaterial3D
 		arena_material.albedo_color = Color(arena_tints[arena_index], 0.38)
@@ -889,8 +1059,11 @@ func _build_arena_runes() -> void:
 			rune.mesh = mark
 			rune.material_override = arena_material
 			var angle := TAU * float(rune_index) / float(mark_count)
-			rune.position = Vector3(x + cos(angle) * (ring_radius - 0.24),
-				ground_height_at(x) + 0.032, 0.45 + sin(angle) * 0.8)
+			rune.position = Vector3(
+				x + cos(angle) * (ring_radius - 0.24),
+				ground_height_at(x) + 0.032,
+				0.45 + sin(angle) * 0.8
+			)
 			rune.rotation.y = angle
 			add_child(rune)
 
@@ -934,10 +1107,30 @@ func _build_story_remnants() -> void:
 		remnant.set_script(STORY_REMNANT_SCRIPT)
 		remnant.name = "RoadsideOffering_%d" % zone
 		remnant.position = Vector3(x, float(selected["top"]) + 0.025, 0.32)
-		_remnant_box(remnant, Vector3(0.58, 0.035, 0.055), Vector3(0.03, 0.035, 0.0), metal_tint, 0.08)
-		_remnant_box(remnant, Vector3(0.22, 0.055, 0.07), Vector3(-0.38, 0.025, 0.0), Color(0.25, 0.16, 0.11), 0.0)
-		_remnant_box(remnant, Vector3(0.07, 0.19, 0.08), Vector3(-0.25, 0.035, 0.0), metal_tint.lightened(0.16), 0.0)
-		_remnant_box(remnant, Vector3(0.21, 0.028, 0.05), Vector3(0.52, 0.025, 0.02), metal_tint.darkened(0.24), -0.12)
+		_remnant_box(
+			remnant, Vector3(0.58, 0.035, 0.055), Vector3(0.03, 0.035, 0.0), metal_tint, 0.08
+		)
+		_remnant_box(
+			remnant,
+			Vector3(0.22, 0.055, 0.07),
+			Vector3(-0.38, 0.025, 0.0),
+			Color(0.25, 0.16, 0.11),
+			0.0
+		)
+		_remnant_box(
+			remnant,
+			Vector3(0.07, 0.19, 0.08),
+			Vector3(-0.25, 0.035, 0.0),
+			metal_tint.lightened(0.16),
+			0.0
+		)
+		_remnant_box(
+			remnant,
+			Vector3(0.21, 0.028, 0.05),
+			Vector3(0.52, 0.025, 0.02),
+			metal_tint.darkened(0.24),
+			-0.12
+		)
 		var token := MeshInstance3D.new()
 		var token_mesh := CylinderMesh.new()
 		token_mesh.top_radius = 0.09
@@ -964,7 +1157,12 @@ func _add_region_relic(parent: Node3D, zone: int) -> void:
 	relic.name = "RegionalRelic"
 	var material := StandardMaterial3D.new()
 	material.roughness = 0.82
-	material.albedo_color = [Color(0.42, 0.36, 0.27), Color(0.34, 0.58, 0.68), Color(0.5, 0.31, 0.18), Color(0.22, 0.48, 0.44)][zone]
+	material.albedo_color = [
+		Color(0.42, 0.36, 0.27),
+		Color(0.34, 0.58, 0.68),
+		Color(0.5, 0.31, 0.18),
+		Color(0.22, 0.48, 0.44)
+	][zone]
 	var at := Vector3(0.92, 0.08, 0.18)
 	match zone:
 		0:
@@ -994,8 +1192,9 @@ func _add_region_relic(parent: Node3D, zone: int) -> void:
 	parent.add_child(relic)
 
 
-func _remnant_box(parent: Node3D, dimensions: Vector3, at: Vector3,
-		color: Color, angle: float) -> void:
+func _remnant_box(
+	parent: Node3D, dimensions: Vector3, at: Vector3, color: Color, angle: float
+) -> void:
 	var piece := MeshInstance3D.new()
 	var remnant_mesh := BoxMesh.new()
 	remnant_mesh.size = dimensions
@@ -1032,12 +1231,16 @@ func _build_region_weather() -> void:
 	## rising cinders, then slanted rain. Kept behind the actors and sparse enough
 	## that jumps and hazards remain unobscured.
 	var directions: Array[Vector3] = [
-		Vector3(0.7, -0.12, 0.0), Vector3(0.18, -0.9, 0.0),
-		Vector3(-0.12, 0.72, 0.0), Vector3(-0.48, -0.92, 0.0),
+		Vector3(0.7, -0.12, 0.0),
+		Vector3(0.18, -0.9, 0.0),
+		Vector3(-0.12, 0.72, 0.0),
+		Vector3(-0.48, -0.92, 0.0),
 	]
 	var gravities: Array[Vector3] = [
-		Vector3(0.0, -0.025, 0.0), Vector3(0.0, -0.04, 0.0),
-		Vector3(0.0, 0.12, 0.0), Vector3(0.0, -0.18, 0.0),
+		Vector3(0.0, -0.025, 0.0),
+		Vector3(0.0, -0.04, 0.0),
+		Vector3(0.0, 0.12, 0.0),
+		Vector3(0.0, -0.18, 0.0),
 	]
 	for zone in 4:
 		var weather := CPUParticles3D.new()
@@ -1110,8 +1313,9 @@ func _beam_mesh(width: float, height: float) -> BoxMesh:
 	return mesh
 
 
-func _add_region_piece(parent: Node3D, mesh: PrimitiveMesh, color: Color,
-		at: Vector3, tilt: float = 0.0) -> void:
+func _add_region_piece(
+	parent: Node3D, mesh: PrimitiveMesh, color: Color, at: Vector3, tilt: float = 0.0
+) -> void:
 	var piece := MeshInstance3D.new()
 	piece.mesh = mesh
 	var region_piece_material := StandardMaterial3D.new()
@@ -1165,19 +1369,49 @@ func _build_props() -> void:
 		var region := zone_at((x0 + x1) * 0.5)
 		match prop.kind:
 			InteractiveProp.Kind.GRASS:
-				prop.tint = [Color(0.24, 0.37, 0.27), Color(0.3, 0.43, 0.45), Color(0.43, 0.37, 0.23), Color(0.22, 0.39, 0.35)][region]
+				prop.tint = [
+					Color(0.24, 0.37, 0.27),
+					Color(0.3, 0.43, 0.45),
+					Color(0.43, 0.37, 0.23),
+					Color(0.22, 0.39, 0.35)
+				][region]
 			InteractiveProp.Kind.FLOWER:
 				# Faded, dusk-muted blooms keep the remains of life from reading
 				# as cheerful garden dressing in the ruined corridor.
-				prop.tint = [Color(0.43, 0.27, 0.37), Color(0.43, 0.52, 0.56), Color(0.57, 0.39, 0.23), Color(0.39, 0.34, 0.49)][region]
+				prop.tint = [
+					Color(0.43, 0.27, 0.37),
+					Color(0.43, 0.52, 0.56),
+					Color(0.57, 0.39, 0.23),
+					Color(0.39, 0.34, 0.49)
+				][region]
 			InteractiveProp.Kind.RUBBLE:
-				prop.tint = [Color(0.43, 0.48, 0.53), Color(0.48, 0.59, 0.68), Color(0.6, 0.43, 0.29), Color(0.35, 0.51, 0.5)][region]
+				prop.tint = [
+					Color(0.43, 0.48, 0.53),
+					Color(0.48, 0.59, 0.68),
+					Color(0.6, 0.43, 0.29),
+					Color(0.35, 0.51, 0.5)
+				][region]
 			InteractiveProp.Kind.SHIELD:
-				prop.tint = [Color(0.34, 0.24, 0.19), Color(0.27, 0.37, 0.42), Color(0.46, 0.31, 0.18), Color(0.25, 0.38, 0.34)][region]
+				prop.tint = [
+					Color(0.34, 0.24, 0.19),
+					Color(0.27, 0.37, 0.42),
+					Color(0.46, 0.31, 0.18),
+					Color(0.25, 0.38, 0.34)
+				][region]
 			InteractiveProp.Kind.BONES:
-				prop.tint = [Color(0.48, 0.44, 0.37), Color(0.48, 0.57, 0.61), Color(0.57, 0.44, 0.3), Color(0.4, 0.52, 0.48)][region]
+				prop.tint = [
+					Color(0.48, 0.44, 0.37),
+					Color(0.48, 0.57, 0.61),
+					Color(0.57, 0.44, 0.3),
+					Color(0.4, 0.52, 0.48)
+				][region]
 			InteractiveProp.Kind.TORCH:
-				prop.tint = [Color(0.38, 0.31, 0.24), Color(0.31, 0.39, 0.42), Color(0.52, 0.35, 0.2), Color(0.28, 0.42, 0.39)][region]
+				prop.tint = [
+					Color(0.38, 0.31, 0.24),
+					Color(0.31, 0.39, 0.42),
+					Color(0.52, 0.35, 0.2),
+					Color(0.28, 0.42, 0.39)
+				][region]
 		# Repeatable per-platform variation: a little asymmetry without random
 		# placements changing between runs or crowding the jump lane.
 		var variation := fposmod((x0 + 7.0) * 0.173, 1.0)
@@ -1198,7 +1432,12 @@ func _build_props() -> void:
 			if not _is_focal_space(scrap_x):
 				var scrap := INTERACTIVE_PROP_SCRIPT.new() as InteractiveProp
 				scrap.kind = InteractiveProp.Kind.RUBBLE
-				scrap.tint = [Color(0.36, 0.4, 0.46), Color(0.38, 0.48, 0.53), Color(0.48, 0.36, 0.24), Color(0.3, 0.45, 0.42)][region]
+				scrap.tint = [
+					Color(0.36, 0.4, 0.46),
+					Color(0.38, 0.48, 0.53),
+					Color(0.48, 0.36, 0.24),
+					Color(0.3, 0.45, 0.42)
+				][region]
 				scrap.scale = Vector3.ONE * 0.56
 				scrap.rotation.y = variation * TAU + 0.7
 				scrap.position = Vector3(scrap_x, float(span["top"]), 0.22)
@@ -1213,8 +1452,9 @@ func _build_bridges() -> void:
 	if _spans.size() < 2:
 		return
 	var sorted := _spans.duplicate()
-	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return float(a["x0"]) < float(b["x0"]))
+	sorted.sort_custom(
+		func(a: Dictionary, b: Dictionary) -> bool: return float(a["x0"]) < float(b["x0"])
+	)
 	var bridge_count := 0
 	for i in range(sorted.size() - 1):
 		var left: Dictionary = sorted[i]
@@ -1245,7 +1485,12 @@ func _build_bridges() -> void:
 		deck.mesh = mesh
 		var bridge_region := zone_at((x0 + x1) * 0.5)
 		var stone := StandardMaterial3D.new()
-		stone.albedo_color = [Color(0.25, 0.32, 0.32), Color(0.28, 0.39, 0.46), Color(0.43, 0.34, 0.24), Color(0.24, 0.37, 0.34)][bridge_region]
+		stone.albedo_color = [
+			Color(0.25, 0.32, 0.32),
+			Color(0.28, 0.39, 0.46),
+			Color(0.43, 0.34, 0.24),
+			Color(0.24, 0.37, 0.34)
+		][bridge_region]
 		stone.roughness = 0.9
 		deck.material_override = stone
 		deck.position = collision.position
@@ -1288,8 +1533,9 @@ func _build_gap_water() -> void:
 	if _spans.size() < 2:
 		return
 	var sorted := _spans.duplicate()
-	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return float(a["x0"]) < float(b["x0"]))
+	sorted.sort_custom(
+		func(a: Dictionary, b: Dictionary) -> bool: return float(a["x0"]) < float(b["x0"])
+	)
 	var material := ShaderMaterial.new()
 	material.shader = load("res://shaders/gap_water.gdshader") as Shader
 	for i in range(sorted.size() - 1):
@@ -1307,6 +1553,33 @@ func _build_gap_water() -> void:
 		water.material_override = material
 		water.position = Vector3((x0 + x1) * 0.5, FALL_Y - 0.02, 0.0)
 		add_child(water)
+
+
+func _build_world_mechanics() -> void:
+	## Each later world gets its own answerable terrain mechanic: slick frost,
+	## timed kiln vents, warning thorns, or rising tide surges. Broken March keeps
+	## its established pendulum hazards as the campaign's training ground.
+	var world_index := int(route_profile / 5)
+	if world_index <= 0:
+		return
+	var kind := world_index - 1
+	var stage_index := route_profile % 5
+	var extents_by_world: Array[Vector3] = [
+		Vector3(2.8, 0.24, 1.25),
+		Vector3(0.72, 0.9, 0.72),
+		Vector3(1.55, 0.55, 1.0),
+		Vector3(3.4, 0.72, 1.25),
+	]
+	for zone in 4:
+		var x := 24.0 + float(zone) * 42.0 + float(stage_index - 2) * 1.15
+		x = clampf(x, 8.0, PORTAL_X - 6.0)
+		var hazard := REGIONAL_HAZARD_SCRIPT.new() as RegionalHazard
+		hazard.name = "RegionalMechanic_%02d" % zone
+		hazard.kind = kind
+		hazard.half_extents = extents_by_world[kind]
+		hazard.phase_offset = float(stage_index) * 0.41 + float(zone) * 0.63
+		hazard.position = Vector3(x, ground_height_at(x), PLAY_Z)
+		add_child(hazard)
 
 
 func _build_arena_hazard() -> void:
@@ -1329,8 +1602,9 @@ func _build_jump_telegraphs() -> void:
 	if _spans.size() < 2:
 		return
 	var sorted := _spans.duplicate()
-	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return float(a["x0"]) < float(b["x0"]))
+	sorted.sort_custom(
+		func(a: Dictionary, b: Dictionary) -> bool: return float(a["x0"]) < float(b["x0"])
+	)
 	for index in range(sorted.size() - 1):
 		var left: Dictionary = sorted[index]
 		var right: Dictionary = sorted[index + 1]
@@ -1353,8 +1627,9 @@ func _build_jump_telegraphs() -> void:
 			mesh.size = Vector3(0.1, 0.012, 0.62)
 			stripe.mesh = mesh
 			stripe.material_override = material
-			stripe.position = Vector3(gap_start - 0.45 - float(stripe_index) * 0.24,
-				top + 0.018, FLOOR_Z)
+			stripe.position = Vector3(
+				gap_start - 0.45 - float(stripe_index) * 0.24, top + 0.018, FLOOR_Z
+			)
 			stripe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(stripe)
 		var landing := MeshInstance3D.new()
@@ -1366,6 +1641,133 @@ func _build_jump_telegraphs() -> void:
 		landing.position = Vector3(gap_end + 0.16, float(right["top"]) + 0.018, FLOOR_Z)
 		landing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(landing)
+
+
+func _load_route_layout() -> void:
+	route_platforms.clear()
+	if route_layout_json.strip_edges().is_empty():
+		return
+	var parsed: Variant = JSON.parse_string(route_layout_json)
+	if not parsed is Array:
+		push_error("Level route_layout_json must be an array of [x, top_y, width] platforms")
+		return
+	for entry in parsed as Array:
+		if not entry is Array or (entry as Array).size() != 3:
+			push_error("Level route layout entries must contain exactly three numbers")
+			route_platforms.clear()
+			return
+		var values := entry as Array
+		route_platforms.append(Vector3(float(values[0]), float(values[1]), float(values[2])))
+
+
+func _apply_route_profile() -> void:
+	## Each campaign scene carries its own explicit platform route. Keep rails,
+	## dressing, landmarks, and pickups in the shared authored scene; replace only
+	## the walkable floor blocks, then move floor-attached objects by the terrain
+	## height delta at their X coordinate.
+	if route_platforms.is_empty():
+		return
+	var floors := get_node_or_null("Floors") as Node3D
+	if floors == null:
+		return
+	var original: Array[Dictionary] = []
+	var blocks: Array[Block] = []
+	for child in floors.get_children():
+		var block := child as Block
+		if block == null:
+			continue
+		if block.visible_block:
+			blocks.append(block)
+			var half_width := block.size.x * 0.5
+			(
+				original
+				. append(
+					{
+						"x0": block.position.x - half_width,
+						"x1": block.position.x + half_width,
+						"top": block.position.y + block.size.y * 0.5,
+					}
+				)
+			)
+	blocks.sort_custom(func(a: Block, b: Block) -> bool: return a.position.x < b.position.x)
+	for index in route_platforms.size():
+		var layout := route_platforms[index]
+		var block: Block
+		if index < blocks.size():
+			block = blocks[index]
+		else:
+			block = BlockScene.instantiate() as Block
+			floors.add_child(block)
+		block.name = "RouteFloor%02d" % index
+		var width := maxf(1.0, layout.z)
+		block.size = Vector3(width, SLAB_DEPTH, 1.2)
+		block.position = Vector3(layout.x, layout.y - SLAB_DEPTH * 0.5, FLOOR_Z)
+		block.visible_block = true
+		block.tint = _region_color(zone_at(layout.x), -0.12)
+	for index in range(route_platforms.size(), blocks.size()):
+		var unused := blocks[index]
+		floors.remove_child(unused)
+		unused.queue_free()
+	var revised: Array[Dictionary] = []
+	for block in floors.get_children():
+		var floor_block := block as Block
+		if floor_block == null or not floor_block.visible_block:
+			continue
+		var half_width := floor_block.size.x * 0.5
+		(
+			revised
+			. append(
+				{
+					"x0": floor_block.position.x - half_width,
+					"x1": floor_block.position.x + half_width,
+					"top": floor_block.position.y + floor_block.size.y * 0.5,
+				}
+			)
+		)
+	for attached_group in [
+		"SoulSpots",
+		"HeartSpots",
+		"Checkpoints",
+		"Shrines",
+		"StoryNPCs",
+		"Landmarks",
+		"Decor",
+	]:
+		for attached in _markers_under(attached_group):
+			var old_top := _height_on_route(original, attached.position.x)
+			var new_top := _height_on_route(revised, attached.position.x)
+			if is_finite(old_top) and is_finite(new_top):
+				attached.position.y += new_top - old_top
+
+
+func _height_on_route(spans: Array[Dictionary], x: float) -> float:
+	## Query exact floor first; in a bridge gap interpolate between adjacent deck
+	## edges so pickups and actors stay seated on the causeway.
+	var floor_height := -INF
+	for span in spans:
+		if x >= float(span["x0"]) and x <= float(span["x1"]):
+			floor_height = maxf(floor_height, float(span["top"]))
+	if floor_height > -INF:
+		return floor_height
+	var left_edge := -INF
+	var left_top := 0.0
+	var right_edge := INF
+	var right_top := 0.0
+	for span in spans:
+		var x0 := float(span["x0"])
+		var x1 := float(span["x1"])
+		if x1 < x and x1 > left_edge:
+			left_edge = x1
+			left_top = float(span["top"])
+		if x0 > x and x0 < right_edge:
+			right_edge = x0
+			right_top = float(span["top"])
+	if left_edge == -INF:
+		return right_top if right_edge < INF else 0.0
+	if right_edge == INF:
+		return left_top
+	var ratio := (x - left_edge) / maxf(0.001, right_edge - left_edge)
+	return lerpf(left_top, right_top, ratio)
 
 
 func _read_solids() -> void:
@@ -1392,11 +1794,16 @@ func _read_solids() -> void:
 		if box == null or box.size.x <= 0.0:
 			continue
 		var origin := body.global_position
-		_spans.append({
-			"x0": origin.x - box.size.x * 0.5,
-			"x1": origin.x + box.size.x * 0.5,
-			"top": origin.y + box.size.y * 0.5,
-		})
+		(
+			_spans
+			. append(
+				{
+					"x0": origin.x - box.size.x * 0.5,
+					"x1": origin.x + box.size.x * 0.5,
+					"top": origin.y + box.size.y * 0.5,
+				}
+			)
+		)
 
 
 func _prune_floating_debris() -> void:
@@ -1457,6 +1864,19 @@ func shrines_node() -> Node3D:
 	## _ready() runs - so the lookup lives here, called through the typed
 	## reference, and resolves correctly whenever it is asked.
 	return get_node_or_null("Shrines") as Node3D
+
+
+func mechanic_tip() -> String:
+	match int(route_profile / 5):
+		1:
+			return "Frost path: ice reduces traction—counter-steer early."
+		2:
+			return "Ember vents flare after their warning glow. Cross between bursts."
+		3:
+			return "Thorns retract after their warning pulse. Dash through the safe window."
+		4:
+			return "Tide surges are brief. Watch the glow and cross when the current falls."
+	return ""
 
 
 func level_length() -> float:
