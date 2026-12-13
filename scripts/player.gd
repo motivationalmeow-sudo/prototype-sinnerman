@@ -221,6 +221,7 @@ var _dash_charge: float = 3.0
 var _dash_recharge_delay: float = 0.0
 var _dash_cooldown_left: float = 0.0
 var _invuln_time_left: float = 0.0
+var _test_invincible: bool = false
 var _dash_direction: Vector3 = Vector3.FORWARD
 var _knockback: Vector3 = Vector3.ZERO
 var _blink_time: float = 0.0  # phase, handed to SpriteTint.blink_alpha
@@ -1037,8 +1038,13 @@ func recover_from_fall(safe_floor_y: float) -> void:
 	_jump_buffer_left = 0.0
 
 
+func set_test_invincible(enabled: bool) -> void:
+	## Isolated QA switch; Main only enables it for an Inspector-selected test stage.
+	_test_invincible = enabled
+
+
 func take_damage(from_position: Vector3) -> void:
-	if not active or _invuln_time_left > 0.0 or _dash_invuln_left > 0.0:
+	if not active or _test_invincible or _invuln_time_left > 0.0 or _dash_invuln_left > 0.0:
 		# The first slice of a roll slips past a bite; the rest does not.
 		return
 	# Hearts are whole, so the guard cannot halve damage: it EATS one bite. The

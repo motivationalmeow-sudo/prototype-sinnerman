@@ -90,16 +90,21 @@ environmental dressing, plus signature traversal mechanics: Broken March's
 pendulums, Pale Frost's slick ice, Ashen Waste's timed ember vents, Verdant
 Ruin's warning thorns, and Starless Deep's tidal surges. Route silhouettes and
 traversal rhythms differ stage to stage; stone causeways keep the routes joined.
-World/biome/stage and visual-novel beat Resources are edited in Godot's Inspector.
+Every numbered level scene instances an editable world set-piece scene under
+`scenes/worlds/` (for example, frost crystals or drowned beacon rings), while
+its own floor route remains in `scenes/levels/levelNN.tscn`. World/biome/stage
+and visual-novel beat Resources are edited in Godot's Inspector.
 
 ### Test any campaign stage directly in Godot
 
 1. Open `scenes/main.tscn` and select the root `Main` node.
 2. In the Inspector's **Godot Test Runner** group, assign any of the 25
    `CampaignStage` resources from `data/campaign/stages/` to `test_stage`.
-3. Run the project (F6/F5). The selected stage starts immediately, regardless
+3. Optionally enable **test_invincible** on Main to ignore all damage during
+   the test run. This flag has no effect unless `test_stage` is assigned.
+4. Run the project (F6/F5). The selected stage starts immediately, regardless
    of unlock state or saved progress.
-4. Complete its route to reach a replayable test-results panel; use **Restart**
+5. Complete its route to reach a replayable test-results panel; use **Restart**
    to test the same stage again. Clear `test_stage` to restore normal campaign
    flow.
 

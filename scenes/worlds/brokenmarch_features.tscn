@@ -1,0 +1,138 @@
+[gd_scene load_steps=6 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Stone"]
+albedo_color = Color(0.28, 0.31, 0.34, 1)
+roughness = 0.94
+
+[sub_resource type="StandardMaterial3D" id="Accent"]
+albedo_color = Color(0.38, 0.58, 0.56, 1.0)
+roughness = 0.62
+emission_enabled = true
+emission = Color(0.38, 0.58, 0.56, 1.0)
+emission_energy_multiplier = 0.22
+
+[sub_resource type="CylinderMesh" id="Column"]
+top_radius = 0.31
+bottom_radius = 0.42
+height = 4.2
+radial_segments = 8
+
+[sub_resource type="BoxMesh" id="Lintel"]
+size = Vector3(2.8, 0.28, 0.4)
+
+[sub_resource type="BoxMesh" id="Rubble"]
+size = Vector3(0.9, 0.2, 0.38)
+
+[node name="BrokenMarchWorldFeatures" type="Node3D"]
+
+[node name="Landmark01" type="Node3D" parent="."]
+position = Vector3(8, 0, -4.1)
+
+
+[node name="LeftPier" type="MeshInstance3D" parent="Landmark01"]
+mesh = SubResource("Column")
+material_override = SubResource("Stone")
+position = Vector3(-1.1, 2.1, 0)
+rotation = Vector3(0, 0, 0)
+
+[node name="BrokenPier" type="MeshInstance3D" parent="Landmark01"]
+mesh = SubResource("Column")
+material_override = SubResource("Stone")
+position = Vector3(1.1, 1.55, 0)
+rotation = Vector3(0, 0, 0.08)
+
+[node name="SlantedSpan" type="MeshInstance3D" parent="Landmark01"]
+mesh = SubResource("Lintel")
+material_override = SubResource("Accent")
+position = Vector3(0, 3.9, 0)
+rotation = Vector3(0, 0, 0.18)
+
+[node name="FallenStone" type="MeshInstance3D" parent="Landmark01"]
+mesh = SubResource("Rubble")
+material_override = SubResource("Stone")
+position = Vector3(1.6, 0.55, 0.15)
+rotation = Vector3(0, 0, -0.42)
+
+[node name="Landmark02" type="Node3D" parent="."]
+position = Vector3(50, 0, -4.1)
+
+
+[node name="LeftPier" type="MeshInstance3D" parent="Landmark02"]
+mesh = SubResource("Column")
+material_override = SubResource("Stone")
+position = Vector3(-1.1, 2.1, 0)
+rotation = Vector3(0, 0, 0)
+
+[node name="BrokenPier" type="MeshInstance3D" parent="Landmark02"]
+mesh = SubResource("Column")
+material_override = SubResource("Stone")
+position = Vector3(1.1, 1.55, 0)
+rotation = Vector3(0, 0, 0.08)
+
+[node name="SlantedSpan" type="MeshInstance3D" parent="Landmark02"]
+mesh = SubResource("Lintel")
+material_override = SubResource("Accent")
+position = Vector3(0, 3.9, 0)
+rotation = Vector3(0, 0, 0.18)
+
+[node name="FallenStone" type="MeshInstance3D" parent="Landmark02"]
+mesh = SubResource("Rubble")
+material_override = SubResource("Stone")
+position = Vector3(1.6, 0.55, 0.15)
+rotation = Vector3(0, 0, -0.42)
+
+[node name="Landmark03" type="Node3D" parent="."]
+position = Vector3(92, 0, -4.1)
+
+
+[node name="LeftPier" type="MeshInstance3D" parent="Landmark03"]
+mesh = SubResource("Column")
+material_override = SubResource("Stone")
+position = Vector3(-1.1, 2.1, 0)
+rotation = Vector3(0, 0, 0)
+
+[node name="BrokenPier" type="MeshInstance3D" parent="Landmark03"]
+mesh = SubResource("Column")
+material_override = SubResource("Stone")
+position = Vector3(1.1, 1.55, 0)
+rotation = Vector3(0, 0, 0.08)
+
+[node name="SlantedSpan" type="MeshInstance3D" parent="Landmark03"]
+mesh = SubResource("Lintel")
+material_override = SubResource("Accent")
+position = Vector3(0, 3.9, 0)
+rotation = Vector3(0, 0, 0.18)
+
+[node name="FallenStone" type="MeshInstance3D" parent="Landmark03"]
+mesh = SubResource("Rubble")
+material_override = SubResource("Stone")
+position = Vector3(1.6, 0.55, 0.15)
+rotation = Vector3(0, 0, -0.42)
+
+[node name="Landmark04" type="Node3D" parent="."]
+position = Vector3(134, 0, -4.1)
+
+
+[node name="LeftPier" type="MeshInstance3D" parent="Landmark04"]
+mesh = SubResource("Column")
+material_override = SubResource("Stone")
+position = Vector3(-1.1, 2.1, 0)
+rotation = Vector3(0, 0, 0)
+
+[node name="BrokenPier" type="MeshInstance3D" parent="Landmark04"]
+mesh = SubResource("Column")
+material_override = SubResource("Stone")
+position = Vector3(1.1, 1.55, 0)
+rotation = Vector3(0, 0, 0.08)
+
+[node name="SlantedSpan" type="MeshInstance3D" parent="Landmark04"]
+mesh = SubResource("Lintel")
+material_override = SubResource("Accent")
+position = Vector3(0, 3.9, 0)
+rotation = Vector3(0, 0, 0.18)
+
+[node name="FallenStone" type="MeshInstance3D" parent="Landmark04"]
+mesh = SubResource("Rubble")
+material_override = SubResource("Stone")
+position = Vector3(1.6, 0.55, 0.15)
+rotation = Vector3(0, 0, -0.42)

@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/level.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/worlds/palefrost_features.tscn" id="world"]
 
 [node name="Level08" instance=ExtResource("1")]
 route_profile = 7
@@ -12,3 +13,5 @@ region_color_zone2 = Color(0.496, 0.536, 0.736, 1.0)
 region_color_zone3 = Color(0.324, 0.484, 0.664, 1.0)
 show_ambient_motes = true
 show_landmark_story_details = true
+
+[node name="WorldFeatures" parent="." instance=ExtResource("world")]

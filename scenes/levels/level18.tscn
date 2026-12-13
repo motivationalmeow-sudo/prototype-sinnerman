@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/level.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/worlds/verdantruin_features.tscn" id="world"]
 
 [node name="Level18" instance=ExtResource("1")]
 route_profile = 17
@@ -13,3 +14,5 @@ region_color_zone3 = Color(0.234, 0.384, 0.354, 1.0)
 show_ground_scatter = true
 show_roadside_offerings = true
 show_side_props = true
+
+[node name="WorldFeatures" parent="." instance=ExtResource("world")]

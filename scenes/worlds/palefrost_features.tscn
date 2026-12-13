@@ -1,0 +1,108 @@
+[gd_scene load_steps=5 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Stone"]
+albedo_color = Color(0.28, 0.31, 0.34, 1)
+roughness = 0.94
+
+[sub_resource type="StandardMaterial3D" id="Accent"]
+albedo_color = Color(0.48, 0.78, 1.0, 1.0)
+roughness = 0.62
+emission_enabled = true
+emission = Color(0.48, 0.78, 1.0, 1.0)
+emission_energy_multiplier = 0.22
+
+[sub_resource type="PrismMesh" id="Shard"]
+size = Vector3(0.8, 4.2, 0.68)
+
+[sub_resource type="PrismMesh" id="Needle"]
+size = Vector3(0.6, 2.7, 0.52)
+
+[node name="PaleFrostWorldFeatures" type="Node3D"]
+
+[node name="Landmark01" type="Node3D" parent="."]
+position = Vector3(8, 0, -4.1)
+
+
+[node name="TallShard" type="MeshInstance3D" parent="Landmark01"]
+mesh = SubResource("Shard")
+material_override = SubResource("Stone")
+position = Vector3(-0.9, 2.1, 0)
+rotation = Vector3(0, 0, 0.04)
+
+[node name="MidShard" type="MeshInstance3D" parent="Landmark01"]
+mesh = SubResource("Needle")
+material_override = SubResource("Stone")
+position = Vector3(0, 1.35, 0.1)
+rotation = Vector3(0, 0, -0.12)
+
+[node name="BlueShard" type="MeshInstance3D" parent="Landmark01"]
+mesh = SubResource("Shard")
+material_override = SubResource("Accent")
+position = Vector3(0.95, 2.0, 0)
+rotation = Vector3(0, 0, 0.1)
+
+[node name="Landmark02" type="Node3D" parent="."]
+position = Vector3(50, 0, -4.1)
+
+
+[node name="TallShard" type="MeshInstance3D" parent="Landmark02"]
+mesh = SubResource("Shard")
+material_override = SubResource("Stone")
+position = Vector3(-0.9, 2.1, 0)
+rotation = Vector3(0, 0, 0.04)
+
+[node name="MidShard" type="MeshInstance3D" parent="Landmark02"]
+mesh = SubResource("Needle")
+material_override = SubResource("Stone")
+position = Vector3(0, 1.35, 0.1)
+rotation = Vector3(0, 0, -0.12)
+
+[node name="BlueShard" type="MeshInstance3D" parent="Landmark02"]
+mesh = SubResource("Shard")
+material_override = SubResource("Accent")
+position = Vector3(0.95, 2.0, 0)
+rotation = Vector3(0, 0, 0.1)
+
+[node name="Landmark03" type="Node3D" parent="."]
+position = Vector3(92, 0, -4.1)
+
+
+[node name="TallShard" type="MeshInstance3D" parent="Landmark03"]
+mesh = SubResource("Shard")
+material_override = SubResource("Stone")
+position = Vector3(-0.9, 2.1, 0)
+rotation = Vector3(0, 0, 0.04)
+
+[node name="MidShard" type="MeshInstance3D" parent="Landmark03"]
+mesh = SubResource("Needle")
+material_override = SubResource("Stone")
+position = Vector3(0, 1.35, 0.1)
+rotation = Vector3(0, 0, -0.12)
+
+[node name="BlueShard" type="MeshInstance3D" parent="Landmark03"]
+mesh = SubResource("Shard")
+material_override = SubResource("Accent")
+position = Vector3(0.95, 2.0, 0)
+rotation = Vector3(0, 0, 0.1)
+
+[node name="Landmark04" type="Node3D" parent="."]
+position = Vector3(134, 0, -4.1)
+
+
+[node name="TallShard" type="MeshInstance3D" parent="Landmark04"]
+mesh = SubResource("Shard")
+material_override = SubResource("Stone")
+position = Vector3(-0.9, 2.1, 0)
+rotation = Vector3(0, 0, 0.04)
+
+[node name="MidShard" type="MeshInstance3D" parent="Landmark04"]
+mesh = SubResource("Needle")
+material_override = SubResource("Stone")
+position = Vector3(0, 1.35, 0.1)
+rotation = Vector3(0, 0, -0.12)
+
+[node name="BlueShard" type="MeshInstance3D" parent="Landmark04"]
+mesh = SubResource("Shard")
+material_override = SubResource("Accent")
+position = Vector3(0.95, 2.0, 0)
+rotation = Vector3(0, 0, 0.1)
