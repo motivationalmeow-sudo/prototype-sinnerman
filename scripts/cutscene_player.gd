@@ -18,6 +18,7 @@ var _speaker: Label
 var _body: RichTextLabel
 var _counter: Label
 var _hint: Label
+var _continue_button: Button
 var _root: Control
 
 
@@ -40,6 +41,7 @@ func play_sequence(sequence: CutsceneDefinition) -> void:
 	_hint.text = _hint_text()
 	_root.show()
 	show()
+	_continue_button.grab_focus()
 	_advance()
 
 
@@ -72,11 +74,17 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
-		if _body.visible_characters < _body.get_total_character_count():
-			_finish_typing()
-		else:
-			_advance()
+		_advance_cutscene()
 		get_viewport().set_input_as_handled()
+
+
+func _advance_cutscene() -> void:
+	if not is_playing():
+		return
+	if _body.visible_characters < _body.get_total_character_count():
+		_finish_typing()
+	else:
+		_advance()
 
 
 func _advance() -> void:
@@ -154,7 +162,7 @@ func _finish(skipped: bool) -> void:
 func _hint_text() -> String:
 	var skip_text := "Esc skip" if _sequence == null or _sequence.skippable else ""
 	var motion_text := "reduced" if CampaignState.reduced_cutscene_motion else "full"
-	return "Enter / Space continue   %s   T speed %.1fx   M motion %s" % [
+	return "Enter / Space · %s · T %.1fx · M %s" % [
 		skip_text, CampaignState.cutscene_text_speed, motion_text]
 
 
@@ -214,7 +222,13 @@ func _build_ui() -> void:
 	footer.add_child(_counter)
 	_hint = Label.new()
 	_hint.text = _hint_text()
+	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	footer.add_child(_hint)
+	_continue_button = Button.new()
+	_continue_button.text = "Continue"
+	_continue_button.pressed.connect(_advance_cutscene)
+	footer.add_child(_continue_button)
 	_auto_timer = Timer.new()
 	_auto_timer.one_shot = true
 	_auto_timer.timeout.connect(_advance)
