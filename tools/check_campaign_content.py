@@ -172,11 +172,11 @@ def main() -> int:
         if profile in route_profiles:
             problems.append(f"{scene_path.name} duplicates route profile {profile} from {route_profiles[profile]}")
         route_profiles[profile] = scene_path.name
-    expected_route_profiles = set(range(1, 25))
+    expected_route_profiles = set(range(0, 25))
     if set(route_profiles) != expected_route_profiles:
-        problems.append(f"stage route profiles are {sorted(route_profiles)}; expected unique profiles 1..24")
+        problems.append(f"stage route profiles are {sorted(route_profiles)}; expected unique profiles 0..24")
     route_layouts: set[str] = set()
-    for scene_path in [ROOT / "scenes" / "level.tscn", *sorted((ROOT / "scenes" / "levels").glob("*.tscn"))]:
+    for scene_path in sorted((ROOT / "scenes" / "levels").glob("level*.tscn")):
         scene_source = scene_path.read_text(encoding="utf-8")
         layout_match = re.search(r'^route_layout_json = "(.*)"$', scene_source, re.M)
         if layout_match is None:

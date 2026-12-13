@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/campaign_stage.gd" id="1"]
 
 [ext_resource type="Resource" path="res://data/campaign/cutscenes/broken_march_after_keeper.tres" id="2"]
-[ext_resource type="PackedScene" path="res://scenes/levels/broken_march_bellwarden_arena.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/levels/level05.tscn" id="3"]
 [ext_resource type="Resource" path="res://data/campaign/biomes/broken_march.tres" id="4"]
 
 [resource]
