@@ -691,16 +691,14 @@ func _on_cutscene_finished(cutscene_id: StringName, _was_skipped: bool) -> void:
 		_finish_ending()
 
 
-func _campaign_location_label(stage: CampaignStage) -> String:
+func _campaign_world_label(stage: CampaignStage) -> String:
 	if campaign_map.campaign == null:
-		return stage.title
+		return "CAMPAIGN STAGE"
 	for world_index in campaign_map.campaign.worlds.size():
 		var world: WorldDefinition = campaign_map.campaign.worlds[world_index]
-		for stage_index in world.stages.size():
-			if world.stages[stage_index] == stage:
-				var stage_kind := "BOSS" if stage.boss_stage else "STAGE %02d" % (stage_index + 1)
-				return "WORLD %02d · %s  /  %s · %s" % [world_index + 1, world.display_name.to_upper(), stage_kind, stage.title]
-	return stage.title
+		if stage in world.stages:
+			return "WORLD %02d · %s" % [world_index + 1, world.display_name.to_upper()]
+	return "CAMPAIGN STAGE"
 
 
 func start_run() -> void:
@@ -794,7 +792,12 @@ func start_run() -> void:
 	if HUD.story_assist:
 		run_label += " · Story assist"
 	if campaign_stage != null:
-		run_label = "%s · %s" % [_campaign_location_label(campaign_stage), run_label]
+		var world_label := _campaign_world_label(campaign_stage)
+		run_label = "%s · %s · %s" % [world_label, campaign_stage.title, run_label]
+		hud.show_chapter_title(
+			world_label,
+			("BOSS · " if campaign_stage.boss_stage else "") + campaign_stage.title
+		)
 	hud.show_message(
 		run_label + " · " + dialogue_catalog.text("run.start", "The sea remembers."), 3.0
 	)
