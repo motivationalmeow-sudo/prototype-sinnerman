@@ -143,6 +143,16 @@ jobs:
           fi
           echo "no shadowed names, no unused members, no parse errors on load"
 
+      - name: Every level loads its editable world landmarks
+        run: |
+          set -o pipefail
+          timeout 120 godot --headless --path . --script tools/smoke_world_scenes.gd \
+            2>&1 | tee /tmp/world-scenes.txt
+          if ! grep -q "smoke_world_scenes: DONE 25" /tmp/world-scenes.txt; then
+            echo "::error title=world scenes::the world-scene loader did not verify all 25 levels"
+            exit 1
+          fi
+
       # PLAY A RUN. Everything above loads, parses and drives the character's
       # animations; none of it has ever finished a run, so the one claim the
       # design rests on - four rooms, four waves, a gate that opens, an ending -
