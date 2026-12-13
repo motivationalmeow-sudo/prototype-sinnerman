@@ -78,6 +78,7 @@ var _ending_index: int = -1
 var _ending_lines: Array[Dictionary] = []
 var _dialogue_title: String = ""
 var _dialogue_is_ending: bool = false
+var title_sequence_active: bool = false
 
 
 func _ready() -> void:
@@ -389,6 +390,7 @@ func set_continue_available(available: bool) -> void:
 
 func play_title_sequence(best_text: String) -> void:
 	## A brief branded splash, then the menu's title-card reveal.
+	title_sequence_active = true
 	var splash := ColorRect.new()
 	splash.name = "SplashScreen"
 	splash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -402,6 +404,8 @@ func play_title_sequence(best_text: String) -> void:
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 58)
 	title.add_theme_color_override("font_color", Color("#e7d4a2"))
+	title.modulate.a = 0.0
+	title.scale = Vector2(0.94, 0.94)
 	splash.add_child(title)
 	var subtitle := Label.new()
 	subtitle.text = "THE SEA REMEMBERS"
@@ -411,11 +415,18 @@ func play_title_sequence(best_text: String) -> void:
 	subtitle.position.y = 72.0
 	subtitle.add_theme_font_size_override("font_size", 16)
 	subtitle.add_theme_color_override("font_color", Color("#8d9aaa"))
+	subtitle.modulate.a = 0.0
 	splash.add_child(subtitle)
 	var intro := create_tween()
-	intro.tween_interval(1.15)
+	intro.set_parallel(true)
+	intro.tween_property(title, "modulate:a", 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+	intro.tween_property(title, "scale", Vector2.ONE, 0.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	intro.tween_property(subtitle, "modulate:a", 1.0, 0.65).set_delay(0.4)
+	intro.tween_interval(1.65)
+	intro.set_parallel(false)
 	intro.tween_property(splash, "modulate:a", 0.0, 0.55)
 	intro.tween_callback(func() -> void:
+		title_sequence_active = false
 		splash.queue_free()
 		show_start_panel(best_text))
 
