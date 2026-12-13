@@ -1359,7 +1359,7 @@ func _on_all_waves_cleared() -> void:
 		return
 	if campaign_stage != null and not campaign_stage.boss_stage:
 		level.set_exit_guidance(true)
-		hud.show_message("The road onward is clear.", 2.5)
+		hud.show_message("Exit through the open gate →", 3.5)
 		portal.open_portal()
 		return
 	portal.set_lit()
