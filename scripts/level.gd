@@ -408,13 +408,33 @@ func _region_color(zone: int, lightness: float = 0.0) -> Color:
 
 
 func _build_start_threshold() -> void:
-	## One quiet, broken arch gives the opening a readable point of entry.
-	## It is visual-only and sits behind the play plane; no collision is added.
+	## A world-specific arrival monument gives each chapter a strong silhouette
+	## before the player reaches the first arena. The floating title makes the
+	## transition legible even when the player skips the intro cutscene.
+	var world_index := clampi(floori(float(route_profile) / 5.0), 0, 4)
+	var world_names: Array[String] = [
+		"THE BROKEN MARCH", "THE PALE FROST", "THE ASHEN WASTE",
+		"THE VERDANT RUIN", "THE STARLESS DEEP"
+	]
+	var world_colors: Array[Color] = [
+		Color(0.46, 0.62, 0.58), Color(0.48, 0.78, 1.0), Color(1.0, 0.39, 0.18),
+		Color(0.39, 0.86, 0.48), Color(0.48, 0.42, 1.0)
+	]
 	var threshold := Node3D.new()
-	threshold.name = "StartThresholdLandmark"
+	threshold.name = "WorldArrival_%02d" % (world_index + 1)
 	threshold.set_meta("region_zone", 0)
-	threshold.position = Vector3(2.2, 0.0, -2.8)
+	threshold.position = Vector3(2.2, 0.0, -3.2)
 	add_child(threshold)
+	var title := Label3D.new()
+	title.name = "WorldTitle"
+	title.text = "WORLD %02d\\n%s" % [world_index + 1, world_names[world_index]]
+	title.font_size = 44
+	title.outline_size = 12
+	title.modulate = world_colors[world_index]
+	title.pixel_size = 0.008
+	title.position = Vector3(0.0, 5.15, 0.0)
+	title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	threshold.add_child(title)
 	var stone := _region_color(0, -0.45)
 	var post_mesh := _pillar_mesh(0.3, 3.3)
 	_add_region_piece(threshold, post_mesh, stone, Vector3(-1.75, 1.65, 0.0))
@@ -425,6 +445,27 @@ func _build_start_threshold() -> void:
 	_add_region_piece(
 		threshold, _beam_mesh(0.72, 0.22), stone.lightened(0.06), Vector3(1.72, 3.08, 0.02), 0.24
 	)
+	match world_index:
+		0: # A leaning shard breaks the gate's intact line.
+			_add_region_piece(threshold, _beam_mesh(0.42, 1.8), world_colors[0], Vector3(1.95, 2.0, 0.12), 0.22)
+		1: # Ice crystals replace the familiar stone lintel silhouette.
+			for side in [-1.0, 1.0]:
+				_add_region_piece(threshold, _crystal_mesh(0.42, 3.8), world_colors[1], Vector3(side * 2.3, 1.9, 0.08))
+		2: # A hot, triple-spire crown announces the kiln world.
+			for i in 3:
+				var spike := _crystal_mesh(0.36, 1.7 + float(i % 2) * 0.8)
+				_add_region_piece(threshold, spike, world_colors[2], Vector3(float(i - 1) * 0.55, 3.65, 0.08))
+		3: # Living canopy: trunk, angled boughs, and broad leaf clusters.
+			_add_region_piece(threshold, _pillar_mesh(0.24, 2.3), world_colors[3].darkened(0.25), Vector3(0.0, 4.0, 0.1))
+			for side in [-1.0, 1.0]:
+				_add_region_piece(threshold, _beam_mesh(1.5, 0.18), world_colors[3].darkened(0.18), Vector3(side * 0.55, 4.45, 0.1), side * -0.55)
+				var leaf := SphereMesh.new()
+				leaf.radius = 0.62
+				leaf.height = 1.05
+				_add_region_piece(threshold, leaf, world_colors[3], Vector3(side * 0.9, 4.85, 0.1))
+		4: # A submerged, broken halo frames the deepest descent.
+			_add_region_piece(threshold, _beam_mesh(4.5, 0.22), world_colors[4], Vector3(0.0, 4.1, 0.1), 0.08)
+			_add_region_piece(threshold, _crystal_mesh(0.48, 2.2), world_colors[4].lightened(0.22), Vector3(0.0, 4.85, 0.1))
 
 
 func _build_region_landmarks() -> void:

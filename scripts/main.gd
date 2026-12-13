@@ -691,6 +691,18 @@ func _on_cutscene_finished(cutscene_id: StringName, _was_skipped: bool) -> void:
 		_finish_ending()
 
 
+func _campaign_location_label(stage: CampaignStage) -> String:
+	if campaign_map.campaign == null:
+		return stage.title
+	for world_index in campaign_map.campaign.worlds.size():
+		var world: WorldDefinition = campaign_map.campaign.worlds[world_index]
+		for stage_index in world.stages.size():
+			if world.stages[stage_index] == stage:
+				var stage_kind := "BOSS" if stage.boss_stage else "STAGE %02d" % (stage_index + 1)
+				return "WORLD %02d · %s  /  %s · %s" % [world_index + 1, world.display_name.to_upper(), stage_kind, stage.title]
+	return stage.title
+
+
 func start_run() -> void:
 	if campaign_stage != null and test_stage == null:
 		CampaignState.set_current_stage(campaign_stage.id)
@@ -782,7 +794,7 @@ func start_run() -> void:
 	if HUD.story_assist:
 		run_label += " · Story assist"
 	if campaign_stage != null:
-		run_label = "%s · %s" % [campaign_stage.title, run_label]
+		run_label = "%s · %s" % [_campaign_location_label(campaign_stage), run_label]
 	hud.show_message(
 		run_label + " · " + dialogue_catalog.text("run.start", "The sea remembers."), 3.0
 	)
