@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Campaign selection screen generated from CampaignDefinition resources.
 
 signal stage_selected(stage: CampaignStage)
+signal map_closed
 
 @export var campaign: CampaignDefinition
 
@@ -35,9 +36,11 @@ func open_map() -> void:
 	show()
 
 
-func close_map() -> void:
+func close_map(restore_context: bool = true) -> void:
 	_root.hide()
 	hide()
+	if restore_context:
+		map_closed.emit()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

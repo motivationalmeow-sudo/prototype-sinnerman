@@ -96,6 +96,7 @@ var _best_time: float = 0.0  # 0 = no win yet
 var _runs_played: int = 0
 var _wins: int = 0
 var _pending_win_stats: String = ""
+var _pending_dead_stats: String = ""
 var _campaign_stage_marked: bool = false
 var _campaign_outro_playing: bool = false
 var _campaign_outro_finished: bool = false
@@ -179,8 +180,9 @@ func _ready() -> void:
 	portal.player_arrived.connect(_on_gate_reached)
 	hud.start_requested.connect(_on_start_requested)
 	hud.restart_requested.connect(_on_restart_requested)
-	hud.campaign_requested.connect(campaign_map.open_map)
+	hud.campaign_requested.connect(_on_campaign_requested)
 	campaign_map.stage_selected.connect(_on_campaign_stage_selected)
+	campaign_map.map_closed.connect(_on_campaign_map_closed)
 	cutscene_player.sequence_finished.connect(_on_cutscene_finished)
 	hud.ending_finished.connect(_finish_ending)
 	hud.dialogue_finished.connect(_on_conversation_finished)
@@ -453,9 +455,26 @@ func _install_campaign_stage(stage: CampaignStage) -> bool:
 
 
 func _campaign_map_close_and_start() -> void:
-	campaign_map.close_map()
+	campaign_map.close_map(false)
 	_apply_biome_definition()
 	_on_start_requested()
+
+
+func _on_campaign_requested() -> void:
+	hud.hide_panels()
+	campaign_map.open_map()
+
+
+func _on_campaign_map_closed() -> void:
+	match state:
+		State.MENU:
+			hud.show_start_panel(_best_text())
+		State.DEAD:
+			hud.show_dead_panel(_pending_dead_stats)
+		State.WIN:
+			var allow_replay := campaign_stage == null \
+				or not CampaignState.is_stage_complete(campaign_stage.id)
+			hud.show_win_panel(_pending_win_stats, allow_replay)
 
 
 func _on_restart_requested() -> void:
@@ -913,10 +932,10 @@ func _on_player_died() -> void:
 	var death_footer := "Press R or click below for a new floor."
 	if _boss_checkpoint_unlocked:
 		death_footer += "\nPress B to retry the Lord's arena with your current build."
-	hud.show_dead_panel(
-		(
-			"The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nTime:  %s\nSeed:  %08d\n\n%s\n\n%s"
-		) % [souls_collected, clean_waves, _format_time(run_time), _active_seed, _best_text(), death_footer])
+	_pending_dead_stats = (
+		"The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nTime:  %s\nSeed:  %08d\n\n%s\n\n%s"
+	) % [souls_collected, clean_waves, _format_time(run_time), _active_seed, _best_text(), death_footer]
+	hud.show_dead_panel(_pending_dead_stats)
 	audio.play_music("menu")
 
 
