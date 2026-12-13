@@ -748,6 +748,7 @@ func start_run() -> void:
 	if _lord != null and is_instance_valid(_lord):
 		hud.set_boss_fraction(_lord.health_fraction())
 
+	hud.set_objective("Reach the first arena")
 	hud.set_wave(
 		director.wave_index,
 		director.total_waves(),
@@ -828,6 +829,7 @@ func _retry_boss_checkpoint() -> void:
 	player.attack_damage = 1 + sharpen_level
 	player.set_sharpness(sharpen_level)
 	portal.set_lit()
+	hud.set_objective("Reach the lit gate")
 	hud.set_boss(false)
 	hud.hide_panels()
 	hud.set_time_frozen(false)
@@ -1114,6 +1116,7 @@ func _rumble(weak: float, strong: float, duration: float) -> void:
 
 func _on_player_died() -> void:
 	state = State.DEAD
+	hud.set_objective("")
 	hud.flash_end_transition(Color(0.7, 0.19, 0.24))
 	# The fight stops with him. Without this a live arena keeps spawning hounds
 	# behind the death panel, and a restart inherits them.
@@ -1161,6 +1164,7 @@ func _on_portal_entered() -> void:
 	if state != State.PLAYING or not portal.is_open:
 		return
 	state = State.WIN
+	hud.set_objective("")
 	hud.flash_end_transition(Color(0.28, 0.75, 0.93))
 	audio.stop_music()
 	audio.play("win")
@@ -1314,6 +1318,7 @@ func _on_wave_started(index: int, total: int, hounds: int) -> void:
 	if camera_rig != null:
 		camera_rig.add_shake(0.4)
 	_wave_hit_taken = false
+	hud.set_objective("Defeat the hounds")
 	var wave_name: String = director.current_wave_name()
 	var wave_notice := "Wave %d of %d - %s\n%d hounds" % [index + 1, total, wave_name, hounds]
 	if _current_arena_has_reliquary():
@@ -1347,6 +1352,7 @@ func _on_wave_cleared(index: int, total: int) -> void:
 		hud.set_souls(souls_collected, souls_required)
 	if index >= total - 1:
 		return
+	hud.set_objective("Travel to the next arena")
 	# A rest, deliberately. The corridor between arenas is where the pressure
 	# drops: without it the wave lengths would be one long climb and the arc
 	# would have no valley to climb out of.
@@ -1366,10 +1372,12 @@ func _on_all_waves_cleared() -> void:
 		return
 	if campaign_stage != null and not campaign_stage.boss_stage:
 		level.set_exit_guidance(true)
+		hud.set_objective("Exit through the open gate")
 		hud.show_message("Exit through the open gate →", 3.5)
 		portal.open_portal()
 		return
 	portal.set_lit()
+	hud.set_objective("Reach the lit gate")
 	audio.play("portal")
 	if camera_rig != null:
 		camera_rig.add_shake(0.6)
@@ -1410,6 +1418,7 @@ func _summon_lord() -> void:
 	if camera_rig != null:
 		camera_rig.focus_lord()
 	hud.set_boss(true, campaign_stage.title if campaign_stage != null else "THE LORD")
+	hud.set_objective("Defeat the Lord")
 	portal.set_closed()
 	audio.play("hit")
 	if camera_rig != null:
@@ -1432,6 +1441,7 @@ func _on_lord_defeated() -> void:
 	_lord = null
 	hud.set_boss(false)
 	audio.play_music("chase")
+	hud.set_objective("Exit through the open gate")
 	level.set_exit_guidance(true)
 	portal.open_portal()
 	audio.play("portal")

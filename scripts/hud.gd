@@ -57,6 +57,8 @@ var _low_health_tween: Tween
 var _last_boss_fraction: float = 1.0
 var _region_label: Label
 var _region_tween: Tween
+var _objective_label: Label
+var _objective_backplate: Panel
 ## Hold the message clock while the world is paused. Set by main.gd through
 ## set_time_frozen().
 var _message_frozen: bool = false
@@ -97,6 +99,7 @@ func _ready() -> void:
 	_load_audio_settings()
 	_build_bottom_bar()
 	_build_boss_bar()
+	_build_objective()
 	_build_message()
 	_build_panels()
 	_build_help()
@@ -845,6 +848,35 @@ func _make_cooldown_badge(x: float, glyph: String, tint: Color) -> CooldownIcon:
 	icon.size = Vector2(34, 34)
 	add_child(icon)
 	return icon
+
+
+func set_objective(text: String) -> void:
+	if _objective_label == null or _objective_backplate == null:
+		return
+	_objective_label.text = text
+	_objective_label.visible = not text.is_empty()
+	_objective_backplate.visible = not text.is_empty()
+
+
+func _build_objective() -> void:
+	## Persistent objective copy answers "what next?" after brief messages fade.
+	_objective_backplate = Panel.new()
+	_objective_backplate.name = "ObjectiveBackplate"
+	_objective_backplate.position = Vector2(346, 108)
+	_objective_backplate.size = Vector2(460, 32)
+	_objective_backplate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var plate_style := StyleBoxFlat.new()
+	plate_style.bg_color = Color(0.025, 0.03, 0.04, 0.74)
+	plate_style.border_color = Color(0.32, 0.52, 0.56, 0.58)
+	plate_style.set_border_width_all(1)
+	plate_style.set_corner_radius_all(6)
+	_objective_backplate.add_theme_stylebox_override("panel", plate_style)
+	_objective_backplate.hide()
+	add_child(_objective_backplate)
+	_objective_label = _make_label("", 16, Vector2(346, 111), Color(0.84, 0.9, 0.84))
+	_objective_label.size = Vector2(460, 24)
+	_objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_objective_label.hide()
 
 
 func _build_message() -> void:
