@@ -1078,6 +1078,7 @@ func _build_portal_guide_lights() -> void:
 			continue
 		var lamp := GUIDE_LIGHT_SCRIPT.new() as GuideLight
 		lamp.name = "PortalGuideLight_%02d" % i
+		lamp.add_to_group("exit_guides")
 		lamp.base_energy = 0.2 + float(i % 2) * 0.035
 		lamp.phase = float(i) * 0.72
 		lamp.light_color = Color(0.22, 0.72, 0.84)
@@ -1085,6 +1086,14 @@ func _build_portal_guide_lights() -> void:
 		lamp.omni_attenuation = 1.6
 		lamp.position = Vector3(x, ground_height_at(x) + 0.24, 0.48)
 		add_child(lamp)
+
+
+func set_exit_guidance(active: bool) -> void:
+	## Brighten the authored route lights when the next goal becomes actionable.
+	## This turns atmospheric dressing into a diegetic wayfinding cue.
+	for child in get_children():
+		if child is GuideLight and child.is_in_group("exit_guides"):
+			child.set_goal_active(active)
 
 
 func _build_story_remnants() -> void:
