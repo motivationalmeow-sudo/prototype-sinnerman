@@ -120,6 +120,12 @@ def check() -> list[str]:
         if counts[-1] <= max(counts[:-1]):
             problems.append("the last wave is not the largest - the climax "
                             "must also be the peak")
+        if counts[-1] > 5:
+            problems.append("the final roster exceeds five hounds; keep the "
+                            "climax challenging without overwhelming the player")
+        if w[-1]["swift"] > 2:
+            problems.append("the final wave has more than two swift hounds; "
+                            "too many fast pursuers turn pressure into a damage race")
 
     # --- 3. swift hounds are a spice, not the meal ---------------------
     for x in w:
