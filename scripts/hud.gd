@@ -62,6 +62,7 @@ var _objective_backplate: Panel
 var _chapter_card: Panel
 var _chapter_heading: Label
 var _chapter_stage: Label
+var _chapter_hint: Label
 var _chapter_timer: float = 0.0
 ## Hold the message clock while the world is paused. Set by main.gd through
 ## set_time_frozen().
@@ -474,11 +475,12 @@ func set_time_frozen(frozen: bool) -> void:
 	_message_frozen = frozen
 
 
-func show_chapter_title(world_title: String, stage_title: String) -> void:
+func show_chapter_title(world_title: String, stage_title: String, mechanic_hint: String) -> void:
 	## A centered, short-lived chapter card makes world changes unmistakable,
 	## even when an intro cutscene was skipped or the run began from test mode.
 	_chapter_heading.text = world_title
 	_chapter_stage.text = stage_title
+	_chapter_hint.text = mechanic_hint
 	_chapter_card.show()
 	_chapter_card.modulate.a = 1.0
 	_chapter_timer = 3.4
@@ -902,8 +904,8 @@ func _build_objective() -> void:
 func _build_chapter_card() -> void:
 	_chapter_card = Panel.new()
 	_chapter_card.name = "ChapterTitleCard"
-	_chapter_card.position = Vector2(236, 132)
-	_chapter_card.size = Vector2(680, 112)
+	_chapter_card.position = Vector2(236, 118)
+	_chapter_card.size = Vector2(680, 146)
 	_chapter_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.025, 0.035, 0.055, 0.90)
@@ -913,16 +915,20 @@ func _build_chapter_card() -> void:
 	style.content_margin_left = 22.0
 	style.content_margin_right = 22.0
 	_chapter_card.add_theme_stylebox_override("panel", style)
-	_chapter_heading = _make_label("", 18, Vector2(0, 146), Color(0.88, 0.69, 0.36))
-	_chapter_heading.size = Vector2(680, 28)
+	_chapter_heading = _make_label("", 18, Vector2(0, 10), Color(0.88, 0.69, 0.36))
+	_chapter_heading.size = Vector2(680, 27)
 	_chapter_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_chapter_stage = _make_label("", 32, Vector2(0, 176), Color(0.94, 0.92, 0.84))
-	_chapter_stage.size = Vector2(680, 48)
+	_chapter_stage = _make_label("", 32, Vector2(0, 36), Color(0.94, 0.92, 0.84))
+	_chapter_stage.size = Vector2(680, 45)
 	_chapter_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_chapter_hint = _make_label("", 16, Vector2(0, 88), Color(0.67, 0.78, 0.78))
+	_chapter_hint.size = Vector2(680, 28)
+	_chapter_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_chapter_card.hide()
 	add_child(_chapter_card)
-	add_child(_chapter_heading)
-	add_child(_chapter_stage)
+	_chapter_card.add_child(_chapter_heading)
+	_chapter_card.add_child(_chapter_stage)
+	_chapter_card.add_child(_chapter_hint)
 
 
 func _build_message() -> void:

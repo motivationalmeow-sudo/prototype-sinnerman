@@ -715,6 +715,23 @@ func _campaign_world_label(stage: CampaignStage) -> String:
 	return "CAMPAIGN STAGE"
 
 
+func _campaign_mechanic_hint(stage: CampaignStage) -> String:
+	if campaign_map.campaign == null:
+		return ""
+	var hints: Array[String] = [
+		"WATCH THE SWINGING RELIQUARIES · Dash through the clear rhythm",
+		"SLICK ICE · Keep moving to carry momentum across the frozen floor",
+		"EMBER VENTS · Read the warning glow before crossing",
+		"WARNING THORNS · Cross when the growth retracts",
+		"TIDAL SURGES · Move during the lull between waves",
+	]
+	for world_index in campaign_map.campaign.worlds.size():
+		var world: WorldDefinition = campaign_map.campaign.worlds[world_index]
+		if stage in world.stages:
+			return hints[world_index]
+	return ""
+
+
 func start_run() -> void:
 	if campaign_stage != null and test_stage == null:
 		CampaignState.set_current_stage(campaign_stage.id)
@@ -810,7 +827,8 @@ func start_run() -> void:
 		run_label = "%s · %s · %s" % [world_label, campaign_stage.title, run_label]
 		hud.show_chapter_title(
 			world_label,
-			("BOSS · " if campaign_stage.boss_stage else "") + campaign_stage.title
+			("BOSS · " if campaign_stage.boss_stage else "") + campaign_stage.title,
+			_campaign_mechanic_hint(campaign_stage)
 		)
 	hud.show_message(
 		run_label + " · " + dialogue_catalog.text("run.start", "The sea remembers."), 3.0
