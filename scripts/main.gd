@@ -81,6 +81,7 @@ const LordScene = preload("res://scenes/lord.tscn")
 var state: State = State.MENU
 var souls_collected: int = 0
 var clean_waves: int = 0
+var _hits_taken: int = 0
 var _wave_hit_taken: bool = false
 var _boss_checkpoint_unlocked: bool = false
 var sharpen_level: int = 0
@@ -105,6 +106,7 @@ var _stage_selected_manually: bool = false
 var _last_zone: int = -1
 var _region_environment_tween: Tween
 var _breath_timer: float = 0.0
+var _pending_rebind_action: String = ""
 
 @onready var camera_rig = $CameraRig
 @onready var player: Player = $Player
@@ -135,6 +137,8 @@ func _ready() -> void:
 	director.all_waves_cleared.connect(_on_all_waves_cleared)
 	director.hound_killed.connect(_on_hound_killed)
 	_setup_input_map()
+	KeyBindings.apply_saved_bindings()
+	hud.refresh_rebind_labels()
 	_load_best()
 	dialogue_catalog = DialogueCatalog.new()
 	dialogue_catalog.load_file()
@@ -180,6 +184,7 @@ func _ready() -> void:
 	portal.player_arrived.connect(_on_gate_reached)
 	hud.start_requested.connect(_on_start_requested)
 	hud.continue_requested.connect(_on_continue_requested)
+	hud.rebind_requested.connect(_on_rebind_requested)
 	hud.restart_requested.connect(_on_restart_requested)
 	hud.campaign_requested.connect(_on_campaign_requested)
 	campaign_map.stage_selected.connect(_on_campaign_stage_selected)
@@ -285,7 +290,54 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if hud.title_sequence_active:
 		return
+	if not _pending_rebind_action.is_empty():
+		if event is InputEventKey and (event as InputEventKey).pressed \
+				and not (event as InputEventKey).echo:
+			var key := event as InputEventKey
+			if key.physical_keycode == KEY_ESCAPE:
+				_pending_rebind_action = ""
+				hud.refresh_rebind_labels()
+			else:
+				var action := _pending_rebind_action
+				if KeyBindings.bind_key(action, key.physical_keycode):
+					_pending_rebind_action = ""
+					hud.refresh_rebind_labels()
+				else:
+					hud.set_rebind_status(action, "Already used")
+			get_viewport().set_input_as_handled()
+		return
 	if cutscene_player.is_playing() or campaign_map.visible:
+		return
+	if event is InputEventJoypadButton:
+		if state == State.PLAYING and event.is_action_pressed("interact"):
+			var npc := _story_npc_near(player.global_position)
+			if npc != null:
+				npc.interact()
+			else:
+				var shrine: Shrine = _shrine_near(player.global_position)
+				if shrine != null:
+					shrine.commit()
+		elif state == State.MENU and event.is_action_pressed("menu_accept"):
+			_on_start_requested()
+		elif state == State.PLAYING and event.is_action_pressed("pause"):
+			_set_paused(true)
+		elif state == State.PAUSED and event.is_action_pressed("pause"):
+			_set_paused(false)
+		elif state == State.WIN and event.is_action_pressed("menu_accept"):
+			hud.advance_ending()
+		get_viewport().set_input_as_handled()
+		return
+	if state == State.PLAYING and event is InputEventKey \
+			and event.is_action_pressed("interact") \
+			and (event as InputEventKey).physical_keycode != KEY_E:
+		var npc := _story_npc_near(player.global_position)
+		if npc != null:
+			npc.interact()
+		else:
+			var shrine: Shrine = _shrine_near(player.global_position)
+			if shrine != null:
+				shrine.commit()
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey:
 		var key := event as InputEventKey
@@ -318,14 +370,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				_on_restart_requested()
 			# Enter starts a run from the menu. Space deliberately does NOT:
 			# it is jump, and a focused button would eat it.
-			elif key.physical_keycode == KEY_ENTER and state == State.MENU:
-				_on_start_requested()
-			elif key.physical_keycode == KEY_ENTER and (state == State.WIN or state == State.DEAD):
-				_on_restart_requested()
-			# The interact press. It is read here, not in player.gd, because
-			# buying is a world decision (which altar, can he afford it) and not
-			# a movement verb - and because E is no longer leap, so this is the
-			# only thing E does.
 			elif key.physical_keycode == KEY_E and state == State.PLAYING:
 				var npc := _story_npc_near(player.global_position)
 				if npc != null:
@@ -334,6 +378,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					var shrine: Shrine = _shrine_near(player.global_position)
 					if shrine != null:
 						shrine.commit()
+			elif key.physical_keycode == KEY_ENTER and state == State.MENU:
+				_on_start_requested()
+			elif key.physical_keycode == KEY_ENTER and (state == State.WIN or state == State.DEAD):
+				_on_restart_requested()
 
 
 # --- Run lifecycle --------------------------------------------------------
@@ -464,6 +512,13 @@ func _campaign_map_close_and_start() -> void:
 	_on_start_requested()
 
 
+func _on_rebind_requested(action: String) -> void:
+	if state != State.MENU or not KeyBindings.REMAPPABLE_ACTIONS.has(action):
+		return
+	_pending_rebind_action = action
+	hud.set_rebind_status(action, "Press a key…")
+
+
 func _on_campaign_requested() -> void:
 	if state != State.MENU:
 		return
@@ -565,6 +620,7 @@ func _on_cutscene_finished(cutscene_id: StringName, _was_skipped: bool) -> void:
 func start_run() -> void:
 	if campaign_stage != null:
 		CampaignState.set_current_stage(campaign_stage.id)
+	_hits_taken = 0
 	_campaign_stage_marked = false
 	_campaign_outro_playing = false
 	_campaign_outro_finished = false
@@ -637,11 +693,19 @@ func start_run() -> void:
 		run_label = "Daily %08d" % _active_seed
 	if HUD.hard_mode:
 		run_label += " · Relentless"
+	if HUD.story_assist:
+		run_label += " · Story assist"
 	if campaign_stage != null:
 		run_label = "%s · %s" % [campaign_stage.title, run_label]
 	hud.show_message(
 		run_label + " · " + dialogue_catalog.text("run.start", "The sea remembers."),
 		3.0)
+	if HUD.tutorial_tips and _runs_played == 1:
+		get_tree().create_timer(3.2).timeout.connect(func() -> void:
+			if state == State.PLAYING:
+				hud.show_message(
+					"Combat tip: watch for the hound's eye-flare, then dash away or hold brace.",
+					4.5))
 
 
 func _configure_run_seed() -> void:
@@ -925,6 +989,8 @@ func _on_health_changed(current: int, _maximum: int) -> void:
 
 
 func _on_player_hit() -> void:
+	_hits_taken += 1
+	_rumble(0.45, 0.8, 0.18)
 	if director != null and not director.waiting_for_arena:
 		_wave_hit_taken = true
 	_react_lights_to_impact(player.global_position)
@@ -933,6 +999,13 @@ func _on_player_hit() -> void:
 	if camera_rig != null:
 		camera_rig.add_shake(0.9)
 	hud.show_message(dialogue_catalog.text("run.caught"), 1.2)
+
+
+func _rumble(weak: float, strong: float, duration: float) -> void:
+	if not HUD.controller_vibration or HUD.reduced_motion:
+		return
+	for device in Input.get_connected_joypads():
+		Input.start_joy_vibration(device, weak, strong, duration)
 
 
 func _on_player_died() -> void:
@@ -964,8 +1037,8 @@ func _on_player_died() -> void:
 	if _boss_checkpoint_unlocked:
 		death_footer += "\nPress B to retry the Lord's arena with your current build."
 	_pending_dead_stats = (
-		"The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nTime:  %s\nSeed:  %08d\n\n%s\n\n%s"
-	) % [souls_collected, clean_waves, _format_time(run_time), _active_seed, _best_text(), death_footer]
+		"The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nHits taken:  %d\nTime:  %s\nSeed:  %08d\n\n%s\n\n%s"
+	) % [souls_collected, clean_waves, _hits_taken, _format_time(run_time), _active_seed, _best_text(), death_footer]
 	hud.show_dead_panel(_pending_dead_stats)
 	audio.play_music("menu")
 
@@ -990,6 +1063,11 @@ func _on_portal_entered() -> void:
 	var outcome_line := "Every room held, and the Lord is down."
 	if campaign_stage != null and not campaign_stage.boss_stage:
 		outcome_line = "Stage cleared: %s." % campaign_stage.title
+	var stage_mark := "CLEARED"
+	if clean_waves >= director.total_waves():
+		stage_mark = "CLEAN"
+	if _hits_taken == 0:
+		stage_mark = "PERFECT"
 	var stats := (
 		# No instruction line: the button is right there wearing its own key.
 		# "Press R or click below" told the player to do the thing the visible
@@ -999,10 +1077,10 @@ func _on_portal_entered() -> void:
 		outcome_line + "\n"
 		+ "\"I run to the rock, and the rock was a-crying.\"\n\n"
 		+ "Time:  %s\nSouls carried:  %d\nClean rooms:  %d\nSeed:  %08d\n"
-		+ "Runs played:  %d\n\n%s%s%s"
+		+ "Runs played:  %d\n\n%s%s%s\nStage mark: %s · Hits taken: %d"
 	) % [_format_time(run_time), souls_collected, clean_waves, _active_seed, _runs_played, _best_text(),
-		"" , "\n\nYou leave this floor sharper than you found it."
-		if sharpen_level > 0 else ""]
+		"", "\n\nYou leave this floor sharper than you found it."
+		if sharpen_level > 0 else "", stage_mark, _hits_taken]
 	_pending_win_stats = stats
 	if campaign_stage != null and not campaign_stage.boss_stage:
 		if campaign_stage.outro_cutscene != null:
@@ -1036,6 +1114,8 @@ func _finish_ending() -> void:
 			return
 		_campaign_outro_playing = false
 	if campaign_stage != null and not _campaign_stage_marked:
+		CampaignState.record_stage_result(
+			campaign_stage.id, run_time, clean_waves, director.total_waves(), _hits_taken)
 		CampaignState.complete_stage(campaign_stage.id, campaign_stage.grant_flags)
 		_campaign_stage_marked = true
 		var next_stage := campaign_map.next_stage_after(campaign_stage)
@@ -1202,6 +1282,7 @@ func _summon_lord() -> void:
 
 
 func _on_lord_summoned() -> void:
+	_rumble(0.7, 1.0, 0.45)
 	if camera_rig != null:
 		camera_rig.add_shake(1.6)
 	hud.show_message(dialogue_catalog.text("lord.summons"), 2.2)
@@ -1209,6 +1290,7 @@ func _on_lord_summoned() -> void:
 
 func _on_lord_defeated() -> void:
 	## NOW the gate opens. The reward for the fight is the way out, not a panel.
+	_rumble(0.35, 0.75, 0.28)
 	_lord = null
 	hud.set_boss(false)
 	audio.play_music("chase")
@@ -1420,6 +1502,7 @@ func _on_hound_killed(_hound: Enemy) -> void:
 	# the death has to be audible or a fight reads as arithmetic.
 	audio.play("kill")
 	audio.play("pickup")
+	_rumble(0.12, 0.28, 0.08)
 	hud.set_souls(souls_collected, souls_required)
 	if camera_rig != null:
 		camera_rig.add_shake(0.15)
@@ -1478,6 +1561,23 @@ func _setup_input_map() -> void:
 	# with cooldowns, and this is a held pace with no animation window. Ctrl and
 	# not Shift, because Shift already dashes and one key may not do two things.
 	_add_key_action("run", [KEY_CTRL])
+	_add_key_action("interact", [KEY_E])
+	_add_key_action("menu_accept", [])
+	_add_key_action("pause", [])
+	# Standard gamepad layout: left stick moves; face buttons handle jump,
+	# dash, attack, and interact; shoulders handle leap and brace.
+	_add_joy_motion_action("move_left", JOY_AXIS_LEFT_X, -1.0)
+	_add_joy_motion_action("move_right", JOY_AXIS_LEFT_X, 1.0)
+	_add_joy_button_action("jump", JOY_BUTTON_A)
+	_add_joy_button_action("menu_accept", JOY_BUTTON_A)
+	_add_joy_button_action("pause", JOY_BUTTON_START)
+	_add_joy_button_action("dash", JOY_BUTTON_B)
+	_add_joy_button_action("attack", JOY_BUTTON_X)
+	_add_joy_button_action("interact", JOY_BUTTON_Y)
+	_add_joy_button_action("leap", JOY_BUTTON_LEFT_SHOULDER)
+	_add_joy_button_action("brace", JOY_BUTTON_RIGHT_SHOULDER)
+	_add_joy_motion_action("run", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_add_joy_motion_action("sheath", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	# The verb keys come from the player's own table, so the action map and the
 	# player's physical-key fallback cannot drift apart.
 	for action: String in Player.VERB_KEYS:
@@ -1497,12 +1597,31 @@ func _setup_input_map() -> void:
 
 
 func _add_key_action(action_name: String, keys: Array[Key]) -> void:
-	if InputMap.has_action(action_name):
-		return
-	InputMap.add_action(action_name)
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
 	for key_code in keys:
 		var event := InputEventKey.new()
 		event.physical_keycode = key_code
+		if not InputMap.action_has_event(action_name, event):
+			InputMap.action_add_event(action_name, event)
+
+
+func _add_joy_button_action(action_name: StringName, button: int) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	if not InputMap.action_has_event(action_name, event):
+		InputMap.action_add_event(action_name, event)
+
+
+func _add_joy_motion_action(action_name: StringName, axis: int, direction: float) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	var event := InputEventJoypadMotion.new()
+	event.axis = axis
+	event.axis_value = direction
+	if not InputMap.action_has_event(action_name, event):
 		InputMap.action_add_event(action_name, event)
 
 

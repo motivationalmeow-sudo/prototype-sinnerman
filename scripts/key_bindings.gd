@@ -1,6 +1,60 @@
 class_name KeyBindings
 extends RefCounted
 ## Reading the keyboard when the InputMap may not exist.
+const REMAP_PATH := "user://key_bindings.cfg"
+const REMAPPABLE_ACTIONS := [
+	"move_left", "move_right", "jump", "run", "dash", "leap", "brace",
+	"attack", "interact", "sheath",
+]
+
+
+static func apply_saved_bindings() -> void:
+	var config := ConfigFile.new()
+	if config.load(REMAP_PATH) != OK:
+		return
+	for action in REMAPPABLE_ACTIONS:
+		if not InputMap.has_action(action):
+			continue
+		var code := int(config.get_value("keys", action, 0))
+		if code > 0:
+			_replace_key(action, code as Key)
+
+
+static func binding_label(action: String) -> String:
+	if not InputMap.has_action(action):
+		return "Unbound"
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey:
+			return OS.get_keycode_string((event as InputEventKey).physical_keycode)
+	return "Unbound"
+
+
+static func bind_key(action: String, key_code: Key) -> bool:
+	if not REMAPPABLE_ACTIONS.has(action) or key_code == KEY_NONE:
+		return false
+	for other_action in REMAPPABLE_ACTIONS:
+		if other_action == action or not InputMap.has_action(other_action):
+			continue
+		for event in InputMap.action_get_events(other_action):
+			if event is InputEventKey and (event as InputEventKey).physical_keycode == key_code:
+				return false
+	_replace_key(action, key_code)
+	var config := ConfigFile.new()
+	config.load(REMAP_PATH)
+	config.set_value("keys", action, int(key_code))
+	return config.save(REMAP_PATH) == OK
+
+
+static func _replace_key(action: String, key_code: Key) -> void:
+	if not InputMap.has_action(action):
+		return
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey:
+			InputMap.action_erase_event(action, event)
+	var replacement := InputEventKey.new()
+	replacement.physical_keycode = key_code
+	InputMap.action_add_event(action, replacement)
+
 ##
 ## This is its own file because it is a self-contained concern - "is this key
 ## held, given that actions are registered at runtime" - and because player.gd

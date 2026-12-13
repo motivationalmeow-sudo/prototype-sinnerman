@@ -66,6 +66,15 @@ The combat verbs are distinct actions, each with its own animation and purpose:
 | **Esc** | Pause / resume |
 | **R** | Restart the run |
 | **Enter** | Start from the title screen; advance the ending dialogue with Enter or Space |
+| **Gamepad** | Left stick move · A jump/accept · B dash · X attack · Y interact · LB leap · RB brace · LT run · RT draw/sheathe · Start pause |
+
+The run settings include **Story assist**, which slows hound approaches and extends
+bite telegraphs for a more forgiving combat pace without changing campaign rewards. An
+optional first-run combat tip explains the enemy's eye-flare tell and defensive response.
+Controller vibration on impacts and kills can be toggled in accessibility settings.
+Keyboard bindings can be changed in **Settings & accessibility**: choose an action,
+then press an unused key. Escape cancels a pending rebind; a key already assigned to
+another action is rejected. Defaults remain in effect until a custom binding is saved.
 
 Story dialogue is editable in `data/dialogue.json`. Conversation IDs connect
 level NPCs and game events to the shared dialogue UI; add future NPC text there
@@ -77,8 +86,10 @@ Broken March stages are now playable from authored Level scenes, with increasing
 pendulum-hazard profiles and stage-transition cutscenes. The other 20 stage
 scenes are unassigned until authored, and the campaign map shows that state
 instead of treating placeholders as playable. World/biome/stage and
-visual-novel beat Resources are edited in Godot's Inspector. The first intro
-cutscene, replay controls, persistent campaign flags, save state, and cutscene
+visual-novel beat Resources are edited in Godot's Inspector. Cleared stages
+record their best time, clean-wave record, and whether a no-hit run has ever
+been achieved; the campaign map marks each clear as CLEARED, CLEAN, or PERFECT.
+The first intro cutscene, replay controls, persistent campaign flags, save state, and cutscene
 text-speed/reduced-motion settings are wired. See `DESIGN.md` and run
 `python3 tools/check_campaign_content.py` to validate the campaign outline.
 

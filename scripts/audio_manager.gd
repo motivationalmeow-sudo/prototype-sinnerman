@@ -54,12 +54,33 @@ var _music_name: String = ""
 var _music_tween: Tween
 ## Are we under the pause card? Guards play() so nothing starts mid-pause.
 var _paused: bool = false
+var _music_gain_db: float = 0.0
+var _effects_gain_db: float = 0.0
+var _ambience_gain_db: float = 0.0
+
+
+func set_mix_levels(music: float, effects: float, ambience: float) -> void:
+	## Inputs are linear 0..1; convert to dB at the playback nodes.
+	_music_gain_db = linear_to_db(maxf(music, 0.001))
+	_effects_gain_db = linear_to_db(maxf(effects, 0.001))
+	_ambience_gain_db = linear_to_db(maxf(ambience, 0.001))
+	for player in _players:
+		player.volume_db = _effects_gain_db
+	if _music != null and not _music_tween_active():
+		_music.volume_db = MUSIC_VOLUME_DB + _music_gain_db
+	if _ambience != null:
+		_ambience.volume_db = -13.0 + _ambience_gain_db
+
+
+func _music_tween_active() -> bool:
+	return _music_tween != null and _music_tween.is_valid()
 
 
 func _ready() -> void:
 	for i in PLAYER_COUNT:
 		var player := AudioStreamPlayer.new()
 		player.bus = "Master"
+		player.volume_db = _effects_gain_db
 		add_child(player)
 		_players.append(player)
 	for sound_name in SOUND_PATHS:
@@ -138,14 +159,14 @@ func _crossfade_to(next: AudioStream) -> void:
 		_music_tween.kill()
 	if not _music.playing:
 		_music.stream = next
-		_music.volume_db = MUSIC_VOLUME_DB
+		_music.volume_db = MUSIC_VOLUME_DB + _music_gain_db
 		_music.play()
 		return
 	# Fade the old bed out, swap, fade the new one in.
 	_music_tween = create_tween()
 	_music_tween.tween_property(_music, "volume_db", -40.0, MUSIC_FADE * 0.5)
 	_music_tween.tween_callback(func() -> void: _music.stream = next)
-	_music_tween.tween_property(_music, "volume_db", MUSIC_VOLUME_DB, MUSIC_FADE * 0.5)
+	_music_tween.tween_property(_music, "volume_db", MUSIC_VOLUME_DB + _music_gain_db, MUSIC_FADE * 0.5)
 
 
 func stop_music() -> void:
