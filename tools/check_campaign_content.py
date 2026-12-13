@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Static checks for editor-authored campaign and visual-novel resources."""
 from __future__ import annotations
+import json
 import re
 import sys
 from pathlib import Path
@@ -160,6 +161,56 @@ def main() -> int:
             problems.append(f"{world_name} has {len(scene_paths)} distinct playable scenes; expected 5")
     if assigned_scenes != 25:
         problems.append(f"campaign has {assigned_scenes}/25 playable stage scenes")
+    route_profiles: dict[int, str] = {}
+    for scene_path in (ROOT / "scenes" / "levels").glob("*.tscn"):
+        scene_source = scene_path.read_text(encoding="utf-8")
+        profile_match = re.search(r"^route_profile = (\d+)$", scene_source, re.M)
+        if profile_match is None:
+            problems.append(f"{scene_path.name} has no distinctive route profile")
+            continue
+        profile = int(profile_match.group(1))
+        if profile in route_profiles:
+            problems.append(f"{scene_path.name} duplicates route profile {profile} from {route_profiles[profile]}")
+        route_profiles[profile] = scene_path.name
+    expected_route_profiles = set(range(1, 25))
+    if set(route_profiles) != expected_route_profiles:
+        problems.append(f"stage route profiles are {sorted(route_profiles)}; expected unique profiles 1..24")
+    route_layouts: set[str] = set()
+    for scene_path in [ROOT / "scenes" / "level.tscn", *sorted((ROOT / "scenes" / "levels").glob("*.tscn"))]:
+        scene_source = scene_path.read_text(encoding="utf-8")
+        layout_match = re.search(r'^route_layout_json = "(.*)"$', scene_source, re.M)
+        if layout_match is None:
+            problems.append(f"{scene_path.name} has no bespoke platform layout data")
+            continue
+        try:
+            layout = json.loads(json.loads('"' + layout_match.group(1) + '"'))
+        except (json.JSONDecodeError, TypeError):
+            problems.append(f"{scene_path.name} has invalid route layout JSON")
+            continue
+        if not isinstance(layout, list) or len(layout) < 20:
+            problems.append(f"{scene_path.name} has too few authored platforms")
+            continue
+        try:
+            platforms = sorted(
+                [(float(p[0]), float(p[1]), float(p[2])) for p in layout],
+                key=lambda p: p[0])
+        except (TypeError, ValueError, IndexError):
+            problems.append(f"{scene_path.name} has malformed platform descriptors")
+            continue
+        if platforms[0][0] - platforms[0][2] * 0.5 > 1.2:
+            problems.append(f"{scene_path.name} platform path starts beyond player spawn")
+        if platforms[-1][0] + platforms[-1][2] * 0.5 < 167.0:
+            problems.append(f"{scene_path.name} platform path ends before the portal")
+        for left, right in zip(platforms, platforms[1:]):
+            gap = right[0] - right[2] * 0.5 - (left[0] + left[2] * 0.5)
+            if gap > 0.02 and abs(right[1] - left[1]) / gap > 0.53:
+                problems.append(f"{scene_path.name} causeway ramp exceeds the walkable profile")
+        signature = json.dumps(platforms, separators=(",", ":"))
+        if signature in route_layouts:
+            problems.append(f"{scene_path.name} duplicates another stage's full platform layout")
+        route_layouts.add(signature)
+    if len(route_layouts) != 25:
+        problems.append(f"campaign has {len(route_layouts)}/25 unique authored platform layouts")
     main_source = (ROOT / "scripts" / "main.gd").read_text(encoding="utf-8")
     level_source = (ROOT / "scripts" / "level.gd").read_text(encoding="utf-8")
     map_source = (ROOT / "scripts" / "campaign_map.gd").read_text(encoding="utf-8")
@@ -168,6 +219,7 @@ def main() -> int:
         "selected stage Level scenes are swapped into the run host": "stage.scene.instantiate() as Level" in main_source,
         "regular stages open the exit while boss stages hold the Lord": "not campaign_stage.boss_stage" in main_source and "portal.open_portal()" in main_source and "portal.set_lit()" in main_source,
         "level variants build their Inspector-authored hazard positions": "arena_hazard_positions" in level_source and "for index in arena_hazard_positions.size()" in level_source,
+        "world-specific signature mechanics are built": "func _build_world_mechanics()" in level_source and "REGIONAL_HAZARD_SCRIPT" in level_source and (ROOT / "scripts" / "regional_hazard.gd").is_file(),
         "stage clear awards persistent progress": "CampaignState.complete_stage(campaign_stage.id" in main_source,
         "stage outro cutscenes are played": "cutscene_player.play_sequence(campaign_stage.outro_cutscene)" in main_source,
         "stage intros play before the run": "campaign_stage.intro_cutscene" in main_source,
@@ -197,7 +249,7 @@ def main() -> int:
             print("FAIL " + problem)
         return 1
     playable_broken_march = sum(1 for scene in broken_march_scenes if (ROOT / "scenes" / scene).is_file())
-    print(f"check_campaign_content: 5 worlds, 25/25 playable stages; Broken March has {playable_broken_march}/5 scenes, hazards {broken_march_hazard_counts}, and {len(cutscenes)} cutscenes")
+    print(f"check_campaign_content: 5 worlds, 25/25 playable stages, 25 unique platform layouts; Broken March has {playable_broken_march}/5 scenes, hazards {broken_march_hazard_counts}, and {len(cutscenes)} cutscenes")
     return 0
 
 

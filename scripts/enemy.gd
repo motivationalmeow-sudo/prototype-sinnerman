@@ -11,13 +11,11 @@ extends CharacterBody3D
 ## The sprite art faces left, so moving right mirrors the billboard —
 ## that is what makes a flat PNG read as a prowling animal.
 
-
 ## Fired once, when a killing blow lands. main.gd pays a soul for it.
 signal died(hound: Enemy)
 
 # Centre height of the billboard (174 px * 0.0086 m/px / 2).
 const SPRITE_BASE_Y := 0.75
-
 
 @export var base_speed: float = 2.85
 @export var catch_distance: float = 0.8
@@ -87,6 +85,7 @@ var _mirrored: bool = false
 
 
 func _ready() -> void:
+	floor_max_angle = deg_to_rad(68.0)
 	add_to_group("enemies")
 	if armored:
 		max_hp = maxi(max_hp, 3)
@@ -104,8 +103,10 @@ func _ready() -> void:
 		# Give each hound a restrained coat cast so a pack reads as individuals,
 		# not copies of one flat sprite. Keep the color near-neutral for clarity.
 		var coat_tints: Array[Color] = [
-			Color(0.84, 0.88, 0.98), Color(0.92, 0.78, 0.68),
-			Color(0.72, 0.86, 0.92), Color(0.82, 0.92, 0.78),
+			Color(0.84, 0.88, 0.98),
+			Color(0.92, 0.78, 0.68),
+			Color(0.72, 0.86, 0.92),
+			Color(0.82, 0.92, 0.78),
 		]
 		_base_sprite_tint = SpriteTint.lift(coat_tints[randi() % coat_tints.size()])
 		if armored:
@@ -160,8 +161,7 @@ func is_target_in_range() -> bool:
 	return to_target.length() <= catch_distance
 
 
-func hurt(damage: int, from_x: float, knockback: float,
-		stun_seconds: float = -1.0) -> bool:
+func hurt(damage: int, from_x: float, knockback: float, stun_seconds: float = -1.0) -> bool:
 	## Take a blow from the sword. Returns true if this killed it.
 	##
 	## The windup is cancelled on any hit: interrupting a lunge is the reward for
@@ -179,7 +179,9 @@ func hurt(damage: int, from_x: float, knockback: float,
 	# enemy silhouettes and telegraphs readable during multi-hound fights.
 	if sprite != null:
 		var flash := create_tween()
-		flash.tween_property(sprite, "modulate", Color(1.8, 1.35, 0.95, 1.0) * _base_sprite_tint, 0.055)
+		flash.tween_property(
+			sprite, "modulate", Color(1.8, 1.35, 0.95, 1.0) * _base_sprite_tint, 0.055
+		)
 		flash.tween_property(sprite, "modulate", _base_sprite_tint, 0.16)
 	_windup_left = 0.0
 	_bite_cooldown_left = maxf(_bite_cooldown_left, bite_cooldown * 0.5)
@@ -208,9 +210,13 @@ func _die() -> void:
 	var tween := create_tween()
 	tween.tween_property(self, "rotation:z", PI * 0.5, 0.35)
 	if sprite != null:
-		tween.parallel().tween_property(sprite, "scale", _silhouette_scale * Vector3(1.18, 0.72, 1.0), 0.28)
+		tween.parallel().tween_property(
+			sprite, "scale", _silhouette_scale * Vector3(1.18, 0.72, 1.0), 0.28
+		)
 		var death_tint := create_tween()
-		death_tint.tween_property(sprite, "modulate", Color(0.48, 0.52, 0.62, 1.0) * _base_sprite_tint, 0.28)
+		death_tint.tween_property(
+			sprite, "modulate", Color(0.48, 0.52, 0.62, 1.0) * _base_sprite_tint, 0.28
+		)
 	tween.tween_interval(0.25)
 	tween.tween_callback(queue_free)
 
@@ -315,8 +321,8 @@ func _has_footing(dir_x: float) -> bool:
 	var feet: float = global_position.y
 	var x: float = global_position.x + signf(dir_x) * 0.45
 	var query := PhysicsRayQueryParameters3D.create(
-		Vector3(x, feet + 0.35, global_position.z),
-		Vector3(x, feet - 0.9, global_position.z))
+		Vector3(x, feet + 0.35, global_position.z), Vector3(x, feet - 0.9, global_position.z)
+	)
 	query.collision_mask = 2
 	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
@@ -340,7 +346,8 @@ func _gap_ahead(dir_x: float, reach: float = 4.0) -> float:
 	for step in range(1, int(span / 0.5) + 1):
 		var x: float = probe.x + travel * step * 0.5
 		var query := PhysicsRayQueryParameters3D.create(
-			Vector3(x, feet + 0.35, probe.z), Vector3(x, feet - 1.2, probe.z))
+			Vector3(x, feet + 0.35, probe.z), Vector3(x, feet - 1.2, probe.z)
+		)
 		query.collision_mask = 2
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		if hit.is_empty():
@@ -368,10 +375,13 @@ func _physics_process(delta: float) -> void:
 		if sprite != null:
 			# Dazed: rock and compress the billboard so hit-stun reads distinctly
 			# from the longer side-fall used on defeat.
-			sprite.rotation.z = sin(Time.get_ticks_msec() * 0.03) * 0.12 \
-				+ _stagger_side * 0.11 * _stagger_squash
-			sprite.scale = _silhouette_scale * Vector3(1.0 + _stagger_squash * 0.12,
-				1.0 - _stagger_squash * 0.14, 1.0)
+			sprite.rotation.z = (
+				sin(Time.get_ticks_msec() * 0.03) * 0.12 + _stagger_side * 0.11 * _stagger_squash
+			)
+			sprite.scale = (
+				_silhouette_scale
+				* Vector3(1.0 + _stagger_squash * 0.12, 1.0 - _stagger_squash * 0.14, 1.0)
+			)
 		if smoke != null:
 			smoke.emitting = false
 		return
@@ -438,8 +448,7 @@ func _physics_process(delta: float) -> void:
 			# Reeling at the lip: hold still and look at the player rather than
 			# pacing back and forth across it.
 			velocity.x = move_toward(velocity.x, 0.0, acceleration * 2.0 * delta)
-	velocity.x = move_toward(velocity.x, want_x * _speed * speed_scale,
-		acceleration * delta)
+	velocity.x = move_toward(velocity.x, want_x * _speed * speed_scale, acceleration * delta)
 	# Keep the pack on the play plane.
 	velocity.z = move_toward(velocity.z, 0.0, 6.0 * delta)
 
@@ -448,8 +457,7 @@ func _physics_process(delta: float) -> void:
 	# simply stand behind, so they jump the short ones.
 	if is_on_floor():
 		velocity.y = -0.1
-		if _gap_ahead(dir_x) <= max_hop_gap and _hop_cooldown <= 0.0 \
-				and absf(dist_x) > 0.3:
+		if _gap_ahead(dir_x) <= max_hop_gap and _hop_cooldown <= 0.0 and absf(dist_x) > 0.3:
 			# A short gap can be stumbled over; a real one cannot.
 			velocity.y = hop_speed
 			_hop_cooldown = 0.9

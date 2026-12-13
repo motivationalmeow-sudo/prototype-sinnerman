@@ -29,7 +29,6 @@ signal landed
 signal footstepped(at: Vector3)
 signal fell_out_of_level
 
-
 # Corridor bounds in metres. The right edge is past the last floor (170.0), so
 # the end rail - a real collider - is what stops him, and it is the only thing.
 #
@@ -210,7 +209,6 @@ const VERB_KEYS: Dictionary = {
 ## The pause card is up. main.gd clears `active` too; this says "hold still".
 var is_paused: bool = false
 
-
 var current_hp: int = 3
 var active: bool = false
 
@@ -225,7 +223,7 @@ var _dash_cooldown_left: float = 0.0
 var _invuln_time_left: float = 0.0
 var _dash_direction: Vector3 = Vector3.FORWARD
 var _knockback: Vector3 = Vector3.ZERO
-var _blink_time: float = 0.0     # phase, handed to SpriteTint.blink_alpha
+var _blink_time: float = 0.0  # phase, handed to SpriteTint.blink_alpha
 var _squash: float = 1.0
 var _leap_left: float = 0.0
 var _leap_cooldown_left: float = 0.0
@@ -261,6 +259,7 @@ var _jump_buffer_left: float = 0.0
 var _jump_rising: bool = false
 var _was_on_floor: bool = true
 var _fell: bool = false
+var _ice_surface: bool = false
 var _fall_report_y: float = 0.0
 var _step_distance: float = 0.0
 ## Smoothed playback rate for the walk/run cycle, fed to AnimationPlayer.speed_scale.
@@ -324,6 +323,9 @@ var _presentation := PlayerPresentation.new()
 
 
 func _ready() -> void:
+	# Causeway ramps connect the raised route; accept their steeper authored
+	# surfaces as walkable so the profile variants stay continuous underfoot.
+	floor_max_angle = deg_to_rad(68.0)
 	add_to_group("players")
 	current_hp = max_hp
 	health_changed.emit(current_hp, max_hp)
@@ -336,8 +338,7 @@ func _setup_character() -> void:
 	## the AnimationPlayer, which then owns all playback. The DIRECTORY is the
 	## sword state (see SwordState).
 	var dir: String = sword.anim_dir() if sword != null else DEFAULT_ANIM_DIR
-	var loaded: bool = char_player != null and char_player.load_from_dir(
-		dir, sprite)
+	var loaded: bool = char_player != null and char_player.load_from_dir(dir, sprite)
 	_resolve_clips()
 	if not loaded or _idle_anim.is_empty():
 		return
@@ -373,8 +374,7 @@ func _refresh_strike_window() -> void:
 	var c: CharacterClip = char_player.clip(_attack_anim)
 	if c == null or c.frame_count <= 1:
 		return
-	var frame: int = clampi(SwordState.hit_frame(sword, attack_hit_frame) - 1,
-		0, c.frame_count - 1)
+	var frame: int = clampi(SwordState.hit_frame(sword, attack_hit_frame) - 1, 0, c.frame_count - 1)
 	_strike_window = float(frame) / float(c.frame_count - 1)
 
 
@@ -452,7 +452,12 @@ func play_brace_flash() -> void:
 	add_child(shield_ring)
 	var tween := create_tween()
 	shield_ring.scale = Vector3.ONE * 0.45
-	tween.tween_property(shield_ring, "scale", Vector3.ONE * 1.25, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	(
+		tween
+		. tween_property(shield_ring, "scale", Vector3.ONE * 1.25, 0.3)
+		. set_trans(Tween.TRANS_SINE)
+		. set_ease(Tween.EASE_OUT)
+	)
 	tween.parallel().tween_property(material, "albedo_color:a", 0.0, 0.3)
 	tween.tween_callback(shield_ring.queue_free)
 
@@ -718,8 +723,9 @@ func _tick_dash_charge(delta: float) -> void:
 		_dash_recharge_delay = maxf(0.0, _dash_recharge_delay - delta)
 		return
 	if _dash_charge < float(dash_charges):
-		_dash_charge = minf(float(dash_charges),
-			_dash_charge + delta / maxf(0.01, dash_recharge_time))
+		_dash_charge = minf(
+			float(dash_charges), _dash_charge + delta / maxf(0.01, dash_recharge_time)
+		)
 
 
 func _tick_brace(delta: float) -> void:
@@ -902,6 +908,7 @@ func reset_player(spawn_position: Vector3) -> void:
 	_set_facing(1.0)
 	sprite.rotation.z = 0.0
 	_fell = false
+	_ice_surface = false
 	_coyote_left = coyote_time
 	_jump_buffer_left = 0.0
 	# A death or a restart mid-jump must not leave the release cut armed: the
@@ -965,16 +972,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		match button.button_index:
 			MOUSE_BUTTON_RIGHT:
-				try_dash()         # right click: the ROLL (dash_style = Roll)
+				try_dash()  # right click: the ROLL (dash_style = Roll)
 			MOUSE_BUTTON_LEFT:
-				try_attack()       # left click: the swing
+				try_attack()  # left click: the swing
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-				toggle_sword()     # wheel: sword / fists
+				toggle_sword()  # wheel: sword / fists
 
 
 func try_dash() -> void:
-	if not active or _dying or _is_dashing or _dash_cooldown_left > 0.0 \
-			or _dash_charge < 1.0:
+	if not active or _dying or _is_dashing or _dash_cooldown_left > 0.0 or _dash_charge < 1.0:
 		return
 	if _leap_left > 0.0 or _brace_left > 0.0 or _reaction_playing:
 		return
@@ -1011,6 +1017,11 @@ func dash_cooldown_fraction() -> float:
 	## cooldown timer: the timer only paces one roll, and a bar that filled
 	## while the player had no roll left would be telling them the wrong thing.
 	return clampf(_dash_charge / maxf(1.0, float(dash_charges)), 0.0, 1.0)
+
+
+func set_ice_surface(inside: bool) -> void:
+	## Frost patches preserve momentum and make direction changes less abrupt.
+	_ice_surface = inside
 
 
 func recover_from_fall(safe_floor_y: float) -> void:
@@ -1127,8 +1138,12 @@ func _physics_process(delta: float) -> void:
 		# Bracing plants him: the guard buys time, it must not also be a
 		# free sprint with i-frames bolted on.
 		var weight: float = sword.speed_scale() if sword != null else 1.0
-		var speed: float = move_speed * HUD.movement_speed_scale * weight \
+		var speed: float = (
+			move_speed
+			* HUD.movement_speed_scale
+			* weight
 			* (brace_move_scale if _brace_left > 0.0 else 1.0)
+		)
 		# Ground control is crisp, air control is weaker: you commit to a jump.
 		var control: float = 1.0 if is_on_floor() else 0.72
 		# Accelerate, never snap: assigning speed outright made the walk sheet
@@ -1141,16 +1156,23 @@ func _physics_process(delta: float) -> void:
 			speed *= walk_speed_scale
 		var wanted_speed: float = input_dir.x * speed * control
 		_steer_speed = absf(wanted_speed)
-		var accel: float = ground_acceleration * HUD.movement_accel_scale if is_on_floor() \
+		var accel: float = (
+			ground_acceleration * HUD.movement_accel_scale
+			if is_on_floor()
 			else ground_acceleration * HUD.movement_accel_scale * AIR_CONTROL
+		)
+		if _ice_surface and is_on_floor():
+			accel *= 0.58
 		# Releasing a direction in the AIR must not brake like a plant on
 		# concrete: ground_deceleration is 26, nearly 3x the 8.8 he can
 		# accelerate at aloft, so letting go mid-jump stopped him dead and the
 		# jump had to be steered against the very physics that was carrying it.
 		# He keeps roughly his momentum and lands where the arc put him.
 		if absf(input_dir.x) < 0.05:
-			accel = ground_deceleration if is_on_floor() \
-				else AIR_STEER_DRAG
+			if is_on_floor():
+				accel = ground_deceleration * (0.42 if _ice_surface else 1.0)
+			else:
+				accel = AIR_STEER_DRAG
 		# The shove REPLACES ground control. Added on top it fed back through
 		# move_toward every frame: one bite slid him 11 m, through two rooms.
 		var driven: float = move_toward(velocity.x, wanted_speed, accel * delta)
@@ -1160,8 +1182,7 @@ func _physics_process(delta: float) -> void:
 		# dead player keeps his pose.
 		# Facing follows the input, EXCEPT while a shove still has him: running
 		# into a bite is the one moment he should keep looking at the hound.
-		if active and not _dying and absf(input_dir.x) > 0.1 \
-				and absf(_knockback.x) < 0.5:
+		if active and not _dying and absf(input_dir.x) > 0.1 and absf(_knockback.x) < 0.5:
 			_set_facing(input_dir.x)
 		_knockback = _knockback.move_toward(Vector3.ZERO, knockback_decay * delta)
 		_squash = lerpf(_squash, 1.0, delta * 10.0)
@@ -1300,7 +1321,7 @@ func _tick_timers(delta: float) -> void:
 
 
 func _count_down(left: float, delta: float) -> float:
-	return maxf(0.0, left - delta)        # no timer may go negative
+	return maxf(0.0, left - delta)  # no timer may go negative
 
 
 func _run_held() -> bool:
@@ -1337,8 +1358,7 @@ func _update_inactive_pose() -> void:
 	## Before the run starts: idle on the ground, the held jump pose in the air.
 	## Never reached while paused - see _physics_process.
 	var wanted: String = _idle_anim if is_on_floor() else _jump_anim
-	if _dying or char_player == null or wanted.is_empty() \
-			or _current_anim == wanted:
+	if _dying or char_player == null or wanted.is_empty() or _current_anim == wanted:
 		return
 	if is_on_floor():
 		_play_locomotion(wanted)
@@ -1476,8 +1496,7 @@ func _movement_anim(speed: float) -> String:
 	# the default, so a fixed number would have to be rewritten every time the
 	# pace moves. Anything below the walk pace is a walk; the run takes over a
 	# little above it.
-	var threshold: float = walk_speed_scale \
-		+ RUN_BAND_UP * (1.0 - walk_speed_scale)
+	var threshold: float = walk_speed_scale + RUN_BAND_UP * (1.0 - walk_speed_scale)
 	if _current_anim == _run_anim:
 		threshold = walk_speed_scale + RUN_BAND_DOWN * (1.0 - walk_speed_scale)
 	if ratio >= threshold and not _run_anim.is_empty():
@@ -1581,8 +1600,10 @@ func _apply_attack_hit() -> void:
 			continue  # behind the swing
 		# A killed hound is gone, not knocked: main.gd pays a soul for it, and a
 		# corpse that still collided would let him hide behind what he killed.
-		if armed and hound.hurt(attack_damage, global_position.x,
-				attack_knockback, attack_stun_time):
+		if (
+			armed
+			and hound.hurt(attack_damage, global_position.x, attack_knockback, attack_stun_time)
+		):
 			struck += 1
 			continue
 		var push: Vector3 = facing if distance <= 0.01 else to_hound.normalized()
@@ -1602,12 +1623,10 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 	## when the clip was missing, and from the clip's own ground row otherwise.
 	## Two writers, one of them stale, both running every frame. The height now
 	## comes from _apply_clip() and this function only ever ADDS a bob.
-	if not _run_anim.is_empty() and (
-			_current_anim == _run_anim or _current_anim == _walk_anim):
+	if not _run_anim.is_empty() and (_current_anim == _run_anim or _current_anim == _walk_anim):
 		var lean_only: float = 0.0
 		if planar_speed > 0.4:
-			lean_only = clampf(velocity.x / maxf(0.4, planar_speed),
-				-1.0, 1.0) * -0.16
+			lean_only = clampf(velocity.x / maxf(0.4, planar_speed), -1.0, 1.0) * -0.16
 		_lean = lerpf(_lean, lean_only, clampf(delta * 9.0, 0.0, 1.0))
 		sprite.rotation.z = _lean
 		# Cadence tracks ground speed so the feet do not skate. The clip's own
@@ -1643,5 +1662,3 @@ func _update_gait(planar_speed: float, delta: float) -> void:
 		wanted_lean = clampf(velocity.x / move_speed, -1.0, 1.0) * -0.16
 	_lean = lerpf(_lean, wanted_lean, clampf(delta * 9.0, 0.0, 1.0))
 	sprite.rotation.z = _lean
-
-

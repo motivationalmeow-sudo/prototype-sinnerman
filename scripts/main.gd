@@ -13,7 +13,6 @@ extends Node3D
 
 enum State { MENU, PLAYING, WIN, DEAD, PAUSED }
 
-
 ## The corridor. X is the level: four screens of 14 m, so about 56 m of run.
 ## Built from the level's own play plane, so the spawn cannot sit somewhere the
 ## depth rule does not allow. These said `0.45` - the slab's CENTRE - which put
@@ -40,7 +39,6 @@ const FALL_DAMAGE := 1
 # A hound must never appear on top of the player: at 2.85 m/s a spawn 2 m away
 # kills you in the first second, which reads as an unfair start rather than a
 # chase. Rejection-sample the arena edge until the spot is far enough away.
-
 
 const EnemyScene = preload("res://scenes/enemy.tscn")
 const PickupScene = preload("res://scenes/pickup.tscn")
@@ -72,11 +70,12 @@ const LordScene = preload("res://scenes/lord.tscn")
 @export var death_panel_delay: float = 0.95
 @export var enemy_speed_start: float = 2.9
 @export var opening_cutscene: CutsceneDefinition = preload(
-	"res://data/campaign/cutscenes/opening_road.tres")
-@export var campaign_stage: CampaignStage = preload(
-	"res://data/campaign/stages/world_01_level_01.tres")
-@export var biome_definition: BiomeDefinition = preload(
-	"res://data/campaign/biomes/broken_march.tres")
+	"res://data/campaign/cutscenes/opening_road.tres"
+)
+@export
+var campaign_stage: CampaignStage = preload("res://data/campaign/stages/world_01_level_01.tres")
+@export
+var biome_definition: BiomeDefinition = preload("res://data/campaign/biomes/broken_march.tres")
 
 var state: State = State.MENU
 var souls_collected: int = 0
@@ -142,9 +141,13 @@ func _ready() -> void:
 	_load_best()
 	dialogue_catalog = DialogueCatalog.new()
 	dialogue_catalog.load_file()
-	hud.set_start_copy(dialogue_catalog.copy(
-		"menu.intro", "\n\n") + "\n\n"
-		+ dialogue_catalog.text("menu.controls"))
+	hud.set_start_copy(
+		(
+			dialogue_catalog.copy("menu.intro", "\n\n")
+			+ "\n\n"
+			+ dialogue_catalog.text("menu.controls")
+		)
+	)
 
 	player.health_changed.connect(hud.set_health)
 	player.health_changed.connect(_on_health_changed)
@@ -157,12 +160,14 @@ func _ready() -> void:
 		func(armed: bool) -> void:
 			hud.set_weapon(armed)
 			player.play_sword_glint()
-			hud.show_message(player.sword.state_text(), 2.2))
+			hud.show_message(player.sword.state_text(), 2.2)
+	)
 	# Pressing the key when it is already in that state is silent otherwise, and
 	# silence reads as a dead control.
 	player.sword.refused.connect(
-		func(armed: bool) -> void: hud.show_message(
-			"Sword already out." if armed else "Sword already away.", 1.2))
+		func(armed: bool) -> void:
+			hud.show_message("Sword already out." if armed else "Sword already away.", 1.2)
+	)
 	player.dashed.connect(func() -> void: audio.play("dash"))
 	player.vaulted.connect(_on_vaulted)
 	player.smote.connect(_on_smote)
@@ -170,8 +175,9 @@ func _ready() -> void:
 	# of "I can't move further" were diagnosed by reading level data and guessing,
 	# and both guesses were wrong. The engine knows the collider's name, so it
 	# goes on screen where the player already is.
-	player.blocked.connect(func(what: String, _at: Vector3) -> void:
-		hud.show_message("Can't pass: %s" % what, 1.8))
+	player.blocked.connect(
+		func(what: String, _at: Vector3) -> void: hud.show_message("Can't pass: %s" % what, 1.8)
+	)
 	player.brace_absorbed.connect(_on_brace_absorbed)
 	player.hit.connect(_on_player_hit)
 	player.damage_direction.connect(hud.flash_damage_direction)
@@ -233,19 +239,27 @@ func _tween_region_environment(zone: int) -> void:
 		return
 	var environment := world_environment.environment
 	var ambient: Array[Color] = [
-		Color(0.28, 0.3, 0.36), Color(0.27, 0.32, 0.38),
-		Color(0.34, 0.3, 0.25), Color(0.25, 0.32, 0.32),
+		Color(0.28, 0.3, 0.36),
+		Color(0.27, 0.32, 0.38),
+		Color(0.34, 0.3, 0.25),
+		Color(0.25, 0.32, 0.32),
 	]
 	var fog: Array[Color] = [
-		Color(0.045, 0.052, 0.072), Color(0.052, 0.068, 0.09),
-		Color(0.08, 0.062, 0.048), Color(0.04, 0.07, 0.072),
+		Color(0.045, 0.052, 0.072),
+		Color(0.052, 0.068, 0.09),
+		Color(0.08, 0.062, 0.048),
+		Color(0.04, 0.07, 0.072),
 	]
 	if _region_environment_tween != null and _region_environment_tween.is_running():
 		_region_environment_tween.kill()
 	_region_environment_tween = create_tween()
 	_region_environment_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_region_environment_tween.parallel().tween_property(environment, "ambient_light_color", ambient[zone], 1.25)
-	_region_environment_tween.parallel().tween_property(environment, "fog_light_color", fog[zone], 1.25)
+	_region_environment_tween.parallel().tween_property(
+		environment, "ambient_light_color", ambient[zone], 1.25
+	)
+	_region_environment_tween.parallel().tween_property(
+		environment, "fog_light_color", fog[zone], 1.25
+	)
 
 
 func _process(delta: float) -> void:
@@ -255,8 +269,15 @@ func _process(delta: float) -> void:
 	var current_zone := level.zone_at(player.global_position.x)
 	if current_zone != _last_zone:
 		_last_zone = current_zone
-		var zone_titles: Array[String] = ["◆  THE BROKEN MARCH", "❄  THE PALE FROST", "✦  THE ASHEN WASTE", "≈  THE DROWNED REACH"]
-		var zone_tints: Array[Color] = [Color(0.72, 0.82, 0.67), Color(0.56, 0.82, 0.96), Color(0.97, 0.68, 0.4), Color(0.42, 0.82, 0.76)]
+		var zone_titles: Array[String] = [
+			"◆  THE BROKEN MARCH", "❄  THE PALE FROST", "✦  THE ASHEN WASTE", "≈  THE DROWNED REACH"
+		]
+		var zone_tints: Array[Color] = [
+			Color(0.72, 0.82, 0.67),
+			Color(0.56, 0.82, 0.96),
+			Color(0.97, 0.68, 0.4),
+			Color(0.42, 0.82, 0.76)
+		]
 		hud.show_region_title(zone_titles[current_zone], zone_tints[current_zone])
 		_tween_region_environment(current_zone)
 	if current_zone == 1 and player.is_on_floor() and absf(player.velocity.x) < 0.15:
@@ -269,14 +290,19 @@ func _process(delta: float) -> void:
 	hud.set_time(run_time)
 	hud.set_dash_fraction(player.dash_cooldown_fraction())
 	hud.set_ability_fractions(
-		player.leap_fraction(), player.brace_fraction(), player.attack_fraction())
+		player.leap_fraction(), player.brace_fraction(), player.attack_fraction()
+	)
 
 	if _lord != null and is_instance_valid(_lord):
 		hud.set_boss_fraction(_lord.health_fraction())
 
-	hud.set_wave(director.wave_index, director.total_waves(),
-		director.current_wave_name(), director.wave_hounds_alive,
-		director.arena_index + 1)
+	hud.set_wave(
+		director.wave_index,
+		director.total_waves(),
+		director.current_wave_name(),
+		director.wave_hounds_alive,
+		director.arena_index + 1
+	)
 
 	# Arm whichever altar he is standing at. This only ever lights a prompt -
 	# nothing is bought by walking. The press is handled below.
@@ -291,8 +317,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if hud.title_sequence_active:
 		return
 	if not _pending_rebind_action.is_empty():
-		if event is InputEventKey and (event as InputEventKey).pressed \
-				and not (event as InputEventKey).echo:
+		if (
+			event is InputEventKey
+			and (event as InputEventKey).pressed
+			and not (event as InputEventKey).echo
+		):
 			var key := event as InputEventKey
 			if key.physical_keycode == KEY_ESCAPE:
 				_pending_rebind_action = ""
@@ -327,9 +356,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.advance_ending()
 		get_viewport().set_input_as_handled()
 		return
-	if state == State.PLAYING and event is InputEventKey \
-			and event.is_action_pressed("interact") \
-			and (event as InputEventKey).physical_keycode != KEY_E:
+	if (
+		state == State.PLAYING
+		and event is InputEventKey
+		and event.is_action_pressed("interact")
+		and (event as InputEventKey).physical_keycode != KEY_E
+	):
 		var npc := _story_npc_near(player.global_position)
 		if npc != null:
 			npc.interact()
@@ -357,10 +389,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				_set_paused(true)
 			elif key.physical_keycode == KEY_ESCAPE and state == State.PAUSED:
 				_set_paused(false)
-			elif key.physical_keycode == KEY_B and state == State.DEAD and _boss_checkpoint_unlocked:
+			elif (
+				key.physical_keycode == KEY_B and state == State.DEAD and _boss_checkpoint_unlocked
+			):
 				_retry_boss_checkpoint()
-			elif state == State.WIN and (key.physical_keycode == KEY_ENTER \
-					or key.physical_keycode == KEY_SPACE):
+			elif (
+				state == State.WIN
+				and (key.physical_keycode == KEY_ENTER or key.physical_keycode == KEY_SPACE)
+			):
 				hud.advance_ending()
 			elif key.physical_keycode == KEY_R and state != State.MENU:
 				# R from the pause card is the honest way to abandon a run, so
@@ -385,6 +421,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 # --- Run lifecycle --------------------------------------------------------
+
 
 func _set_paused(paused: bool) -> void:
 	## Stop the world, and stop it in ONE place.
@@ -453,8 +490,10 @@ func _apply_biome_definition() -> void:
 		if material == null:
 			continue
 		material = material.duplicate() as StandardMaterial3D
-		if index < biome_definition.background_layers.size() \
-				and biome_definition.background_layers[index] != null:
+		if (
+			index < biome_definition.background_layers.size()
+			and biome_definition.background_layers[index] != null
+		):
 			material.albedo_texture = biome_definition.background_layers[index]
 		else:
 			material.albedo_color = Color.WHITE.lerp(biome_definition.accent_color, 0.14)
@@ -533,14 +572,18 @@ func _on_campaign_map_closed() -> void:
 		State.DEAD:
 			hud.show_dead_panel(_pending_dead_stats)
 		State.WIN:
-			var allow_replay := campaign_stage == null \
-				or not CampaignState.is_stage_complete(campaign_stage.id)
+			var allow_replay := (
+				campaign_stage == null or not CampaignState.is_stage_complete(campaign_stage.id)
+			)
 			hud.show_win_panel(_pending_win_stats, allow_replay)
 
 
 func _on_restart_requested() -> void:
-	if state == State.WIN and campaign_stage != null \
-			and CampaignState.is_stage_complete(campaign_stage.id):
+	if (
+		state == State.WIN
+		and campaign_stage != null
+		and CampaignState.is_stage_complete(campaign_stage.id)
+	):
 		return
 	start_run()
 
@@ -578,8 +621,9 @@ func _on_start_requested() -> void:
 	var selected_stage_is_complete := false
 	if campaign_stage != null:
 		selected_stage_is_complete = CampaignState.is_stage_complete(campaign_stage.id)
-	var should_resume := not _stage_selected_manually \
-		and (not _campaign_resume_loaded or selected_stage_is_complete)
+	var should_resume := (
+		not _stage_selected_manually and (not _campaign_resume_loaded or selected_stage_is_complete)
+	)
 	if should_resume:
 		_campaign_resume_loaded = true
 		var resume_stage := campaign_map.next_available_stage()
@@ -589,16 +633,18 @@ func _on_start_requested() -> void:
 		if resume_stage.id != campaign_stage.id and not _install_campaign_stage(resume_stage):
 			return
 	_stage_selected_manually = false
-	if opening_cutscene != null \
-			and not CampaignState.has_seen_cutscene(opening_cutscene.id):
+	if opening_cutscene != null and not CampaignState.has_seen_cutscene(opening_cutscene.id):
 		cutscene_player.play_sequence(opening_cutscene)
 		return
 	_start_stage_intro_or_run()
 
 
 func _start_stage_intro_or_run() -> void:
-	if campaign_stage != null and campaign_stage.intro_cutscene != null \
-			and not CampaignState.has_seen_cutscene(campaign_stage.intro_cutscene.id):
+	if (
+		campaign_stage != null
+		and campaign_stage.intro_cutscene != null
+		and not CampaignState.has_seen_cutscene(campaign_stage.intro_cutscene.id)
+	):
 		cutscene_player.play_sequence(campaign_stage.intro_cutscene)
 		return
 	start_run()
@@ -607,11 +653,19 @@ func _start_stage_intro_or_run() -> void:
 func _on_cutscene_finished(cutscene_id: StringName, _was_skipped: bool) -> void:
 	if opening_cutscene != null and cutscene_id == opening_cutscene.id and state == State.MENU:
 		_start_stage_intro_or_run()
-	elif campaign_stage != null and campaign_stage.intro_cutscene != null \
-			and cutscene_id == campaign_stage.intro_cutscene.id and state == State.MENU:
+	elif (
+		campaign_stage != null
+		and campaign_stage.intro_cutscene != null
+		and cutscene_id == campaign_stage.intro_cutscene.id
+		and state == State.MENU
+	):
 		start_run()
-	elif campaign_stage != null and campaign_stage.outro_cutscene != null \
-			and cutscene_id == campaign_stage.outro_cutscene.id and state == State.WIN:
+	elif (
+		campaign_stage != null
+		and campaign_stage.outro_cutscene != null
+		and cutscene_id == campaign_stage.outro_cutscene.id
+		and state == State.WIN
+	):
 		_campaign_outro_playing = false
 		_campaign_outro_finished = true
 		_finish_ending()
@@ -686,8 +740,13 @@ func start_run() -> void:
 	if _lord != null and is_instance_valid(_lord):
 		hud.set_boss_fraction(_lord.health_fraction())
 
-	hud.set_wave(director.wave_index, director.total_waves(),
-		director.current_wave_name(), 0, director.arena_index + 1)
+	hud.set_wave(
+		director.wave_index,
+		director.total_waves(),
+		director.current_wave_name(),
+		0,
+		director.arena_index + 1
+	)
 	var run_label := "Run %08d" % _active_seed
 	if HUD.daily_challenge:
 		run_label = "Daily %08d" % _active_seed
@@ -698,14 +757,33 @@ func start_run() -> void:
 	if campaign_stage != null:
 		run_label = "%s · %s" % [campaign_stage.title, run_label]
 	hud.show_message(
-		run_label + " · " + dialogue_catalog.text("run.start", "The sea remembers."),
-		3.0)
+		run_label + " · " + dialogue_catalog.text("run.start", "The sea remembers."), 3.0
+	)
 	if HUD.tutorial_tips and _runs_played == 1:
-		get_tree().create_timer(3.2).timeout.connect(func() -> void:
-			if state == State.PLAYING:
-				hud.show_message(
-					"Combat tip: watch for the hound's eye-flare, then dash away or hold brace.",
-					4.5))
+		get_tree().create_timer(3.2).timeout.connect(
+			func() -> void:
+				if state == State.PLAYING:
+					(
+						hud
+						. show_message(
+							"Combat tip: watch for the hound's eye-flare, then dash away or hold brace.",
+							4.5
+						)
+					)
+		)
+	var regional_tip := level.mechanic_tip()
+	var region_tip_flag := StringName("seen_region_tip:%d" % int(level.route_profile / 5))
+	if (
+		HUD.tutorial_tips
+		and not regional_tip.is_empty()
+		and not CampaignState.has_flag(region_tip_flag)
+	):
+		get_tree().create_timer(5.2).timeout.connect(
+			func() -> void:
+				if state == State.PLAYING:
+					hud.show_message(regional_tip, 4.5)
+					CampaignState.add_flag(region_tip_flag)
+		)
 
 
 func _configure_run_seed() -> void:
@@ -732,8 +810,11 @@ func _retry_boss_checkpoint() -> void:
 	director.active = false
 	state = State.PLAYING
 	player.is_paused = false
-	player.reset_player(Vector3(PORTAL_POSITION.x - 4.2,
-		level.ground_height_at(PORTAL_POSITION.x - 4.2), Level.PLAY_Z))
+	player.reset_player(
+		Vector3(
+			PORTAL_POSITION.x - 4.2, level.ground_height_at(PORTAL_POSITION.x - 4.2), Level.PLAY_Z
+		)
+	)
 	player.attack_damage = 1 + sharpen_level
 	player.set_sharpness(sharpen_level)
 	portal.set_lit()
@@ -790,8 +871,10 @@ func _on_player_footstep(at: Vector3) -> void:
 	print_fade.tween_property(print_material, "albedo_color:a", 0.0, 4.0)
 	print_fade.tween_callback(footprint.queue_free)
 	var tints: Array[Color] = [
-		Color(0.56, 0.59, 0.66, 0.72), Color(0.56, 0.78, 0.9, 0.72),
-		Color(0.72, 0.52, 0.32, 0.74), Color(0.26, 0.62, 0.68, 0.68),
+		Color(0.56, 0.59, 0.66, 0.72),
+		Color(0.56, 0.78, 0.9, 0.72),
+		Color(0.72, 0.52, 0.32, 0.74),
+		Color(0.26, 0.62, 0.68, 0.68),
 	]
 	var puff := CPUParticles3D.new()
 	puff.name = "FootstepSurface_%d" % zone
@@ -888,7 +971,9 @@ func _spawn_water_splash() -> void:
 	droplet.material = material
 	splash.mesh = droplet
 	level.add_child(splash)
-	splash.global_position = Vector3(player.global_position.x, Level.FALL_Y, player.global_position.z)
+	splash.global_position = Vector3(
+		player.global_position.x, Level.FALL_Y, player.global_position.z
+	)
 	splash.emitting = true
 	get_tree().create_timer(0.9).timeout.connect(splash.queue_free)
 	var ripple := MeshInstance3D.new()
@@ -905,7 +990,9 @@ func _spawn_water_splash() -> void:
 	ripple_material.emission = Color(0.08, 0.5, 0.65)
 	ripple.material_override = ripple_material
 	level.add_child(ripple)
-	ripple.global_position = Vector3(player.global_position.x, Level.FALL_Y + 0.015, player.global_position.z)
+	ripple.global_position = Vector3(
+		player.global_position.x, Level.FALL_Y + 0.015, player.global_position.z
+	)
 	var ripple_tween := create_tween()
 	ripple_tween.parallel().tween_property(ripple, "scale", Vector3(5.0, 1.0, 5.0), 0.62)
 	ripple_tween.parallel().tween_property(ripple, "transparency", 1.0, 0.62)
@@ -973,8 +1060,15 @@ func _trigger_arena_pulse(origin_x: float) -> void:
 	if closest == null:
 		return
 	var tween := create_tween()
-	tween.tween_property(closest, "scale", Vector3.ONE * 1.09, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tween.tween_property(closest, "scale", Vector3.ONE, 0.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	(
+		tween
+		. tween_property(closest, "scale", Vector3.ONE * 1.09, 0.12)
+		. set_trans(Tween.TRANS_SINE)
+		. set_ease(Tween.EASE_OUT)
+	)
+	tween.tween_property(closest, "scale", Vector3.ONE, 0.32).set_trans(Tween.TRANS_SINE).set_ease(
+		Tween.EASE_IN_OUT
+	)
 
 
 func _on_health_changed(current: int, _maximum: int) -> void:
@@ -1037,8 +1131,17 @@ func _on_player_died() -> void:
 	if _boss_checkpoint_unlocked:
 		death_footer += "\nPress B to retry the Lord's arena with your current build."
 	_pending_dead_stats = (
-		"The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nHits taken:  %d\nTime:  %s\nSeed:  %08d\n\n%s\n\n%s"
-	) % [souls_collected, clean_waves, _hits_taken, _format_time(run_time), _active_seed, _best_text(), death_footer]
+		("The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nHits taken:  %d\nTime:  %s\nSeed:  %08d\n\n%s\n\n%s")
+		% [
+			souls_collected,
+			clean_waves,
+			_hits_taken,
+			_format_time(run_time),
+			_active_seed,
+			_best_text(),
+			death_footer
+		]
+	)
 	hud.show_dead_panel(_pending_dead_stats)
 	audio.play_music("menu")
 
@@ -1069,18 +1172,31 @@ func _on_portal_entered() -> void:
 	if _hits_taken == 0:
 		stage_mark = "PERFECT"
 	var stats := (
-		# No instruction line: the button is right there wearing its own key.
-		# "Press R or click below" told the player to do the thing the visible
-		# control already invites, and "Blade sharpened: yes" read like a debug
-		# dump rather than a result. The sharpening now only appears when it
-		# happened, which also makes it mean something.
-		outcome_line + "\n"
-		+ "\"I run to the rock, and the rock was a-crying.\"\n\n"
-		+ "Time:  %s\nSouls carried:  %d\nClean rooms:  %d\nSeed:  %08d\n"
-		+ "Runs played:  %d\n\n%s%s%s\nStage mark: %s · Hits taken: %d"
-	) % [_format_time(run_time), souls_collected, clean_waves, _active_seed, _runs_played, _best_text(),
-		"", "\n\nYou leave this floor sharper than you found it."
-		if sharpen_level > 0 else "", stage_mark, _hits_taken]
+		(
+			# No instruction line: the button is right there wearing its own key.
+			# "Press R or click below" told the player to do the thing the visible
+			# control already invites, and "Blade sharpened: yes" read like a debug
+			# dump rather than a result. The sharpening now only appears when it
+			# happened, which also makes it mean something.
+			outcome_line
+			+ "\n"
+			+ '"I run to the rock, and the rock was a-crying."\n\n'
+			+ "Time:  %s\nSouls carried:  %d\nClean rooms:  %d\nSeed:  %08d\n"
+			+ "Runs played:  %d\n\n%s%s%s\nStage mark: %s · Hits taken: %d"
+		)
+		% [
+			_format_time(run_time),
+			souls_collected,
+			clean_waves,
+			_active_seed,
+			_runs_played,
+			_best_text(),
+			"",
+			"\n\nYou leave this floor sharper than you found it." if sharpen_level > 0 else "",
+			stage_mark,
+			_hits_taken
+		]
+	)
 	_pending_win_stats = stats
 	if campaign_stage != null and not campaign_stage.boss_stage:
 		if campaign_stage.outro_cutscene != null:
@@ -1105,9 +1221,13 @@ func _on_portal_entered() -> void:
 func _finish_ending() -> void:
 	if state != State.WIN:
 		return
-	if campaign_stage != null and campaign_stage.boss_stage \
-			and campaign_stage.outro_cutscene != null \
-			and not _campaign_outro_playing and not _campaign_outro_finished:
+	if (
+		campaign_stage != null
+		and campaign_stage.boss_stage
+		and campaign_stage.outro_cutscene != null
+		and not _campaign_outro_playing
+		and not _campaign_outro_finished
+	):
 		_campaign_outro_playing = true
 		cutscene_player.play_sequence(campaign_stage.outro_cutscene)
 		if cutscene_player.is_playing():
@@ -1115,15 +1235,17 @@ func _finish_ending() -> void:
 		_campaign_outro_playing = false
 	if campaign_stage != null and not _campaign_stage_marked:
 		CampaignState.record_stage_result(
-			campaign_stage.id, run_time, clean_waves, director.total_waves(), _hits_taken)
+			campaign_stage.id, run_time, clean_waves, director.total_waves(), _hits_taken
+		)
 		CampaignState.complete_stage(campaign_stage.id, campaign_stage.grant_flags)
 		_campaign_stage_marked = true
 		var next_stage := campaign_map.next_stage_after(campaign_stage)
 		if next_stage != null:
 			call_deferred("_advance_campaign_stage", next_stage)
 			return
-	var allow_replay := campaign_stage == null \
-		or not CampaignState.is_stage_complete(campaign_stage.id)
+	var allow_replay := (
+		campaign_stage == null or not CampaignState.is_stage_complete(campaign_stage.id)
+	)
 	hud.show_win_panel(_pending_win_stats, allow_replay)
 
 
@@ -1132,9 +1254,14 @@ func _advance_campaign_stage(next_stage: CampaignStage) -> void:
 	## after a world boss, before the next world's opening stage.
 	if state != State.WIN or next_stage == null:
 		return
-	if campaign_stage != null and campaign_stage.boss_stage \
-			and campaign_map.world_index_for_stage(campaign_stage) \
-			!= campaign_map.world_index_for_stage(next_stage):
+	if (
+		campaign_stage != null
+		and campaign_stage.boss_stage
+		and (
+			campaign_map.world_index_for_stage(campaign_stage)
+			!= campaign_map.world_index_for_stage(next_stage)
+		)
+	):
 		hud.hide_panels()
 		campaign_map.open_map_for_stage(next_stage)
 		return
@@ -1165,7 +1292,9 @@ func _start_soft_title_transition() -> void:
 	color.a = 1.0
 	vignette.modulate = color
 	var tween := create_tween()
-	tween.tween_property(vignette, "modulate:a", 0.72, 2.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.tween_property(vignette, "modulate:a", 0.72, 2.4).set_trans(Tween.TRANS_SINE).set_ease(
+		Tween.EASE_OUT
+	)
 
 
 func _on_wave_started(index: int, total: int, hounds: int) -> void:
@@ -1211,8 +1340,7 @@ func _on_wave_cleared(index: int, total: int) -> void:
 	# A rest, deliberately. The corridor between arenas is where the pressure
 	# drops: without it the wave lengths would be one long climb and the arc
 	# would have no valley to climb out of.
-	var memory_keys: Array[String] = [
-		"memory.bell", "memory.rope", "memory.choice"]
+	var memory_keys: Array[String] = ["memory.bell", "memory.rope", "memory.choice"]
 	var memory := dialogue_catalog.text(memory_keys[index]) if index < memory_keys.size() else ""
 	var clear_notice := memory if not memory.is_empty() else "The next room waits ahead."
 	if clean_bonus:
@@ -1260,8 +1388,7 @@ func _summon_lord() -> void:
 	# the engine logs "!is_inside_tree()" and returns Transform3D(), and he
 	# then appears wherever the scene's own origin is - hard against the player,
 	# which is why the boss met you already inside his own bite range.
-	lord.position = Vector3(
-		spawn_x, level.ground_height_at(spawn_x) + 0.05, Level.PLAY_Z)
+	lord.position = Vector3(spawn_x, level.ground_height_at(spawn_x) + 0.05, Level.PLAY_Z)
 	lord.target = player
 	lord.defeated.connect(_on_lord_defeated)
 	lord.summoned.connect(_on_lord_summoned)
@@ -1302,6 +1429,7 @@ func _on_lord_defeated() -> void:
 
 
 # --- Spawning along the corridor ------------------------------------------
+
 
 func _spawn_rocks() -> void:
 	## Rubble along the corridor. A side-scroller gets its variety from the
@@ -1407,8 +1535,7 @@ func _on_shrine_purchase(kind: int, cost: int) -> void:
 			_refuse_purchase("No wounds to mend. Keep the souls.")
 			return
 		if souls_collected < cost:
-			_refuse_purchase("Mend needs %d souls.  %d / %d" % [
-				cost, souls_collected, cost])
+			_refuse_purchase("Mend needs %d souls.  %d / %d" % [cost, souls_collected, cost])
 			return
 		souls_collected -= cost
 		player.heal(1)
@@ -1419,8 +1546,7 @@ func _on_shrine_purchase(kind: int, cost: int) -> void:
 			_refuse_purchase("The blade will take no more edge.")
 			return
 		if souls_collected < cost:
-			_refuse_purchase("Sharpen needs %d souls.  %d / %d" % [
-				cost, souls_collected, cost])
+			_refuse_purchase("Sharpen needs %d souls.  %d / %d" % [cost, souls_collected, cost])
 			return
 		souls_collected -= cost
 		sharpen_level += 1
@@ -1508,8 +1634,6 @@ func _on_hound_killed(_hound: Enemy) -> void:
 		camera_rig.add_shake(0.15)
 
 
-
-
 func _random_corridor_x(placed: Array, min_gap: float, prefer_forward: bool = false) -> float:
 	## A random X that is (a) on solid ground, (b) inside the run, and (c) not
 	## too close to anything already placed. Returns -1.0 if it cannot find one.
@@ -1530,10 +1654,6 @@ func _random_corridor_x(placed: Array, min_gap: float, prefer_forward: bool = fa
 	return -1.0
 
 
-
-
-
-
 func _freeze_enemies() -> void:
 	for child in enemies_node.get_children():
 		var enemy := child as Enemy
@@ -1548,6 +1668,7 @@ func _clear_container(node: Node) -> void:
 
 
 # --- InputMap (so actions exist even if not set in the editor) ------------
+
 
 func _setup_input_map() -> void:
 	_add_key_action("move_left", [KEY_A, KEY_LEFT])
@@ -1626,6 +1747,7 @@ func _add_joy_motion_action(action_name: StringName, axis: int, direction: float
 
 
 # --- Save / best ------------------------------------------------------------
+
 
 func _best_text() -> String:
 	var best_time_text: String = _format_time(_best_time) if _best_time > 0.0 else "—"
