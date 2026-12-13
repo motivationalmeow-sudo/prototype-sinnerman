@@ -1559,7 +1559,7 @@ func _build_world_mechanics() -> void:
 	## Each later world gets its own answerable terrain mechanic: slick frost,
 	## timed kiln vents, warning thorns, or rising tide surges. Broken March keeps
 	## its established pendulum hazards as the campaign's training ground.
-	var world_index := int(route_profile / 5)
+	var world_index := floori(float(route_profile) / 5.0)
 	if world_index <= 0:
 		return
 	var kind := world_index - 1
@@ -1867,7 +1867,7 @@ func shrines_node() -> Node3D:
 
 
 func mechanic_tip() -> String:
-	match int(route_profile / 5):
+	match floori(float(route_profile) / 5.0):
 		1:
 			return "Frost path: ice reduces traction—counter-steer early."
 		2:

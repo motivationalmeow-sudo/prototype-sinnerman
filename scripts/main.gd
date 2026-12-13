@@ -772,7 +772,9 @@ func start_run() -> void:
 					)
 		)
 	var regional_tip := level.mechanic_tip()
-	var region_tip_flag := StringName("seen_region_tip:%d" % int(level.route_profile / 5))
+	var region_tip_flag := StringName(
+		"seen_region_tip:%d" % floori(float(level.route_profile) / 5.0)
+	)
 	if (
 		HUD.tutorial_tips
 		and not regional_tip.is_empty()
@@ -1731,7 +1733,7 @@ func _add_joy_button_action(action_name: StringName, button: int) -> void:
 	if not InputMap.has_action(action_name):
 		InputMap.add_action(action_name)
 	var event := InputEventJoypadButton.new()
-	event.button_index = button
+	event.button_index = button as JoyButton
 	if not InputMap.action_has_event(action_name, event):
 		InputMap.action_add_event(action_name, event)
 
@@ -1740,7 +1742,7 @@ func _add_joy_motion_action(action_name: StringName, axis: int, direction: float
 	if not InputMap.has_action(action_name):
 		InputMap.add_action(action_name)
 	var event := InputEventJoypadMotion.new()
-	event.axis = axis
+	event.axis = axis as JoyAxis
 	event.axis_value = direction
 	if not InputMap.action_has_event(action_name, event):
 		InputMap.action_add_event(action_name, event)
