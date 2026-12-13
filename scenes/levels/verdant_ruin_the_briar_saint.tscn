@@ -4,7 +4,10 @@
 
 [node name="Level" instance=ExtResource("1")]
 arena_hazard_positions = Array[Vector2]([Vector2(43.0, 1.05), Vector2(81.0, 1.05), Vector2(121.0, 1.05)])
-region_palette = Array[Color]([Color(0.312, 0.452, 0.362, 1.0), Color(0.308, 0.508, 0.368, 1.0), Color(0.332, 0.502, 0.462, 1.0), Color(0.218, 0.368, 0.338, 1.0)])
+region_color_zone0 = Color(0.312, 0.452, 0.362, 1.0)
+region_color_zone1 = Color(0.308, 0.508, 0.368, 1.0)
+region_color_zone2 = Color(0.332, 0.502, 0.462, 1.0)
+region_color_zone3 = Color(0.218, 0.368, 0.338, 1.0)
 show_ground_scatter = true
 show_roadside_offerings = true
 show_side_props = true

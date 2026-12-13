@@ -4,6 +4,9 @@
 
 [node name="Level" instance=ExtResource("1")]
 arena_hazard_positions = Array[Vector2]([Vector2(43.0, 1.05)])
-region_palette = Array[Color]([Color(0.340, 0.430, 0.600, 1.0), Color(0.420, 0.580, 0.740, 1.0), Color(0.480, 0.520, 0.720, 1.0), Color(0.340, 0.500, 0.680, 1.0)])
+region_color_zone0 = Color(0.340, 0.430, 0.600, 1.0)
+region_color_zone1 = Color(0.420, 0.580, 0.740, 1.0)
+region_color_zone2 = Color(0.480, 0.520, 0.720, 1.0)
+region_color_zone3 = Color(0.340, 0.500, 0.680, 1.0)
 show_ambient_motes = true
 show_landmark_story_details = true
