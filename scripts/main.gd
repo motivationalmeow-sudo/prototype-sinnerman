@@ -179,6 +179,7 @@ func _ready() -> void:
 	portal.player_entered.connect(_on_portal_entered)
 	portal.player_arrived.connect(_on_gate_reached)
 	hud.start_requested.connect(_on_start_requested)
+	hud.continue_requested.connect(_on_continue_requested)
 	hud.restart_requested.connect(_on_restart_requested)
 	hud.campaign_requested.connect(_on_campaign_requested)
 	campaign_map.stage_selected.connect(_on_campaign_stage_selected)
@@ -213,8 +214,9 @@ func _ready() -> void:
 	hud.set_time(0.0)
 	hud.set_dash_fraction(1.0)
 	hud.set_best(_best_text())
-	hud.show_start_panel(_best_text())
+	hud.set_continue_available(CampaignState.has_progress_save())
 	state = State.MENU
+	hud.play_title_sequence(_best_text())
 	audio.play_music("menu")
 
 
@@ -461,6 +463,8 @@ func _campaign_map_close_and_start() -> void:
 
 
 func _on_campaign_requested() -> void:
+	if state != State.MENU:
+		return
 	hud.hide_panels()
 	campaign_map.open_map()
 
@@ -482,6 +486,35 @@ func _on_restart_requested() -> void:
 			and CampaignState.is_stage_complete(campaign_stage.id):
 		return
 	start_run()
+
+
+func _on_continue_requested() -> void:
+	if state != State.MENU:
+		return
+	var saved_stage: CampaignStage = _find_campaign_stage(CampaignState.current_stage_id)
+	if saved_stage == null or CampaignState.is_stage_complete(saved_stage.id):
+		saved_stage = campaign_map.next_available_stage()
+	if saved_stage == null:
+		campaign_map.open_map()
+		return
+	if saved_stage.id != campaign_stage.id and not _install_campaign_stage(saved_stage):
+		return
+	_campaign_resume_loaded = true
+	_stage_selected_manually = false
+	if opening_cutscene != null and not CampaignState.has_seen_cutscene(opening_cutscene.id):
+		cutscene_player.play_sequence(opening_cutscene)
+		return
+	_start_stage_intro_or_run()
+
+
+func _find_campaign_stage(stage_id: String) -> CampaignStage:
+	if campaign_map.campaign == null:
+		return null
+	for world in campaign_map.campaign.worlds:
+		for stage in world.stages:
+			if stage != null and String(stage.id) == stage_id:
+				return stage
+	return null
 
 
 func _on_start_requested() -> void:
@@ -1017,9 +1050,15 @@ func _finish_ending() -> void:
 
 
 func _advance_campaign_stage(next_stage: CampaignStage) -> void:
-	## Keep the story moving once the chapter's cutscene has been acknowledged.
-	## Completed stages are marked first and cannot be selected again from the map.
+	## Keep progression automatic within a world; use the map as a travel hub
+	## after a world boss, before the next world's opening stage.
 	if state != State.WIN or next_stage == null:
+		return
+	if campaign_stage != null and campaign_stage.boss_stage \
+			and campaign_map.world_index_for_stage(campaign_stage) \
+			!= campaign_map.world_index_for_stage(next_stage):
+		hud.hide_panels()
+		campaign_map.open_map_for_stage(next_stage)
 		return
 	_on_campaign_stage_selected(next_stage)
 
