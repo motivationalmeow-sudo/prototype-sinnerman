@@ -849,19 +849,15 @@ func _spawn_water_splash() -> void:
 
 
 func _on_fell_out_of_level() -> void:
-	## The gaps are lethal water: once the player reaches its surface, this run ends.
+	## Continuous causeways prevent ordinary falls. If physics ever drops the
+	## player through one, restore them to the nearest route height without harm.
 	if state != State.PLAYING:
 		return
-	# A fall is not a bite, so it must not borrow the hounds' line. This handler
-	# runs BEFORE `hit` is emitted (below), and hud.show_message keeps the last
-	# thing it was told - so the old order printed "The hounds got you!" on a
-	# death that had nothing to do with them.
-	hud.show_message(dialogue_catalog.text("run.drowned"), 1.4)
+	hud.show_message("You catch your footing and scramble back onto the path.", 1.4)
 	_spawn_water_splash()
-	audio.play("hit")
 	if camera_rig != null:
-		camera_rig.add_shake(0.6)
-	player.fall_damage(player.current_hp)
+		camera_rig.add_shake(0.25)
+	player.recover_from_fall(level.ground_height_at(player.global_position.x))
 
 
 func _on_vaulted() -> void:

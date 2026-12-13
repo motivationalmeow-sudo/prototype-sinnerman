@@ -1013,19 +1013,17 @@ func dash_cooldown_fraction() -> float:
 	return clampf(_dash_charge / maxf(1.0, float(dash_charges)), 0.0, 1.0)
 
 
-func fall_damage(amount: int = 1) -> void:
-	## A fall bypasses i-frames and the brace: the hounds get no credit for it,
-	## so it has to be applied directly rather than through take_damage().
+func recover_from_fall(safe_floor_y: float) -> void:
+	## Fail-safe recovery for a physics edge case: falls never cost health or end
+	## a run. The continuous causeways should make this unnecessary in normal play.
 	if not active or _dying:
 		return
-	current_hp = maxi(0, current_hp - amount)
-	health_changed.emit(current_hp, max_hp)
-	hit.emit()
-	if current_hp <= 0:
-		active = false
-		velocity = Vector3.ZERO
-		play_death()
-		died.emit()
+	global_position.y = safe_floor_y + 0.12
+	velocity.y = 0.0
+	_fell = false
+	_was_on_floor = true
+	_jump_rising = false
+	_jump_buffer_left = 0.0
 
 
 func take_damage(from_position: Vector3) -> void:

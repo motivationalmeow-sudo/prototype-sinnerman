@@ -676,9 +676,9 @@ into four three-screen **zones**, one per background palette.
 
 ```
 zone 1  x   0..42   the shelf    flat ground, one jump at a time — the tutorial
-zone 2  x  42..84   the ascent   stacked steps up to 2 m, then a real drop
-zone 3  x  84..126  the ruins    a broken high spine; a wrong jump costs a heart
-zone 4  x 126..170  the portal   wide gaps, a leap of faith, then the dais
+zone 2  x  42..84   the ascent   stacked steps up to 2 m, linked by causeways
+zone 3  x  84..126  the ruins    a broken high spine, joined by sloped stone bridges
+zone 4  x 126..170  the portal   connected platforms lead safely to the dais
 ```
 
 It runs **38 s in a straight sprint and 40-64 s collecting**: long enough for the
@@ -727,8 +727,10 @@ and fails the build if a gap is wider than a running jump or a step is higher
 than the jump clears. The first draft shipped a 10.3 m gap against a 2.53 m
 reach; that is the kind of thing a screenshot hides and this catches.
 
-**Falling** costs one heart and puts you back on the last checkpoint, one per
-screen. Permadeath is for the hounds, not for a mistimed jump.
+**Falling** is no longer lethal. Every gap between authored platforms gets a
+walkable stone causeway, sloped to meet platforms at different heights. If a
+physics edge case still sends the player below the route, they are returned to
+the path without losing health. Permadeath is for the hounds, not the terrain.
 
 ### Controls
 
