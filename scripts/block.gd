@@ -1,3 +1,4 @@
+class_name Block
 extends StaticBody3D
 ## A solid block of level geometry.
 ##
@@ -55,7 +56,6 @@ const TRIM_INSET: float = 0.006
 ## Deriving UV scale from the block size keeps a stone roughly one metre wide
 ## on both long arena floors and the narrow stepping platforms.
 const STONE_TEXTURE_REPEAT_METRES: float = 4.25
-
 
 @export var size: Vector3 = Vector3(4.0, 1.2, 1.2):
 	set(value):
