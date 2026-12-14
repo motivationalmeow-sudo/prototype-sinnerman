@@ -925,6 +925,11 @@ func _build_chapter_card() -> void:
 	_chapter_hint.size = Vector2(680, 28)
 	_chapter_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_chapter_card.hide()
+	# _make_label() parents labels directly to the HUD; detach each one before
+	# placing it inside the card, otherwise Godot refuses the second parent.
+	remove_child(_chapter_heading)
+	remove_child(_chapter_stage)
+	remove_child(_chapter_hint)
 	add_child(_chapter_card)
 	_chapter_card.add_child(_chapter_heading)
 	_chapter_card.add_child(_chapter_stage)
