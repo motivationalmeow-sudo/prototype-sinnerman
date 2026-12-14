@@ -7,13 +7,14 @@ extends Area3D
 
 signal collected(pickup: Pickup)
 
-enum Kind { SOUL, HEART }
+enum Kind { SOUL, HEART, GEAR }
 
 const SOUL_TEXTURE := preload("res://assets/placeholders/sprites/soul.png")
 const HEART_TEXTURE := preload("res://assets/placeholders/sprites/heart.png")
 
 
 @export var kind: Kind = Kind.SOUL
+@export var gear: GearDefinition
 
 var _time: float = 0.0
 var _collected: bool = false
@@ -33,6 +34,17 @@ func _ready() -> void:
 	_next_sparkle = randf_range(1.6, 3.4)
 	body_entered.connect(_on_body_entered)
 	_apply_kind_visuals()
+	if kind == Kind.GEAR and gear != null:
+		var item_label := Label3D.new()
+		item_label.name = "GearName"
+		item_label.text = gear.display_name
+		item_label.font_size = 22
+		item_label.outline_size = 8
+		item_label.modulate = gear.accent
+		item_label.pixel_size = 0.006
+		item_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		item_label.position.y = 1.55
+		add_child(item_label)
 	if kind == Kind.SOUL:
 		# A faint rotating aureole gives the wisp a readable collectible trail
 		# without adding particle overdraw to the busy combat lane.
@@ -84,12 +96,19 @@ func _apply_kind_visuals() -> void:
 		if halo != null:
 			halo.light_color = Color(0.48, 0.72, 0.78)
 			halo.light_energy = 1.3
-	else:
+	elif kind == Kind.HEART:
 		sprite.texture = HEART_TEXTURE
 		sprite.pixel_size = 0.00565
 		if halo != null:
 			halo.light_color = Color(1.0, 0.3, 0.4)
 			halo.light_energy = 1.2
+	else:
+		sprite.texture = SOUL_TEXTURE
+		sprite.pixel_size = 0.0062
+		sprite.modulate = gear.accent if gear != null else Color(1.0, 0.76, 0.32)
+		if halo != null:
+			halo.light_color = gear.accent if gear != null else Color(1.0, 0.7, 0.25)
+			halo.light_energy = 1.65
 
 
 func _process(delta: float) -> void:

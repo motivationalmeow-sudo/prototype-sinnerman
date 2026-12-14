@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="GearDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/gear_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"pilgrim_wrap"
+display_name = "Pilgrim Wrap"
+slot = 1
+power = 1
+attack_bonus = 0
+health_bonus = 1
+dash_bonus = 0
+rarity = 0
+accent = Color(0.54, 0.73, 0.55, 1)

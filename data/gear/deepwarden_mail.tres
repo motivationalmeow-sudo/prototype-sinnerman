@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="GearDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/gear_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"deepwarden_mail"
+display_name = "Deepwarden Mail"
+slot = 1
+power = 3
+attack_bonus = 0
+health_bonus = 3
+dash_bonus = 0
+rarity = 2
+accent = Color(0.49, 0.43, 0.91, 1)

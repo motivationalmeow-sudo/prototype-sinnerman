@@ -13,6 +13,8 @@ signal rebind_requested(action: String)
 signal ending_finished
 signal dialogue_finished
 signal attribute_chosen(attribute: StringName)
+signal character_requested
+signal character_closed
 
 static var reduced_flashes: bool = false
 static var reduced_particles: bool = false
@@ -71,6 +73,8 @@ var _attribute_panel: PanelContainer
 var _attribute_header: Label
 var _attribute_summary: Label
 var _attribute_buttons: Dictionary = {}
+var _character_panel: PanelContainer
+var _character_summary: Label
 ## Hold the message clock while the world is paused. Set by main.gd through
 ## set_time_frozen().
 var _message_frozen: bool = false
@@ -118,6 +122,7 @@ func _ready() -> void:
 	_build_chapter_card()
 	_build_panels()
 	_build_attribute_panel()
+	_build_character_panel()
 	_build_help()
 	_apply_visual_settings()
 	_apply_audio_settings()
@@ -913,6 +918,11 @@ func hide_attribute_choices() -> void:
 		_attribute_panel.hide()
 
 
+func show_character_sheet(summary: String) -> void:
+	_character_summary.text = summary
+	_character_panel.show()
+
+
 func _build_character_progress() -> void:
 	_hero_level_label = _make_label("LV 01", 14, Vector2(346, 148), Color(0.92, 0.74, 0.42))
 	_hero_level_label.size = Vector2(50, 20)
@@ -1000,6 +1010,50 @@ func _build_attribute_panel() -> void:
 		_attribute_buttons[choice["id"]] = button
 	_attribute_panel.hide()
 	add_child(_attribute_panel)
+
+
+func _build_character_panel() -> void:
+	_character_panel = PanelContainer.new()
+	_character_panel.name = "CharacterSheet"
+	_character_panel.position = Vector2(276, 92)
+	_character_panel.size = Vector2(600, 460)
+	_character_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.025, 0.035, 0.055, 0.98)
+	style.border_color = Color(0.55, 0.68, 0.72, 0.9)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 24.0
+	style.content_margin_right = 24.0
+	style.content_margin_top = 20.0
+	style.content_margin_bottom = 18.0
+	_character_panel.add_theme_stylebox_override("panel", style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 14)
+	_character_panel.add_child(column)
+	var heading := Label.new()
+	heading.text = "CHARACTER"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 24)
+	column.add_child(heading)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 310.0
+	column.add_child(scroll)
+	_character_summary = Label.new()
+	_character_summary.name = "CharacterSummary"
+	_character_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_character_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_character_summary.add_theme_font_size_override("font_size", 16)
+	scroll.add_child(_character_summary)
+	var close := Button.new()
+	close.text = "Return"
+	close.pressed.connect(func() -> void:
+		_character_panel.hide()
+		character_closed.emit())
+	column.add_child(close)
+	_character_panel.hide()
+	add_child(_character_panel)
 
 
 func _build_chapter_card() -> void:
@@ -1223,6 +1277,11 @@ func _build_panels() -> void:
 	campaign_button.focus_mode = Control.FOCUS_NONE
 	campaign_button.pressed.connect(func() -> void: campaign_requested.emit())
 	start_box.add_child(campaign_button)
+	var character_button := Button.new()
+	character_button.text = "Character & Equipment"
+	character_button.focus_mode = Control.FOCUS_NONE
+	character_button.pressed.connect(func() -> void: character_requested.emit())
+	start_box.add_child(character_button)
 	options_toggle.pressed.connect(func() -> void:
 		options_scroll.visible = not options_scroll.visible
 		options_toggle.text = "⚙  Hide settings" if options_scroll.visible else "⚙  Settings & accessibility")

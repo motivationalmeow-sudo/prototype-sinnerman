@@ -44,6 +44,17 @@ const EnemyScene = preload("res://scenes/enemy.tscn")
 const PickupScene = preload("res://scenes/pickup.tscn")
 const RockScene = preload("res://scenes/rock.tscn")
 const LordScene = preload("res://scenes/lord.tscn")
+const GearCatalog = [
+	preload("res://data/gear/salt_knife.tres"),
+	preload("res://data/gear/frost_fang.tres"),
+	preload("res://data/gear/huntress_edge.tres"),
+	preload("res://data/gear/pilgrim_wrap.tres"),
+	preload("res://data/gear/kiln_plate.tres"),
+	preload("res://data/gear/deepwarden_mail.tres"),
+	preload("res://data/gear/roadbound_boots.tres"),
+	preload("res://data/gear/windstep_greaves.tres"),
+	preload("res://data/gear/undertow_treads.tres"),
+]
 
 ## How many soul pickups a run scatters along the route. Souls no longer open
 ## the gate - the waves do - so this is a route length, not a goal.
@@ -201,6 +212,8 @@ func _ready() -> void:
 	portal.player_arrived.connect(_on_gate_reached)
 	hud.start_requested.connect(_on_start_requested)
 	hud.attribute_chosen.connect(_on_attribute_chosen)
+	hud.character_requested.connect(_on_character_requested)
+	hud.character_closed.connect(_on_character_closed)
 	hud.continue_requested.connect(_on_continue_requested)
 	hud.rebind_requested.connect(_on_rebind_requested)
 	hud.restart_requested.connect(_on_restart_requested)
@@ -742,10 +755,66 @@ func _campaign_mechanic_hint(stage: CampaignStage) -> String:
 	return ""
 
 
+func _character_sheet_summary() -> String:
+	var lines: PackedStringArray = []
+	lines.append("Level %d  ·  %d / %d XP" % [
+		CampaignState.hero_level, CampaignState.hero_xp, CampaignState.xp_for_next_level()
+	])
+	lines.append("Might %d  ·  Vitality %d  ·  Agility %d" % [
+		CampaignState.might, CampaignState.vitality, CampaignState.agility
+	])
+	lines.append("\nEQUIPPED")
+	for slot in [&"weapon", &"armor", &"boots"]:
+		var item_id := str(CampaignState.equipped_gear.get(String(slot), ""))
+		var item := _gear_by_id(item_id)
+		lines.append("%s · %s" % [String(slot).to_upper(), item.display_name if item else "Empty"])
+	lines.append("\nRELIQUARY · %d / %d items found" % [CampaignState.gear_inventory.size(), GearCatalog.size()])
+	if CampaignState.gear_inventory.is_empty():
+		lines.append("No relics found yet. Hounds sometimes carry common gear; Lords guarantee a rare relic.")
+	else:
+		for gear_id in CampaignState.gear_inventory:
+			var item := _gear_by_id(gear_id)
+			if item != null:
+				lines.append("· %s  —  %s" % [item.display_name, item.bonus_summary()])
+	return "\n".join(lines)
+
+
+func _on_character_requested() -> void:
+	if state != State.MENU:
+		return
+	hud.hide_panels()
+	hud.show_character_sheet(_character_sheet_summary())
+
+
+func _on_character_closed() -> void:
+	if state == State.MENU:
+		hud.show_start_panel(_best_text())
+
+
+func _gear_by_id(gear_id: String) -> GearDefinition:
+	for item: GearDefinition in GearCatalog:
+		if String(item.id) == gear_id:
+			return item
+	return null
+
+
+func _equipped_gear_bonuses() -> Dictionary:
+	var bonuses := {"attack": 0, "health": 0, "dash": 0}
+	for gear_id in CampaignState.equipped_gear.values():
+		var item := _gear_by_id(str(gear_id))
+		if item == null:
+			continue
+		bonuses["attack"] += item.attack_bonus
+		bonuses["health"] += item.health_bonus
+		bonuses["dash"] += item.dash_bonus
+	return bonuses
+
+
 func _apply_hero_progression() -> void:
-	player.max_hp = 3 + CampaignState.hero_health_bonus()
-	player.attack_damage = 1 + sharpen_level + CampaignState.hero_attack_bonus()
-	player.dash_charges = 3 + CampaignState.hero_dash_bonus()
+	var gear := _equipped_gear_bonuses()
+	player.max_hp = 3 + CampaignState.hero_health_bonus() + int(gear["health"])
+	player.attack_damage = 1 + sharpen_level + CampaignState.hero_attack_bonus() + int(gear["attack"])
+	player.dash_charges = 3 + CampaignState.hero_dash_bonus() + int(gear["dash"])
 	player.set_sharpness(sharpen_level)
 	hud.set_character_progress(
 		CampaignState.hero_level,
@@ -958,7 +1027,10 @@ func _retry_boss_checkpoint() -> void:
 			PORTAL_POSITION.x - 4.2, level.ground_height_at(PORTAL_POSITION.x - 4.2), Level.PLAY_Z
 		)
 	)
-	player.attack_damage = 1 + sharpen_level + CampaignState.hero_attack_bonus()
+	player.attack_damage = (
+		1 + sharpen_level + CampaignState.hero_attack_bonus()
+		+ int(_equipped_gear_bonuses()["attack"])
+	)
 	player.set_sharpness(sharpen_level)
 	portal.set_lit()
 	hud.set_objective("Reach the lit gate")
@@ -1447,6 +1519,16 @@ func _on_pickup_collected(pickup: Pickup) -> void:
 		player.heal(1)
 		audio.play("heart")
 		hud.show_message("A heart! You feel stronger.", 1.5)
+	elif pickup.kind == Pickup.Kind.GEAR and pickup.gear != null:
+		var item := pickup.gear
+		var improved := CampaignState.acquire_gear(item)
+		_apply_hero_progression()
+		audio.play("pickup")
+		var summary := item.bonus_summary()
+		if improved:
+			hud.show_message("EQUIPPED · %s · %s" % [item.display_name, summary], 3.0)
+		else:
+			hud.show_message("FOUND · %s · stored in your reliquary" % item.display_name, 2.5)
 
 
 func _start_soft_title_transition() -> void:
@@ -1586,8 +1668,10 @@ func _on_lord_summoned() -> void:
 
 
 func _on_lord_defeated() -> void:
-	## NOW the gate opens. The reward for the fight is the way out, not a panel.
+	## Bosses guarantee a rare-or-better gear drop at the gate approach.
 	_rumble(0.35, 0.75, 0.28)
+	if test_stage == null and _lord != null and is_instance_valid(_lord):
+		_spawn_gear_pickup(_lord.global_position, true)
 	_lord = null
 	hud.set_boss(false)
 	audio.play_music("chase")
@@ -1679,12 +1763,24 @@ func _spawn_souls() -> void:
 			_spawn_pickup(Pickup.Kind.HEART, level.heart_spots[i])
 
 
-func _spawn_pickup(kind: Pickup.Kind, pos: Vector3) -> void:
+func _spawn_pickup(kind: Pickup.Kind, pos: Vector3, gear: GearDefinition = null) -> void:
 	var pickup := PickupScene.instantiate() as Pickup
 	pickup.kind = kind
+	pickup.gear = gear
 	pickup.position = pos
 	pickup.collected.connect(_on_pickup_collected)
 	pickups_node.add_child(pickup)
+
+
+func _spawn_gear_pickup(at: Vector3, boss_drop: bool = false) -> void:
+	var candidates: Array[GearDefinition] = []
+	for item: GearDefinition in GearCatalog:
+		if (boss_drop and item.rarity >= 1) or (not boss_drop and item.rarity == 0):
+			candidates.append(item)
+	if candidates.is_empty():
+		return
+	var gear: GearDefinition = candidates[_rng.randi_range(0, candidates.size() - 1)]
+	_spawn_pickup(Pickup.Kind.GEAR, at + Vector3(0.0, 0.3, 0.0), gear)
 
 
 func _on_shrine_armed() -> void:
@@ -1722,7 +1818,10 @@ func _on_shrine_purchase(kind: int, cost: int) -> void:
 			return
 		souls_collected -= cost
 		sharpen_level += 1
-		player.attack_damage = 1 + sharpen_level + CampaignState.hero_attack_bonus()
+		player.attack_damage = (
+			1 + sharpen_level + CampaignState.hero_attack_bonus()
+			+ int(_equipped_gear_bonuses()["attack"])
+		)
 		player.set_sharpness(sharpen_level)
 		hud.show_message("The edge takes. A hound dies in one blow now.", 2.8)
 
@@ -1826,6 +1925,8 @@ func _on_hound_killed(_hound: Enemy) -> void:
 		var levels_gained := CampaignState.award_hero_xp(15)
 		_apply_hero_progression()
 		_notify_level_up(levels_gained)
+		if _rng.randf() < 0.09:
+			_spawn_gear_pickup(_hound.global_position)
 	## A kill is worth a soul. This fuses the two loops that used to be separate:
 	## you no longer collect souls by running around hounds, you collect them by
 	## fighting them - and spend them at the shrine before the next arena.

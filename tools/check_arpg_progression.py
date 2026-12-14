@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parent.parent
 STATE = (ROOT / "scripts" / "campaign_state.gd").read_text(encoding="utf-8")
 MAIN = (ROOT / "scripts" / "main.gd").read_text(encoding="utf-8")
 HUD = (ROOT / "scripts" / "hud.gd").read_text(encoding="utf-8")
+PICKUP = (ROOT / "scripts" / "pickup.gd").read_text(encoding="utf-8")
+GEAR = (ROOT / "scripts" / "gear_definition.gd").read_text(encoding="utf-8")
 
 
 def function(source: str, name: str) -> str:
@@ -59,6 +61,20 @@ def main() -> int:
         failures.append("the player has no stat-allocation UI")
     if "func set_character_progress(level: int, xp: int, next_level_xp: int, points: int = 0)" not in HUD:
         failures.append("the player has no visible level/XP progress bar")
+    gear_files = list((ROOT / "data" / "gear").glob("*.tres"))
+    catalog_links = re.findall(r'res://data/gear/[^" ]+\.tres', MAIN)
+    if len(gear_files) < 9 or len(catalog_links) != len(gear_files) or "class_name GearDefinition" not in GEAR:
+        failures.append("the campaign has no complete editor-authored equipment catalog")
+    if "func acquire_gear(gear: GearDefinition) -> bool:" not in STATE:
+        failures.append("gear cannot be discovered, saved, or equipped by slot")
+    if "enum Kind { SOUL, HEART, GEAR }" not in PICKUP or "@export var gear: GearDefinition" not in PICKUP:
+        failures.append("gear has no collectible pickup representation")
+    if "_spawn_gear_pickup(_hound.global_position)" not in kills:
+        failures.append("hounds never drop equipment")
+    if "_spawn_gear_pickup(_lord.global_position, true)" not in function(MAIN, "_on_lord_defeated"):
+        failures.append("bosses do not guarantee rare equipment")
+    if "func _character_sheet_summary()" not in MAIN or "Character & Equipment" not in HUD:
+        failures.append("the character sheet does not expose equipment and attributes")
 
     if failures:
         for failure in failures:
