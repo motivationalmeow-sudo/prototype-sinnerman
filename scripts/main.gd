@@ -1386,8 +1386,10 @@ func _on_player_died() -> void:
 	if _boss_checkpoint_unlocked:
 		death_footer += "\nPress B to retry the Lord's arena with your current build."
 	_pending_dead_stats = (
-		"The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nHits taken:  %d\n"
-		+ "Time:  %s\nSeed:  %08d\n\n%s\n\n%s"
+		(
+			"The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nHits taken:  %d\n"
+			+ "Time:  %s\nSeed:  %08d\n\n%s\n\n%s"
+		)
 		% [
 			souls_collected,
 			clean_waves,
