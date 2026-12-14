@@ -76,6 +76,8 @@ def main() -> int:
         failures.append("the reliquary has no functional equipment selection")
     if "enum Kind { SOUL, HEART, GEAR }" not in PICKUP or "@export var gear: GearDefinition" not in PICKUP:
         failures.append("gear has no collectible pickup representation")
+    if "elif kind == Kind.HEART:" not in PICKUP or '"GearCollectBurst"' not in PICKUP:
+        failures.append("gear pickups inherit the heart relic visuals or collection effect")
     if "_spawn_gear_pickup(_hound.global_position)" not in kills:
         failures.append("hounds never drop equipment")
     if "_spawn_gear_pickup(_lord.global_position, true)" not in function(MAIN, "_on_lord_defeated"):

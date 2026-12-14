@@ -64,7 +64,7 @@ func _ready() -> void:
 		mesh.rotation.x = PI * 0.5
 		add_child(mesh)
 		_trail = mesh
-	else:
+	elif kind == Kind.HEART:
 		# The heart gets a pair of crossed metal aureoles rather than the soul's
 		# single ground ring, making the rarer heal readable as a distinct relic.
 		for orbit_index in 2:
@@ -186,9 +186,17 @@ func _play_collect_effect() -> void:
 	var parent := get_parent()
 	if parent == null:
 		return
-	var tint := Color(0.28, 0.86, 1.0) if kind == Kind.SOUL else Color(1.0, 0.34, 0.48)
+	var tint := Color(0.28, 0.86, 1.0)
+	if kind == Kind.HEART:
+		tint = Color(1.0, 0.34, 0.48)
+	elif kind == Kind.GEAR and gear != null:
+		tint = gear.accent
 	var burst := CPUParticles3D.new()
-	burst.name = "SoulCollectBurst" if kind == Kind.SOUL else "HeartCollectBurst"
+	burst.name = "HeartCollectBurst"
+	if kind == Kind.SOUL:
+		burst.name = "SoulCollectBurst"
+	elif kind == Kind.GEAR:
+		burst.name = "GearCollectBurst"
 	burst.one_shot = true
 	burst.explosiveness = 1.0
 	burst.amount = 18 if kind == Kind.SOUL else 13
