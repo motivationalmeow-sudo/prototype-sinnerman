@@ -1,4 +1,5 @@
 extends Node3D
+# gdlint: disable=max-file-lines,class-definitions-order
 ## SINNERMAN: RUN — game manager / roguelike loop (2.5D build).
 ##
 ## One floor, dealt fresh every run on a 3D rock shelf:
@@ -44,7 +45,7 @@ const EnemyScene = preload("res://scenes/enemy.tscn")
 const PickupScene = preload("res://scenes/pickup.tscn")
 const RockScene = preload("res://scenes/rock.tscn")
 const LordScene = preload("res://scenes/lord.tscn")
-const GearCatalog = [
+const GEAR_CATALOG = [
 	preload("res://data/gear/salt_knife.tres"),
 	preload("res://data/gear/frost_fang.tres"),
 	preload("res://data/gear/huntress_edge.tres"),
@@ -769,9 +770,13 @@ func _character_sheet_summary() -> String:
 		var item_id := str(CampaignState.equipped_gear.get(String(slot), ""))
 		var item := _gear_by_id(item_id)
 		lines.append("%s · %s" % [String(slot).to_upper(), item.display_name if item else "Empty"])
-	lines.append("\nRELIQUARY · %d / %d items found" % [CampaignState.gear_inventory.size(), GearCatalog.size()])
+	lines.append("\nRELIQUARY · %d / %d items found" % [
+			CampaignState.gear_inventory.size(), GEAR_CATALOG.size()
+		])
 	if CampaignState.gear_inventory.is_empty():
-		lines.append("No relics found yet. Hounds sometimes carry common gear; Lords guarantee a rare relic.")
+		lines.append(
+			"No relics found yet. Hounds may carry gear; Lords guarantee rare or better."
+		)
 	else:
 		for gear_id in CampaignState.gear_inventory:
 			var item := _gear_by_id(gear_id)
@@ -824,7 +829,7 @@ func _on_character_closed() -> void:
 
 
 func _gear_by_id(gear_id: String) -> GearDefinition:
-	for item: GearDefinition in GearCatalog:
+	for item: GearDefinition in GEAR_CATALOG:
 		if String(item.id) == gear_id:
 			return item
 	return null
@@ -1381,7 +1386,8 @@ func _on_player_died() -> void:
 	if _boss_checkpoint_unlocked:
 		death_footer += "\nPress B to retry the Lord's arena with your current build."
 	_pending_dead_stats = (
-		("The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nHits taken:  %d\nTime:  %s\nSeed:  %08d\n\n%s\n\n%s")
+		"The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nHits taken:  %d\n"
+		+ "Time:  %s\nSeed:  %08d\n\n%s\n\n%s"
 		% [
 			souls_collected,
 			clean_waves,
@@ -1807,7 +1813,7 @@ func _spawn_pickup(kind: Pickup.Kind, pos: Vector3, gear: GearDefinition = null)
 func _spawn_gear_pickup(at: Vector3, boss_drop: bool = false) -> void:
 	var candidates: Array[GearDefinition] = []
 	var total_weight := 0
-	for item: GearDefinition in GearCatalog:
+	for item: GearDefinition in GEAR_CATALOG:
 		if boss_drop and item.rarity == 0:
 			continue
 		candidates.append(item)

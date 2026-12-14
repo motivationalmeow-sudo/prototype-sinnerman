@@ -80,7 +80,10 @@ func _ready() -> void:
 			var orbit_material := StandardMaterial3D.new()
 			orbit_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			orbit_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			orbit_material.albedo_color = Color(0.95, 0.31, 0.42, 0.72) if orbit_index == 0 else Color(0.82, 0.58, 0.25, 0.68)
+			orbit_material.albedo_color = (
+				Color(0.95, 0.31, 0.42, 0.72)
+				if orbit_index == 0 else Color(0.82, 0.58, 0.25, 0.68)
+			)
 			orbit_material.emission_enabled = true
 			orbit_material.emission = Color(0.75, 0.12, 0.2) if orbit_index == 0 else Color(0.42, 0.23, 0.05)
 			var orbit := MeshInstance3D.new()
@@ -131,7 +134,8 @@ func _process(delta: float) -> void:
 		var distance := global_position.distance_to(target_point)
 		_attraction = move_toward(_attraction, 1.0 if distance < 2.6 else 0.0, delta * 1.8)
 		if distance < 2.6:
-			global_position = global_position.move_toward(target_point, delta * (2.8 if kind == Kind.SOUL else 2.2))
+			var speed := 2.8 if kind == Kind.SOUL else 2.2
+			global_position = global_position.move_toward(target_point, delta * speed)
 	# Bob + tilt + pulse. Reduced-motion mode preserves a quiet idle shimmer.
 	var motion_scale := 0.2 if HUD.reduced_motion else 1.0
 	if sprite != null:
@@ -141,7 +145,8 @@ func _process(delta: float) -> void:
 		sprite.scale = Vector3(pulse, pulse, 1.0)
 	if halo != null:
 		var glow_scale := 0.4 if HUD.reduced_glow else 1.0
-		halo.light_energy = (1.3 if kind == Kind.SOUL else 1.2) * (0.85 + sin(_time * 4.2) * 0.2) * glow_scale
+		var base_energy := 1.3 if kind == Kind.SOUL else 1.2
+		halo.light_energy = base_energy * (0.85 + sin(_time * 4.2) * 0.2) * glow_scale
 	if _trail != null:
 		_trail.rotation.y = _time * 1.8 * motion_scale
 		_trail.scale = Vector3.ONE * (0.92 + sin(_time * 3.0) * 0.08 * motion_scale)
@@ -181,7 +186,8 @@ func _spawn_rare_sparkle() -> void:
 		ray.rotation.z = PI * 0.25 if i == 1 else 0.0
 		sparkle.add_child(ray)
 	var tween := create_tween()
-	tween.tween_property(sparkle, "scale", Vector3.ONE * 1.25, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var scale_tween := tween.tween_property(sparkle, "scale", Vector3.ONE * 1.25, 0.18)
+	scale_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tween.tween_property(material, "albedo_color:a", 0.0, 0.3)
 	tween.tween_callback(sparkle.queue_free)
 
