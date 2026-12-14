@@ -80,6 +80,10 @@ def main() -> int:
         failures.append("gear pickups inherit the heart relic visuals or collection effect")
     if "_spawn_gear_pickup(_hound.global_position)" not in kills:
         failures.append("hounds never drop equipment")
+    if "func _gear_drop_weight(item: GearDefinition, boss_drop: bool) -> int:" not in MAIN or "72" not in function(MAIN, "_gear_drop_weight"):
+        failures.append("gear rarity is not weighted across common, rare, and legendary drops")
+    if "rarity_names" not in PICKUP or "gear.bonus_summary()" not in PICKUP:
+        failures.append("dropped gear does not show its rarity and stat bonuses")
     if "_spawn_gear_pickup(_lord.global_position, true)" not in function(MAIN, "_on_lord_defeated"):
         failures.append("bosses do not guarantee rare equipment")
     if "func _character_sheet_summary()" not in MAIN or "Character & Equipment" not in HUD:

@@ -37,8 +37,14 @@ func _ready() -> void:
 	if kind == Kind.GEAR and gear != null:
 		var item_label := Label3D.new()
 		item_label.name = "GearName"
-		item_label.text = gear.display_name
-		item_label.font_size = 22
+		var rarity_names := ["COMMON", "RARE", "LEGENDARY"]
+		var bonus_text := gear.bonus_summary()
+		item_label.text = "%s\n%s · %s" % [
+			gear.display_name,
+			rarity_names[clampi(gear.rarity, 0, rarity_names.size() - 1)],
+			bonus_text,
+		]
+		item_label.font_size = 16
 		item_label.outline_size = 8
 		item_label.modulate = gear.accent
 		item_label.pixel_size = 0.006

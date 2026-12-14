@@ -1806,13 +1806,28 @@ func _spawn_pickup(kind: Pickup.Kind, pos: Vector3, gear: GearDefinition = null)
 
 func _spawn_gear_pickup(at: Vector3, boss_drop: bool = false) -> void:
 	var candidates: Array[GearDefinition] = []
+	var total_weight := 0
 	for item: GearDefinition in GearCatalog:
-		if (boss_drop and item.rarity >= 1) or (not boss_drop and item.rarity == 0):
-			candidates.append(item)
-	if candidates.is_empty():
+		if boss_drop and item.rarity == 0:
+			continue
+		candidates.append(item)
+		total_weight += _gear_drop_weight(item, boss_drop)
+	if candidates.is_empty() or total_weight <= 0:
 		return
-	var gear: GearDefinition = candidates[_rng.randi_range(0, candidates.size() - 1)]
-	_spawn_pickup(Pickup.Kind.GEAR, at + Vector3(0.0, 0.3, 0.0), gear)
+	var roll := _rng.randi_range(1, total_weight)
+	for item: GearDefinition in candidates:
+		roll -= _gear_drop_weight(item, boss_drop)
+		if roll <= 0:
+			_spawn_pickup(Pickup.Kind.GEAR, at + Vector3(0.0, 0.3, 0.0), item)
+			return
+
+
+func _gear_drop_weight(item: GearDefinition, boss_drop: bool) -> int:
+	match item.rarity:
+		0: return 0 if boss_drop else 72
+		1: return 25 if boss_drop else 24
+		2: return 8 if boss_drop else 4
+	return 0
 
 
 func _on_shrine_armed() -> void:
