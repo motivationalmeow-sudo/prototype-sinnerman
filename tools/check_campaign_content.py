@@ -230,6 +230,14 @@ def main() -> int:
             r"not\s+_campaign_outro_playing\s+and\s+not\s+_campaign_outro_finished",
             main_source,
         ) is not None,
+        "cross-world map returns the game to a selectable state": re.search(
+            r"func _advance_campaign_stage\([\s\S]*?state = State\.MENU[\s\S]*?campaign_map\.open_map_for_stage",
+            main_source,
+        ) is not None,
+        "selected chapters return to the menu state before their intro": re.search(
+            r"func _on_campaign_stage_selected\([\s\S]*?state = State\.MENU[\s\S]*?_install_campaign_stage",
+            main_source,
+        ) is not None,
     }
     for label, passed in runtime_links.items():
         if not passed:
