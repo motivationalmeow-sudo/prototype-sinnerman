@@ -844,7 +844,7 @@ func _equipped_gear_bonuses() -> Dictionary:
 
 func _apply_hero_progression() -> void:
 	var gear := _equipped_gear_bonuses()
-	player.max_hp = 3 + CampaignState.hero_health_bonus() + int(gear["health"])
+	player._set_max_hp(3 + CampaignState.hero_health_bonus() + int(gear["health"]))
 	player.attack_damage = 1 + sharpen_level + CampaignState.hero_attack_bonus() + int(gear["attack"])
 	player.dash_charges = 3 + CampaignState.hero_dash_bonus() + int(gear["dash"])
 	player.set_sharpness(sharpen_level)

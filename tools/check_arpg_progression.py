@@ -11,6 +11,7 @@ STATE = (ROOT / "scripts" / "campaign_state.gd").read_text(encoding="utf-8")
 MAIN = (ROOT / "scripts" / "main.gd").read_text(encoding="utf-8")
 HUD = (ROOT / "scripts" / "hud.gd").read_text(encoding="utf-8")
 PICKUP = (ROOT / "scripts" / "pickup.gd").read_text(encoding="utf-8")
+PLAYER = (ROOT / "scripts" / "player.gd").read_text(encoding="utf-8")
 GEAR = (ROOT / "scripts" / "gear_definition.gd").read_text(encoding="utf-8")
 
 
@@ -48,8 +49,10 @@ def main() -> int:
         failures.append("regular/boss stage completion XP rewards are missing")
     if "CampaignState.hero_attack_bonus()" not in function(MAIN, "_apply_hero_progression"):
         failures.append("persistent attack growth is not applied to the player")
-    if "CampaignState.hero_health_bonus()" not in function(MAIN, "_apply_hero_progression"):
+    if "CampaignState.hero_health_bonus()" not in function(MAIN, "_apply_hero_progression") or "player._set_max_hp(" not in function(MAIN, "_apply_hero_progression"):
         failures.append("persistent health growth is not applied to the player")
+    if "func _set_max_hp(value: int) -> void:" not in PLAYER or "health_changed.emit(current_hp, max_hp)" not in function(PLAYER, "_set_max_hp"):
+        failures.append("maximum-heart changes do not preserve and refresh current health")
     if "CampaignState.hero_dash_bonus()" not in function(MAIN, "_apply_hero_progression"):
         failures.append("persistent agility is not applied to dash charges")
     start_run = function(MAIN, "start_run")

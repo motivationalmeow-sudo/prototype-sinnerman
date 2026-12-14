@@ -1084,6 +1084,13 @@ func take_damage(from_position: Vector3) -> void:
 		died.emit()
 
 
+func _set_max_hp(value: int) -> void:
+	var missing_hearts := maxi(0, max_hp - current_hp)
+	max_hp = maxi(1, value)
+	current_hp = clampi(max_hp - missing_hearts, 0, max_hp)
+	health_changed.emit(current_hp, max_hp)
+
+
 func heal(amount: int = 1) -> void:
 	if not active:
 		return
