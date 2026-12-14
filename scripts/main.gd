@@ -1,4 +1,5 @@
 extends Node3D
+# gdlint: disable=max-file-lines,class-definitions-order
 ## SINNERMAN: RUN — game manager / roguelike loop (2.5D build).
 ##
 ## One floor, dealt fresh every run on a 3D rock shelf:
@@ -44,6 +45,17 @@ const EnemyScene = preload("res://scenes/enemy.tscn")
 const PickupScene = preload("res://scenes/pickup.tscn")
 const RockScene = preload("res://scenes/rock.tscn")
 const LordScene = preload("res://scenes/lord.tscn")
+const GEAR_CATALOG = [
+	preload("res://data/gear/salt_knife.tres"),
+	preload("res://data/gear/frost_fang.tres"),
+	preload("res://data/gear/huntress_edge.tres"),
+	preload("res://data/gear/pilgrim_wrap.tres"),
+	preload("res://data/gear/kiln_plate.tres"),
+	preload("res://data/gear/deepwarden_mail.tres"),
+	preload("res://data/gear/roadbound_boots.tres"),
+	preload("res://data/gear/windstep_greaves.tres"),
+	preload("res://data/gear/undertow_treads.tres"),
+]
 
 ## How many soul pickups a run scatters along the route. Souls no longer open
 ## the gate - the waves do - so this is a route length, not a goal.
@@ -104,6 +116,7 @@ var _wins: int = 0
 var _pending_win_stats: String = ""
 var _pending_dead_stats: String = ""
 var _campaign_stage_marked: bool = false
+var _start_after_attributes: bool = false
 var _campaign_outro_playing: bool = false
 var _campaign_outro_finished: bool = false
 var _campaign_resume_loaded: bool = false
@@ -199,6 +212,10 @@ func _ready() -> void:
 	portal.player_entered.connect(_on_portal_entered)
 	portal.player_arrived.connect(_on_gate_reached)
 	hud.start_requested.connect(_on_start_requested)
+	hud.attribute_chosen.connect(_on_attribute_chosen)
+	hud.character_requested.connect(_on_character_requested)
+	hud.character_closed.connect(_on_character_closed)
+	hud.gear_equip_requested.connect(_on_gear_equip_requested)
 	hud.continue_requested.connect(_on_continue_requested)
 	hud.rebind_requested.connect(_on_rebind_requested)
 	hud.restart_requested.connect(_on_restart_requested)
@@ -740,7 +757,153 @@ func _campaign_mechanic_hint(stage: CampaignStage) -> String:
 	return ""
 
 
+func _character_sheet_summary() -> String:
+	var lines: PackedStringArray = []
+	lines.append("Level %d  ·  %d / %d XP" % [
+		CampaignState.hero_level, CampaignState.hero_xp, CampaignState.xp_for_next_level()
+	])
+	lines.append("Might %d  ·  Vitality %d  ·  Agility %d" % [
+		CampaignState.might, CampaignState.vitality, CampaignState.agility
+	])
+	lines.append("\nEQUIPPED")
+	for slot in [&"weapon", &"armor", &"boots"]:
+		var item_id := str(CampaignState.equipped_gear.get(String(slot), ""))
+		var item := _gear_by_id(item_id)
+		lines.append("%s · %s" % [String(slot).to_upper(), item.display_name if item else "Empty"])
+	lines.append("\nRELIQUARY · %d / %d items found" % [
+			CampaignState.gear_inventory.size(), GEAR_CATALOG.size()
+		])
+	if CampaignState.gear_inventory.is_empty():
+		lines.append(
+			"No relics found yet. Hounds may carry gear; Lords guarantee rare or better."
+		)
+	else:
+		for gear_id in CampaignState.gear_inventory:
+			var item := _gear_by_id(gear_id)
+			if item != null:
+				lines.append("· %s  —  %s" % [item.display_name, item.bonus_summary()])
+	return "\n".join(lines)
+
+
+func _character_gear_items() -> Array[Dictionary]:
+	var items: Array[Dictionary] = []
+	for gear_id in CampaignState.gear_inventory:
+		var item := _gear_by_id(gear_id)
+		if item == null:
+			continue
+		var slot := String(item.slot_name())
+		items.append({
+			"id": String(item.id),
+			"name": item.display_name,
+			"summary": item.bonus_summary(),
+			"equipped": str(CampaignState.equipped_gear.get(slot, "")) == String(item.id),
+		})
+	return items
+
+
+func _refresh_character_sheet() -> void:
+	hud.show_character_sheet(_character_sheet_summary(), _character_gear_items())
+
+
+func _on_character_requested() -> void:
+	if state != State.MENU:
+		return
+	hud.hide_panels()
+	_refresh_character_sheet()
+
+
+func _on_gear_equip_requested(gear_id: String) -> void:
+	if state != State.MENU:
+		return
+	var item := _gear_by_id(gear_id)
+	if item == null or not CampaignState.equip_gear(item):
+		return
+	_apply_hero_progression()
+	audio.play("pickup")
+	_refresh_character_sheet()
+
+
+func _on_character_closed() -> void:
+	if state == State.MENU:
+		hud.show_start_panel(_best_text())
+
+
+func _gear_by_id(gear_id: String) -> GearDefinition:
+	for item: GearDefinition in GEAR_CATALOG:
+		if String(item.id) == gear_id:
+			return item
+	return null
+
+
+func _equipped_gear_bonuses() -> Dictionary:
+	var bonuses := {"attack": 0, "health": 0, "dash": 0}
+	for gear_id in CampaignState.equipped_gear.values():
+		var item := _gear_by_id(str(gear_id))
+		if item == null:
+			continue
+		bonuses["attack"] += item.attack_bonus
+		bonuses["health"] += item.health_bonus
+		bonuses["dash"] += item.dash_bonus
+	return bonuses
+
+
+func _apply_hero_progression() -> void:
+	var gear := _equipped_gear_bonuses()
+	player._set_max_hp(3 + CampaignState.hero_health_bonus() + int(gear["health"]))
+	player.attack_damage = 1 + sharpen_level + CampaignState.hero_attack_bonus() + int(gear["attack"])
+	player.dash_charges = 3 + CampaignState.hero_dash_bonus() + int(gear["dash"])
+	player.set_sharpness(sharpen_level)
+	hud.set_character_progress(
+		CampaignState.hero_level,
+		CampaignState.hero_xp,
+		CampaignState.xp_for_next_level(),
+		CampaignState.unspent_attribute_points
+	)
+
+
+func _notify_level_up(levels_gained: int) -> void:
+	if levels_gained <= 0:
+		return
+	var unit := "point" if CampaignState.unspent_attribute_points == 1 else "points"
+	hud.show_message(
+		"LEVEL UP · %d · %d attribute %s to spend before the next run."
+		% [CampaignState.hero_level, CampaignState.unspent_attribute_points, unit],
+		3.0
+	)
+
+
+func _on_attribute_chosen(attribute: StringName) -> void:
+	if not CampaignState.spend_attribute_point(attribute):
+		return
+	_apply_hero_progression()
+	if CampaignState.unspent_attribute_points > 0:
+		hud.show_attribute_choices(
+			CampaignState.unspent_attribute_points,
+			CampaignState.might,
+			CampaignState.vitality,
+			CampaignState.agility
+		)
+		return
+	hud.hide_attribute_choices()
+	get_tree().paused = false
+	if _start_after_attributes:
+		_start_after_attributes = false
+		call_deferred("start_run")
+
+
 func start_run() -> void:
+	if test_stage == null and CampaignState.unspent_attribute_points > 0:
+		_start_after_attributes = true
+		state = State.MENU
+		hud.hide_panels()
+		hud.show_attribute_choices(
+			CampaignState.unspent_attribute_points,
+			CampaignState.might,
+			CampaignState.vitality,
+			CampaignState.agility
+		)
+		get_tree().paused = true
+		return
 	player.set_test_invincible(test_stage != null and test_invincible)
 	if campaign_stage != null and test_stage == null:
 		CampaignState.set_current_stage(campaign_stage.id)
@@ -783,8 +946,7 @@ func start_run() -> void:
 	# be a corridor with no fight in it.
 	director.active = true
 	sharpen_level = 0
-	player.attack_damage = 1
-	player.set_sharpness(0)
+	_apply_hero_progression()
 	_reset_shrines()
 
 	_place_portal()
@@ -902,7 +1064,10 @@ func _retry_boss_checkpoint() -> void:
 			PORTAL_POSITION.x - 4.2, level.ground_height_at(PORTAL_POSITION.x - 4.2), Level.PLAY_Z
 		)
 	)
-	player.attack_damage = 1 + sharpen_level
+	player.attack_damage = (
+		1 + sharpen_level + CampaignState.hero_attack_bonus()
+		+ int(_equipped_gear_bonuses()["attack"])
+	)
 	player.set_sharpness(sharpen_level)
 	portal.set_lit()
 	hud.set_objective("Reach the lit gate")
@@ -1221,7 +1386,8 @@ func _on_player_died() -> void:
 	if _boss_checkpoint_unlocked:
 		death_footer += "\nPress B to retry the Lord's arena with your current build."
 	_pending_dead_stats = (
-		("The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nHits taken:  %d\nTime:  %s\nSeed:  %08d\n\n%s\n\n%s")
+		"The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nHits taken:  %d\n"
+		+ "Time:  %s\nSeed:  %08d\n\n%s\n\n%s"
 		% [
 			souls_collected,
 			clean_waves,
@@ -1334,6 +1500,10 @@ func _finish_ending() -> void:
 			return
 		_campaign_outro_playing = false
 	if campaign_stage != null and not _campaign_stage_marked:
+		var stage_xp := 125 if campaign_stage.boss_stage else 45
+		var levels_gained := CampaignState.award_hero_xp(stage_xp)
+		_apply_hero_progression()
+		_notify_level_up(levels_gained)
 		CampaignState.record_stage_result(
 			campaign_stage.id, run_time, clean_waves, director.total_waves(), _hits_taken
 		)
@@ -1387,6 +1557,16 @@ func _on_pickup_collected(pickup: Pickup) -> void:
 		player.heal(1)
 		audio.play("heart")
 		hud.show_message("A heart! You feel stronger.", 1.5)
+	elif pickup.kind == Pickup.Kind.GEAR and pickup.gear != null:
+		var item := pickup.gear
+		var improved := CampaignState.acquire_gear(item)
+		_apply_hero_progression()
+		audio.play("pickup")
+		var summary := item.bonus_summary()
+		if improved:
+			hud.show_message("EQUIPPED · %s · %s" % [item.display_name, summary], 3.0)
+		else:
+			hud.show_message("FOUND · %s · stored in your reliquary" % item.display_name, 2.5)
 
 
 func _start_soft_title_transition() -> void:
@@ -1526,8 +1706,10 @@ func _on_lord_summoned() -> void:
 
 
 func _on_lord_defeated() -> void:
-	## NOW the gate opens. The reward for the fight is the way out, not a panel.
+	## Bosses guarantee a rare-or-better gear drop at the gate approach.
 	_rumble(0.35, 0.75, 0.28)
+	if test_stage == null and _lord != null and is_instance_valid(_lord):
+		_spawn_gear_pickup(_lord.global_position, true)
 	_lord = null
 	hud.set_boss(false)
 	audio.play_music("chase")
@@ -1619,12 +1801,39 @@ func _spawn_souls() -> void:
 			_spawn_pickup(Pickup.Kind.HEART, level.heart_spots[i])
 
 
-func _spawn_pickup(kind: Pickup.Kind, pos: Vector3) -> void:
+func _spawn_pickup(kind: Pickup.Kind, pos: Vector3, gear: GearDefinition = null) -> void:
 	var pickup := PickupScene.instantiate() as Pickup
 	pickup.kind = kind
+	pickup.gear = gear
 	pickup.position = pos
 	pickup.collected.connect(_on_pickup_collected)
 	pickups_node.add_child(pickup)
+
+
+func _spawn_gear_pickup(at: Vector3, boss_drop: bool = false) -> void:
+	var candidates: Array[GearDefinition] = []
+	var total_weight := 0
+	for item: GearDefinition in GEAR_CATALOG:
+		if boss_drop and item.rarity == 0:
+			continue
+		candidates.append(item)
+		total_weight += _gear_drop_weight(item, boss_drop)
+	if candidates.is_empty() or total_weight <= 0:
+		return
+	var roll := _rng.randi_range(1, total_weight)
+	for item: GearDefinition in candidates:
+		roll -= _gear_drop_weight(item, boss_drop)
+		if roll <= 0:
+			_spawn_pickup(Pickup.Kind.GEAR, at + Vector3(0.0, 0.3, 0.0), item)
+			return
+
+
+func _gear_drop_weight(item: GearDefinition, boss_drop: bool) -> int:
+	match item.rarity:
+		0: return 0 if boss_drop else 72
+		1: return 25 if boss_drop else 24
+		2: return 8 if boss_drop else 4
+	return 0
 
 
 func _on_shrine_armed() -> void:
@@ -1662,7 +1871,10 @@ func _on_shrine_purchase(kind: int, cost: int) -> void:
 			return
 		souls_collected -= cost
 		sharpen_level += 1
-		player.attack_damage = 1 + sharpen_level
+		player.attack_damage = (
+			1 + sharpen_level + CampaignState.hero_attack_bonus()
+			+ int(_equipped_gear_bonuses()["attack"])
+		)
 		player.set_sharpness(sharpen_level)
 		hud.show_message("The edge takes. A hound dies in one blow now.", 2.8)
 
@@ -1759,11 +1971,18 @@ func _on_bite_telegraph_started() -> void:
 
 
 func _on_hound_killed(_hound: Enemy) -> void:
+	if state != State.PLAYING:
+		return
+	## Kills now advance a persistent character profile in campaign play.
+	if test_stage == null:
+		var levels_gained := CampaignState.award_hero_xp(15)
+		_apply_hero_progression()
+		_notify_level_up(levels_gained)
+		if _rng.randf() < 0.09:
+			_spawn_gear_pickup(_hound.global_position)
 	## A kill is worth a soul. This fuses the two loops that used to be separate:
 	## you no longer collect souls by running around hounds, you collect them by
 	## fighting them - and spend them at the shrine before the next arena.
-	if state != State.PLAYING:
-		return
 	souls_collected += souls_per_kill
 	# Two sounds, deliberately: the BODY falling under the CHIME of the soul it
 	# just paid out. The chime alone made a kill sound like picking up a coin;

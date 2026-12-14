@@ -280,6 +280,9 @@ func _stage_start() -> bool:
 	## the button does.
 	if not _started:
 		_started = true
+		# Run the harness through non-persistent stage-test mode so its kills do
+		# not alter campaign XP or stop later restarts for attribute allocation.
+		_main.set("test_stage", _main.get("campaign_stage"))
 		_main.call("start_run")
 		return false
 	if not _settled():

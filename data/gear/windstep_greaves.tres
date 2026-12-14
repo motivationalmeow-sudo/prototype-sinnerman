@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="GearDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/gear_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"windstep_greaves"
+display_name = "Windstep Greaves"
+slot = 2
+power = 2
+attack_bonus = 0
+health_bonus = 0
+dash_bonus = 2
+rarity = 1
+accent = Color(0.48, 0.83, 0.92, 1)

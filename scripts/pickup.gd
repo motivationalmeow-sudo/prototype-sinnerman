@@ -7,13 +7,14 @@ extends Area3D
 
 signal collected(pickup: Pickup)
 
-enum Kind { SOUL, HEART }
+enum Kind { SOUL, HEART, GEAR }
 
 const SOUL_TEXTURE := preload("res://assets/placeholders/sprites/soul.png")
 const HEART_TEXTURE := preload("res://assets/placeholders/sprites/heart.png")
 
 
 @export var kind: Kind = Kind.SOUL
+@export var gear: GearDefinition
 
 var _time: float = 0.0
 var _collected: bool = false
@@ -33,6 +34,23 @@ func _ready() -> void:
 	_next_sparkle = randf_range(1.6, 3.4)
 	body_entered.connect(_on_body_entered)
 	_apply_kind_visuals()
+	if kind == Kind.GEAR and gear != null:
+		var item_label := Label3D.new()
+		item_label.name = "GearName"
+		var rarity_names := ["COMMON", "RARE", "LEGENDARY"]
+		var bonus_text := gear.bonus_summary()
+		item_label.text = "%s\n%s · %s" % [
+			gear.display_name,
+			rarity_names[clampi(gear.rarity, 0, rarity_names.size() - 1)],
+			bonus_text,
+		]
+		item_label.font_size = 16
+		item_label.outline_size = 8
+		item_label.modulate = gear.accent
+		item_label.pixel_size = 0.006
+		item_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		item_label.position.y = 1.55
+		add_child(item_label)
 	if kind == Kind.SOUL:
 		# A faint rotating aureole gives the wisp a readable collectible trail
 		# without adding particle overdraw to the busy combat lane.
@@ -52,7 +70,7 @@ func _ready() -> void:
 		mesh.rotation.x = PI * 0.5
 		add_child(mesh)
 		_trail = mesh
-	else:
+	elif kind == Kind.HEART:
 		# The heart gets a pair of crossed metal aureoles rather than the soul's
 		# single ground ring, making the rarer heal readable as a distinct relic.
 		for orbit_index in 2:
@@ -62,7 +80,10 @@ func _ready() -> void:
 			var orbit_material := StandardMaterial3D.new()
 			orbit_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			orbit_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			orbit_material.albedo_color = Color(0.95, 0.31, 0.42, 0.72) if orbit_index == 0 else Color(0.82, 0.58, 0.25, 0.68)
+			orbit_material.albedo_color = (
+				Color(0.95, 0.31, 0.42, 0.72)
+				if orbit_index == 0 else Color(0.82, 0.58, 0.25, 0.68)
+			)
 			orbit_material.emission_enabled = true
 			orbit_material.emission = Color(0.75, 0.12, 0.2) if orbit_index == 0 else Color(0.42, 0.23, 0.05)
 			var orbit := MeshInstance3D.new()
@@ -84,12 +105,19 @@ func _apply_kind_visuals() -> void:
 		if halo != null:
 			halo.light_color = Color(0.48, 0.72, 0.78)
 			halo.light_energy = 1.3
-	else:
+	elif kind == Kind.HEART:
 		sprite.texture = HEART_TEXTURE
 		sprite.pixel_size = 0.00565
 		if halo != null:
 			halo.light_color = Color(1.0, 0.3, 0.4)
 			halo.light_energy = 1.2
+	else:
+		sprite.texture = SOUL_TEXTURE
+		sprite.pixel_size = 0.0062
+		sprite.modulate = gear.accent if gear != null else Color(1.0, 0.76, 0.32)
+		if halo != null:
+			halo.light_color = gear.accent if gear != null else Color(1.0, 0.7, 0.25)
+			halo.light_energy = 1.65
 
 
 func _process(delta: float) -> void:
@@ -106,7 +134,8 @@ func _process(delta: float) -> void:
 		var distance := global_position.distance_to(target_point)
 		_attraction = move_toward(_attraction, 1.0 if distance < 2.6 else 0.0, delta * 1.8)
 		if distance < 2.6:
-			global_position = global_position.move_toward(target_point, delta * (2.8 if kind == Kind.SOUL else 2.2))
+			var speed := 2.8 if kind == Kind.SOUL else 2.2
+			global_position = global_position.move_toward(target_point, delta * speed)
 	# Bob + tilt + pulse. Reduced-motion mode preserves a quiet idle shimmer.
 	var motion_scale := 0.2 if HUD.reduced_motion else 1.0
 	if sprite != null:
@@ -116,7 +145,8 @@ func _process(delta: float) -> void:
 		sprite.scale = Vector3(pulse, pulse, 1.0)
 	if halo != null:
 		var glow_scale := 0.4 if HUD.reduced_glow else 1.0
-		halo.light_energy = (1.3 if kind == Kind.SOUL else 1.2) * (0.85 + sin(_time * 4.2) * 0.2) * glow_scale
+		var base_energy := 1.3 if kind == Kind.SOUL else 1.2
+		halo.light_energy = base_energy * (0.85 + sin(_time * 4.2) * 0.2) * glow_scale
 	if _trail != null:
 		_trail.rotation.y = _time * 1.8 * motion_scale
 		_trail.scale = Vector3.ONE * (0.92 + sin(_time * 3.0) * 0.08 * motion_scale)
@@ -156,7 +186,8 @@ func _spawn_rare_sparkle() -> void:
 		ray.rotation.z = PI * 0.25 if i == 1 else 0.0
 		sparkle.add_child(ray)
 	var tween := create_tween()
-	tween.tween_property(sparkle, "scale", Vector3.ONE * 1.25, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var scale_tween := tween.tween_property(sparkle, "scale", Vector3.ONE * 1.25, 0.18)
+	scale_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tween.tween_property(material, "albedo_color:a", 0.0, 0.3)
 	tween.tween_callback(sparkle.queue_free)
 
@@ -167,9 +198,17 @@ func _play_collect_effect() -> void:
 	var parent := get_parent()
 	if parent == null:
 		return
-	var tint := Color(0.28, 0.86, 1.0) if kind == Kind.SOUL else Color(1.0, 0.34, 0.48)
+	var tint := Color(0.28, 0.86, 1.0)
+	if kind == Kind.HEART:
+		tint = Color(1.0, 0.34, 0.48)
+	elif kind == Kind.GEAR and gear != null:
+		tint = gear.accent
 	var burst := CPUParticles3D.new()
-	burst.name = "SoulCollectBurst" if kind == Kind.SOUL else "HeartCollectBurst"
+	burst.name = "HeartCollectBurst"
+	if kind == Kind.SOUL:
+		burst.name = "SoulCollectBurst"
+	elif kind == Kind.GEAR:
+		burst.name = "GearCollectBurst"
 	burst.one_shot = true
 	burst.explosiveness = 1.0
 	burst.amount = 18 if kind == Kind.SOUL else 13

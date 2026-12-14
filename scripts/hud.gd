@@ -12,6 +12,10 @@ signal continue_requested
 signal rebind_requested(action: String)
 signal ending_finished
 signal dialogue_finished
+signal attribute_chosen(attribute: StringName)
+signal character_requested
+signal character_closed
+signal gear_equip_requested(gear_id: String)
 
 static var reduced_flashes: bool = false
 static var reduced_particles: bool = false
@@ -59,11 +63,20 @@ var _region_label: Label
 var _region_tween: Tween
 var _objective_label: Label
 var _objective_backplate: Panel
+var _hero_level_label: Label
+var _hero_xp_bar: ProgressBar
 var _chapter_card: Panel
 var _chapter_heading: Label
 var _chapter_stage: Label
 var _chapter_hint: Label
 var _chapter_timer: float = 0.0
+var _attribute_panel: PanelContainer
+var _attribute_header: Label
+var _attribute_summary: Label
+var _attribute_buttons: Dictionary = {}
+var _character_panel: PanelContainer
+var _character_summary: Label
+var _character_gear_list: VBoxContainer
 ## Hold the message clock while the world is paused. Set by main.gd through
 ## set_time_frozen().
 var _message_frozen: bool = false
@@ -99,15 +112,19 @@ var title_sequence_active: bool = false
 
 func _ready() -> void:
 	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_visual_settings()
 	_load_run_settings()
 	_load_audio_settings()
 	_build_bottom_bar()
 	_build_boss_bar()
 	_build_objective()
+	_build_character_progress()
 	_build_message()
 	_build_chapter_card()
 	_build_panels()
+	_build_attribute_panel()
+	_build_character_panel()
 	_build_help()
 	_apply_visual_settings()
 	_apply_audio_settings()
@@ -879,6 +896,72 @@ func set_objective(text: String) -> void:
 	_objective_backplate.visible = not text.is_empty()
 
 
+func set_character_progress(level: int, xp: int, next_level_xp: int, points: int = 0) -> void:
+	if _hero_level_label == null or _hero_xp_bar == null:
+		return
+	_hero_level_label.text = "LV %02d" % level
+	if points > 0:
+		_hero_level_label.text += " · %d" % points
+	_hero_xp_bar.max_value = maxi(1, next_level_xp)
+	_hero_xp_bar.value = clampi(xp, 0, next_level_xp)
+
+
+func show_attribute_choices(points: int, might: int, vitality: int, agility: int) -> void:
+	_attribute_header.text = "LEVEL UP · %d ATTRIBUTE POINT(S)" % points
+	_attribute_summary.text = "Choose a lasting build direction.\nChanges apply to the next run."
+	_attribute_buttons["might"].text = "MIGHT  ·  %d\n+1 sword damage every 3 points" % might
+	_attribute_buttons["vitality"].text = "VITALITY  ·  %d\n+1 maximum heart every 2 points" % vitality
+	_attribute_buttons["agility"].text = "AGILITY  ·  %d\n+1 dash charge every 4 points" % agility
+	_attribute_panel.show()
+
+
+func hide_attribute_choices() -> void:
+	if _attribute_panel != null:
+		_attribute_panel.hide()
+
+
+func show_character_sheet(summary: String, gear_items: Array[Dictionary]) -> void:
+	_character_summary.text = summary
+	for child in _character_gear_list.get_children():
+		child.queue_free()
+	for item in gear_items:
+		var button := Button.new()
+		button.text = "%s  ·  %s%s" % [
+			str(item.get("name", "Unknown")),
+			str(item.get("summary", "")),
+			"  ·  EQUIPPED" if bool(item.get("equipped", false)) else "  ·  Equip",
+		]
+		button.disabled = bool(item.get("equipped", false))
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(func() -> void: gear_equip_requested.emit(str(item.get("id", ""))))
+		_character_gear_list.add_child(button)
+	_character_panel.show()
+
+
+func _build_character_progress() -> void:
+	_hero_level_label = _make_label("LV 01", 14, Vector2(346, 148), Color(0.92, 0.74, 0.42))
+	_hero_level_label.size = Vector2(50, 20)
+	_hero_xp_bar = ProgressBar.new()
+	_hero_xp_bar.name = "CharacterXPBar"
+	_hero_xp_bar.position = Vector2(402, 154)
+	_hero_xp_bar.size = Vector2(404, 8)
+	_hero_xp_bar.show_percentage = false
+	_hero_xp_bar.min_value = 0.0
+	_hero_xp_bar.max_value = 100.0
+	_hero_xp_bar.value = 0.0
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.025, 0.035, 0.05, 0.9)
+	track.set_corner_radius_all(4)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.82, 0.56, 0.24, 0.95)
+	fill.set_corner_radius_all(4)
+	_hero_xp_bar.add_theme_stylebox_override("background", track)
+	_hero_xp_bar.add_theme_stylebox_override("fill", fill)
+	_hero_xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hero_xp_bar)
+
+
 func _build_objective() -> void:
 	## Persistent objective copy answers "what next?" after brief messages fade.
 	_objective_backplate = Panel.new()
@@ -899,6 +982,105 @@ func _build_objective() -> void:
 	_objective_label.size = Vector2(460, 24)
 	_objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_objective_label.hide()
+
+
+func _build_attribute_panel() -> void:
+	_attribute_panel = PanelContainer.new()
+	_attribute_panel.name = "AttributeAllocationPanel"
+	_attribute_panel.position = Vector2(326, 158)
+	_attribute_panel.size = Vector2(500, 340)
+	_attribute_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.025, 0.035, 0.055, 0.98)
+	style.border_color = Color(0.82, 0.56, 0.24, 0.95)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 24.0
+	style.content_margin_right = 24.0
+	style.content_margin_top = 18.0
+	style.content_margin_bottom = 18.0
+	_attribute_panel.add_theme_stylebox_override("panel", style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	_attribute_panel.add_child(column)
+	_attribute_header = Label.new()
+	_attribute_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_attribute_header.add_theme_font_size_override("font_size", 22)
+	column.add_child(_attribute_header)
+	_attribute_summary = Label.new()
+	_attribute_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_attribute_summary.add_theme_font_size_override("font_size", 15)
+	column.add_child(_attribute_summary)
+	var choices := [
+		{"id": "might", "text": "MIGHT", "signal": &"might"},
+		{"id": "vitality", "text": "VITALITY", "signal": &"vitality"},
+		{"id": "agility", "text": "AGILITY", "signal": &"agility"},
+	]
+	for choice in choices:
+		var button := Button.new()
+		button.name = "Choose_%s" % choice["text"]
+		button.custom_minimum_size = Vector2(0, 56)
+		button.add_theme_font_size_override("font_size", 16)
+		button.pressed.connect(attribute_chosen.emit.bind(choice["signal"]))
+		column.add_child(button)
+		_attribute_buttons[choice["id"]] = button
+	_attribute_panel.hide()
+	add_child(_attribute_panel)
+
+
+func _build_character_panel() -> void:
+	_character_panel = PanelContainer.new()
+	_character_panel.name = "CharacterSheet"
+	_character_panel.position = Vector2(276, 92)
+	_character_panel.size = Vector2(600, 460)
+	_character_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.025, 0.035, 0.055, 0.98)
+	style.border_color = Color(0.55, 0.68, 0.72, 0.9)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 24.0
+	style.content_margin_right = 24.0
+	style.content_margin_top = 20.0
+	style.content_margin_bottom = 18.0
+	_character_panel.add_theme_stylebox_override("panel", style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 14)
+	_character_panel.add_child(column)
+	var heading := Label.new()
+	heading.text = "CHARACTER"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 24)
+	column.add_child(heading)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 310.0
+	column.add_child(scroll)
+	var sheet_content := VBoxContainer.new()
+	sheet_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sheet_content.add_theme_constant_override("separation", 8)
+	scroll.add_child(sheet_content)
+	_character_summary = Label.new()
+	_character_summary.name = "CharacterSummary"
+	_character_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_character_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_character_summary.add_theme_font_size_override("font_size", 16)
+	sheet_content.add_child(_character_summary)
+	var gear_heading := Label.new()
+	gear_heading.text = "RELIQUARY · SELECT TO EQUIP"
+	gear_heading.add_theme_font_size_override("font_size", 17)
+	sheet_content.add_child(gear_heading)
+	_character_gear_list = VBoxContainer.new()
+	_character_gear_list.add_theme_constant_override("separation", 5)
+	sheet_content.add_child(_character_gear_list)
+	var close := Button.new()
+	close.text = "Return"
+	close.pressed.connect(func() -> void:
+		_character_panel.hide()
+		character_closed.emit())
+	column.add_child(close)
+	_character_panel.hide()
+	add_child(_character_panel)
 
 
 func _build_chapter_card() -> void:
@@ -1122,6 +1304,11 @@ func _build_panels() -> void:
 	campaign_button.focus_mode = Control.FOCUS_NONE
 	campaign_button.pressed.connect(func() -> void: campaign_requested.emit())
 	start_box.add_child(campaign_button)
+	var character_button := Button.new()
+	character_button.text = "Character & Equipment"
+	character_button.focus_mode = Control.FOCUS_NONE
+	character_button.pressed.connect(func() -> void: character_requested.emit())
+	start_box.add_child(character_button)
 	options_toggle.pressed.connect(func() -> void:
 		options_scroll.visible = not options_scroll.visible
 		options_toggle.text = "⚙  Hide settings" if options_scroll.visible else "⚙  Settings & accessibility")

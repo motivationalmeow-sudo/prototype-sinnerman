@@ -84,7 +84,15 @@ and assign its ID in the level scene. See `DESIGN.md` for the authoring pattern.
 
 The editor-authored campaign outline lives in `data/campaign/campaign.tres`:
 five biome resources, each with four stages and a boss stage. All 25 stages are
-playable. Each stage has its own authored platform route (22–28 platforms),
+playable. Campaign play has a persistent ARPG character loop: hound kills and
+stage clears grant XP; each level grants a point to spend on Might, Vitality,
+or Agility before the next run. Might improves sword damage, Vitality adds
+hearts, and Agility adds dash charges. Hounds can drop gear; each Lord guarantees
+rare equipment. New finds are saved in the reliquary and auto-equip when they
+improve a slot. Character level, attributes, and gear persist across deaths and
+worlds. Direct Godot test-stage runs do not grant or save campaign XP or loot.
+Each stage has
+its own authored platform route (22–28 platforms),
 hazard arrangement, and stage scene. The five worlds have distinct palettes and
 environmental dressing, plus signature traversal mechanics: Broken March's
 pendulums, Pale Frost's slick ice, Ashen Waste's timed ember vents, Verdant
