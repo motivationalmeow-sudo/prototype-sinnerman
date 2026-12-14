@@ -67,6 +67,10 @@ def main() -> int:
         failures.append("the campaign has no complete editor-authored equipment catalog")
     if "func acquire_gear(gear: GearDefinition) -> bool:" not in STATE:
         failures.append("gear cannot be discovered, saved, or equipped by slot")
+    if "func equip_gear(gear: GearDefinition) -> bool:" not in STATE:
+        failures.append("the player cannot manually equip owned gear")
+    if "gear_equip_requested" not in HUD or "_on_gear_equip_requested" not in MAIN:
+        failures.append("the reliquary has no functional equipment selection")
     if "enum Kind { SOUL, HEART, GEAR }" not in PICKUP or "@export var gear: GearDefinition" not in PICKUP:
         failures.append("gear has no collectible pickup representation")
     if "_spawn_gear_pickup(_hound.global_position)" not in kills:

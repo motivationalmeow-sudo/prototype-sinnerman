@@ -214,6 +214,7 @@ func _ready() -> void:
 	hud.attribute_chosen.connect(_on_attribute_chosen)
 	hud.character_requested.connect(_on_character_requested)
 	hud.character_closed.connect(_on_character_closed)
+	hud.gear_equip_requested.connect(_on_gear_equip_requested)
 	hud.continue_requested.connect(_on_continue_requested)
 	hud.rebind_requested.connect(_on_rebind_requested)
 	hud.restart_requested.connect(_on_restart_requested)
@@ -779,11 +780,42 @@ func _character_sheet_summary() -> String:
 	return "\n".join(lines)
 
 
+func _character_gear_items() -> Array[Dictionary]:
+	var items: Array[Dictionary] = []
+	for gear_id in CampaignState.gear_inventory:
+		var item := _gear_by_id(gear_id)
+		if item == null:
+			continue
+		var slot := String(item.slot_name())
+		items.append({
+			"id": String(item.id),
+			"name": item.display_name,
+			"summary": item.bonus_summary(),
+			"equipped": str(CampaignState.equipped_gear.get(slot, "")) == String(item.id),
+		})
+	return items
+
+
+func _refresh_character_sheet() -> void:
+	hud.show_character_sheet(_character_sheet_summary(), _character_gear_items())
+
+
 func _on_character_requested() -> void:
 	if state != State.MENU:
 		return
 	hud.hide_panels()
-	hud.show_character_sheet(_character_sheet_summary())
+	_refresh_character_sheet()
+
+
+func _on_gear_equip_requested(gear_id: String) -> void:
+	if state != State.MENU:
+		return
+	var item := _gear_by_id(gear_id)
+	if item == null or not CampaignState.equip_gear(item):
+		return
+	_apply_hero_progression()
+	audio.play("pickup")
+	_refresh_character_sheet()
 
 
 func _on_character_closed() -> void:

@@ -15,6 +15,7 @@ signal dialogue_finished
 signal attribute_chosen(attribute: StringName)
 signal character_requested
 signal character_closed
+signal gear_equip_requested(gear_id: String)
 
 static var reduced_flashes: bool = false
 static var reduced_particles: bool = false
@@ -75,6 +76,7 @@ var _attribute_summary: Label
 var _attribute_buttons: Dictionary = {}
 var _character_panel: PanelContainer
 var _character_summary: Label
+var _character_gear_list: VBoxContainer
 ## Hold the message clock while the world is paused. Set by main.gd through
 ## set_time_frozen().
 var _message_frozen: bool = false
@@ -918,8 +920,22 @@ func hide_attribute_choices() -> void:
 		_attribute_panel.hide()
 
 
-func show_character_sheet(summary: String) -> void:
+func show_character_sheet(summary: String, gear_items: Array[Dictionary]) -> void:
 	_character_summary.text = summary
+	for child in _character_gear_list.get_children():
+		child.queue_free()
+	for item in gear_items:
+		var button := Button.new()
+		button.text = "%s  ·  %s%s" % [
+			str(item.get("name", "Unknown")),
+			str(item.get("summary", "")),
+			"  ·  EQUIPPED" if bool(item.get("equipped", false)) else "  ·  Equip",
+		]
+		button.disabled = bool(item.get("equipped", false))
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(func() -> void: gear_equip_requested.emit(str(item.get("id", ""))))
+		_character_gear_list.add_child(button)
 	_character_panel.show()
 
 
@@ -1040,12 +1056,23 @@ func _build_character_panel() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.custom_minimum_size.y = 310.0
 	column.add_child(scroll)
+	var sheet_content := VBoxContainer.new()
+	sheet_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sheet_content.add_theme_constant_override("separation", 8)
+	scroll.add_child(sheet_content)
 	_character_summary = Label.new()
 	_character_summary.name = "CharacterSummary"
 	_character_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_character_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_character_summary.add_theme_font_size_override("font_size", 16)
-	scroll.add_child(_character_summary)
+	sheet_content.add_child(_character_summary)
+	var gear_heading := Label.new()
+	gear_heading.text = "RELIQUARY · SELECT TO EQUIP"
+	gear_heading.add_theme_font_size_override("font_size", 17)
+	sheet_content.add_child(gear_heading)
+	_character_gear_list = VBoxContainer.new()
+	_character_gear_list.add_theme_constant_override("separation", 5)
+	sheet_content.add_child(_character_gear_list)
 	var close := Button.new()
 	close.text = "Return"
 	close.pressed.connect(func() -> void:

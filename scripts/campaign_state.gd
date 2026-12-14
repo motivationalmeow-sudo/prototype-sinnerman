@@ -94,6 +94,16 @@ func acquire_gear(gear: GearDefinition) -> bool:
 	return improved
 
 
+func equip_gear(gear: GearDefinition) -> bool:
+	if gear == null or not gear_inventory.has(String(gear.id)):
+		return false
+	var slot := String(gear.slot_name())
+	equipped_gear[slot] = String(gear.id)
+	equipped_gear_power[slot] = gear.power
+	_save()
+	return true
+
+
 func set_current_stage(stage_id: StringName) -> void:
 	if String(stage_id).is_empty():
 		return
