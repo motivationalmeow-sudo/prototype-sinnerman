@@ -10,12 +10,44 @@ var narrative_flags: Array[String] = []
 var seen_cutscenes: Array[String] = []
 var current_stage_id: String = "world_01_level_01"
 var progress_started: bool = false
+var hero_level: int = 1
+var hero_xp: int = 0
+const HERO_LEVEL_CAP: int = 30
 var cutscene_text_speed: float = 1.0
 var reduced_cutscene_motion: bool = false
 
 
 func _ready() -> void:
 	_load()
+
+
+func xp_for_next_level() -> int:
+	return 100 + (hero_level - 1) * 35
+
+
+func award_hero_xp(amount: int) -> int:
+	## Campaign XP persists through death. Return levels gained so the caller can
+	## apply the growth and report the milestone to the player.
+	if amount <= 0 or hero_level >= HERO_LEVEL_CAP:
+		return 0
+	hero_xp += amount
+	var gained := 0
+	while hero_level < HERO_LEVEL_CAP and hero_xp >= xp_for_next_level():
+		hero_xp -= xp_for_next_level()
+		hero_level += 1
+		gained += 1
+	if hero_level >= HERO_LEVEL_CAP:
+		hero_xp = 0
+	_save()
+	return gained
+
+
+func hero_attack_bonus() -> int:
+	return mini(4, maxi(0, floori(float(hero_level - 1) / 6.0)))
+
+
+func hero_health_bonus() -> int:
+	return mini(4, maxi(0, floori(float(hero_level - 1) / 4.0)))
 
 
 func set_current_stage(stage_id: StringName) -> void:
@@ -128,6 +160,8 @@ func _load() -> void:
 	narrative_flags.assign(config.get_value("campaign", "narrative_flags", []))
 	seen_cutscenes.assign(config.get_value("campaign", "seen_cutscenes", []))
 	current_stage_id = str(config.get_value("campaign", "current_stage_id", current_stage_id))
+	hero_level = clampi(int(config.get_value("character", "level", 1)), 1, HERO_LEVEL_CAP)
+	hero_xp = maxi(0, int(config.get_value("character", "xp", 0)))
 	progress_started = bool(config.get_value(
 		"campaign", "progress_started",
 		config.has_section_key("campaign", "current_stage_id") or not completed_stages.is_empty()))
@@ -143,6 +177,8 @@ func _save() -> void:
 	config.set_value("campaign", "seen_cutscenes", seen_cutscenes)
 	config.set_value("campaign", "current_stage_id", current_stage_id)
 	config.set_value("campaign", "progress_started", progress_started)
+	config.set_value("character", "level", hero_level)
+	config.set_value("character", "xp", hero_xp)
 	config.set_value("accessibility", "text_speed", cutscene_text_speed)
 	config.set_value("accessibility", "reduced_motion", reduced_cutscene_motion)
 	config.save(SAVE_PATH)

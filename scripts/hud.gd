@@ -59,6 +59,8 @@ var _region_label: Label
 var _region_tween: Tween
 var _objective_label: Label
 var _objective_backplate: Panel
+var _hero_level_label: Label
+var _hero_xp_bar: ProgressBar
 var _chapter_card: Panel
 var _chapter_heading: Label
 var _chapter_stage: Label
@@ -105,6 +107,7 @@ func _ready() -> void:
 	_build_bottom_bar()
 	_build_boss_bar()
 	_build_objective()
+	_build_character_progress()
 	_build_message()
 	_build_chapter_card()
 	_build_panels()
@@ -877,6 +880,37 @@ func set_objective(text: String) -> void:
 	_objective_label.text = "OBJECTIVE · " + text if not text.is_empty() else ""
 	_objective_label.visible = not text.is_empty()
 	_objective_backplate.visible = not text.is_empty()
+
+
+func set_character_progress(level: int, xp: int, next_level_xp: int) -> void:
+	if _hero_level_label == null or _hero_xp_bar == null:
+		return
+	_hero_level_label.text = "LV %02d" % level
+	_hero_xp_bar.max_value = maxi(1, next_level_xp)
+	_hero_xp_bar.value = clampi(xp, 0, next_level_xp)
+
+
+func _build_character_progress() -> void:
+	_hero_level_label = _make_label("LV 01", 14, Vector2(346, 148), Color(0.92, 0.74, 0.42))
+	_hero_level_label.size = Vector2(50, 20)
+	_hero_xp_bar = ProgressBar.new()
+	_hero_xp_bar.name = "CharacterXPBar"
+	_hero_xp_bar.position = Vector2(402, 154)
+	_hero_xp_bar.size = Vector2(404, 8)
+	_hero_xp_bar.show_percentage = false
+	_hero_xp_bar.min_value = 0.0
+	_hero_xp_bar.max_value = 100.0
+	_hero_xp_bar.value = 0.0
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.025, 0.035, 0.05, 0.9)
+	track.set_corner_radius_all(4)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.82, 0.56, 0.24, 0.95)
+	fill.set_corner_radius_all(4)
+	_hero_xp_bar.add_theme_stylebox_override("background", track)
+	_hero_xp_bar.add_theme_stylebox_override("fill", fill)
+	_hero_xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hero_xp_bar)
 
 
 func _build_objective() -> void:

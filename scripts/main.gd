@@ -740,6 +740,18 @@ func _campaign_mechanic_hint(stage: CampaignStage) -> String:
 	return ""
 
 
+func _apply_hero_progression(levels_gained: int = 0) -> void:
+	player.max_hp = 3 + CampaignState.hero_health_bonus()
+	player.attack_damage = 1 + sharpen_level + CampaignState.hero_attack_bonus()
+	player.set_sharpness(sharpen_level)
+	if levels_gained > 0:
+		player.current_hp = mini(player.max_hp, player.current_hp + levels_gained)
+		player.health_changed.emit(player.current_hp, player.max_hp)
+	hud.set_character_progress(
+		CampaignState.hero_level, CampaignState.hero_xp, CampaignState.xp_for_next_level()
+	)
+
+
 func start_run() -> void:
 	player.set_test_invincible(test_stage != null and test_invincible)
 	if campaign_stage != null and test_stage == null:
@@ -783,8 +795,7 @@ func start_run() -> void:
 	# be a corridor with no fight in it.
 	director.active = true
 	sharpen_level = 0
-	player.attack_damage = 1
-	player.set_sharpness(0)
+	_apply_hero_progression()
 	_reset_shrines()
 
 	_place_portal()
@@ -902,7 +913,7 @@ func _retry_boss_checkpoint() -> void:
 			PORTAL_POSITION.x - 4.2, level.ground_height_at(PORTAL_POSITION.x - 4.2), Level.PLAY_Z
 		)
 	)
-	player.attack_damage = 1 + sharpen_level
+	player.attack_damage = 1 + sharpen_level + CampaignState.hero_attack_bonus()
 	player.set_sharpness(sharpen_level)
 	portal.set_lit()
 	hud.set_objective("Reach the lit gate")
@@ -1334,6 +1345,11 @@ func _finish_ending() -> void:
 			return
 		_campaign_outro_playing = false
 	if campaign_stage != null and not _campaign_stage_marked:
+		var stage_xp := 125 if campaign_stage.boss_stage else 45
+		var levels_gained := CampaignState.award_hero_xp(stage_xp)
+		_apply_hero_progression(levels_gained)
+		if levels_gained > 0:
+			hud.show_message("LEVEL UP · %d · Your strength has grown." % CampaignState.hero_level, 3.0)
 		CampaignState.record_stage_result(
 			campaign_stage.id, run_time, clean_waves, director.total_waves(), _hits_taken
 		)
@@ -1662,7 +1678,7 @@ func _on_shrine_purchase(kind: int, cost: int) -> void:
 			return
 		souls_collected -= cost
 		sharpen_level += 1
-		player.attack_damage = 1 + sharpen_level
+		player.attack_damage = 1 + sharpen_level + CampaignState.hero_attack_bonus()
 		player.set_sharpness(sharpen_level)
 		hud.show_message("The edge takes. A hound dies in one blow now.", 2.8)
 
@@ -1759,6 +1775,12 @@ func _on_bite_telegraph_started() -> void:
 
 
 func _on_hound_killed(_hound: Enemy) -> void:
+	## Kills now advance a persistent character profile in campaign play.
+	if test_stage == null:
+		var levels_gained := CampaignState.award_hero_xp(15)
+		_apply_hero_progression(levels_gained)
+		if levels_gained > 0:
+			hud.show_message("LEVEL UP · %d · Your strength has grown." % CampaignState.hero_level, 3.0)
 	## A kill is worth a soul. This fuses the two loops that used to be separate:
 	## you no longer collect souls by running around hounds, you collect them by
 	## fighting them - and spend them at the shrine before the next arena.
