@@ -41,6 +41,8 @@ WORKFLOW = ROOT / ".github" / "workflows" / "gates.yml"
 ## Patterns are deliberately about the ASSERTION rather than the mechanism, so
 ## the harness can be restructured freely and only a lost check fails here.
 LINKS = {
+    "runs in non-persistent stage-test mode":
+        r'_main\.set\("test_stage", _main\.get\("campaign_stage"\)\)',
     "starts a run and checks the clock":
         r'if clock <= 0.0:',
     "pauses and checks the player stopped":

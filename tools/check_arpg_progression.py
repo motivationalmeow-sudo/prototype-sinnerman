@@ -26,8 +26,15 @@ def main() -> int:
         failures.append("CampaignState has no XP award/level-up path")
     if "HERO_LEVEL_CAP" not in STATE or "xp_for_next_level()" not in STATE:
         failures.append("character progression has no cap or escalating XP thresholds")
-    if "func hero_attack_bonus()" not in STATE or "func hero_health_bonus()" not in STATE:
-        failures.append("character levels do not grow combat and survivability stats")
+    for attribute in ("might", "vitality", "agility"):
+        if attribute not in STATE or f'"{attribute}"' not in STATE:
+            failures.append(f"persistent {attribute} attribute is missing")
+    if "func spend_attribute_point(attribute: StringName) -> bool:" not in STATE:
+        failures.append("level-up points cannot be allocated to a character build")
+    if "unspent_attribute_points += gained" not in function(STATE, "award_hero_xp"):
+        failures.append("level-ups do not grant allocatable attribute points")
+    if "func hero_attack_bonus()" not in STATE or "func hero_health_bonus()" not in STATE or "func hero_dash_bonus()" not in STATE:
+        failures.append("attributes do not affect attack, health, and dash capacity")
 
     kills = function(MAIN, "_on_hound_killed")
     if "if test_stage == null:" not in kills or "award_hero_xp(15)" not in kills:
@@ -41,7 +48,16 @@ def main() -> int:
         failures.append("persistent attack growth is not applied to the player")
     if "CampaignState.hero_health_bonus()" not in function(MAIN, "_apply_hero_progression"):
         failures.append("persistent health growth is not applied to the player")
-    if "func set_character_progress(level: int, xp: int, next_level_xp: int)" not in HUD:
+    if "CampaignState.hero_dash_bonus()" not in function(MAIN, "_apply_hero_progression"):
+        failures.append("persistent agility is not applied to dash charges")
+    start_run = function(MAIN, "start_run")
+    if "CampaignState.unspent_attribute_points > 0" not in start_run or "test_stage == null" not in start_run:
+        failures.append("unspent points are not allocated before campaign runs")
+    if "hud.attribute_chosen.connect(_on_attribute_chosen)" not in MAIN:
+        failures.append("the HUD's build-choice signal is not connected")
+    if "func show_attribute_choices(" not in HUD or "func hide_attribute_choices()" not in HUD:
+        failures.append("the player has no stat-allocation UI")
+    if "func set_character_progress(level: int, xp: int, next_level_xp: int, points: int = 0)" not in HUD:
         failures.append("the player has no visible level/XP progress bar")
 
     if failures:

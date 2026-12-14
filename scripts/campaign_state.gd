@@ -3,6 +3,7 @@ extends Node
 ## Saved separately from run records so starting a fresh run does not erase the campaign.
 
 const SAVE_PATH := "user://campaign_progress.cfg"
+const HERO_LEVEL_CAP: int = 30
 
 var completed_stages: Array[String] = []
 var stage_records: Dictionary = {}
@@ -12,7 +13,10 @@ var current_stage_id: String = "world_01_level_01"
 var progress_started: bool = false
 var hero_level: int = 1
 var hero_xp: int = 0
-const HERO_LEVEL_CAP: int = 30
+var unspent_attribute_points: int = 0
+var might: int = 0
+var vitality: int = 0
+var agility: int = 0
 var cutscene_text_speed: float = 1.0
 var reduced_cutscene_motion: bool = false
 
@@ -38,16 +42,35 @@ func award_hero_xp(amount: int) -> int:
 		gained += 1
 	if hero_level >= HERO_LEVEL_CAP:
 		hero_xp = 0
+	unspent_attribute_points += gained
 	_save()
 	return gained
 
 
+func spend_attribute_point(attribute: StringName) -> bool:
+	if unspent_attribute_points <= 0:
+		return false
+	match attribute:
+		&"might": might = mini(12, might + 1)
+		&"vitality": vitality = mini(12, vitality + 1)
+		&"agility": agility = mini(12, agility + 1)
+		_:
+			return false
+	unspent_attribute_points -= 1
+	_save()
+	return true
+
+
 func hero_attack_bonus() -> int:
-	return mini(4, maxi(0, floori(float(hero_level - 1) / 6.0)))
+	return mini(4, floori(float(might) / 3.0))
 
 
 func hero_health_bonus() -> int:
-	return mini(4, maxi(0, floori(float(hero_level - 1) / 4.0)))
+	return mini(6, floori(float(vitality) / 2.0))
+
+
+func hero_dash_bonus() -> int:
+	return mini(3, floori(float(agility) / 4.0))
 
 
 func set_current_stage(stage_id: StringName) -> void:
@@ -162,6 +185,15 @@ func _load() -> void:
 	current_stage_id = str(config.get_value("campaign", "current_stage_id", current_stage_id))
 	hero_level = clampi(int(config.get_value("character", "level", 1)), 1, HERO_LEVEL_CAP)
 	hero_xp = maxi(0, int(config.get_value("character", "xp", 0)))
+	if config.has_section_key("character", "attribute_points"):
+		unspent_attribute_points = maxi(0, int(config.get_value("character", "attribute_points", 0)))
+	else:
+		# Migrate profiles from the first XP/level pass, before levels granted
+		# spendable build points.
+		unspent_attribute_points = maxi(0, hero_level - 1)
+	might = clampi(int(config.get_value("character", "might", 0)), 0, 12)
+	vitality = clampi(int(config.get_value("character", "vitality", 0)), 0, 12)
+	agility = clampi(int(config.get_value("character", "agility", 0)), 0, 12)
 	progress_started = bool(config.get_value(
 		"campaign", "progress_started",
 		config.has_section_key("campaign", "current_stage_id") or not completed_stages.is_empty()))
@@ -179,6 +211,10 @@ func _save() -> void:
 	config.set_value("campaign", "progress_started", progress_started)
 	config.set_value("character", "level", hero_level)
 	config.set_value("character", "xp", hero_xp)
+	config.set_value("character", "attribute_points", unspent_attribute_points)
+	config.set_value("character", "might", might)
+	config.set_value("character", "vitality", vitality)
+	config.set_value("character", "agility", agility)
 	config.set_value("accessibility", "text_speed", cutscene_text_speed)
 	config.set_value("accessibility", "reduced_motion", reduced_cutscene_motion)
 	config.save(SAVE_PATH)

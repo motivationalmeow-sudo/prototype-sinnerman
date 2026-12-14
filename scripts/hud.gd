@@ -12,6 +12,7 @@ signal continue_requested
 signal rebind_requested(action: String)
 signal ending_finished
 signal dialogue_finished
+signal attribute_chosen(attribute: StringName)
 
 static var reduced_flashes: bool = false
 static var reduced_particles: bool = false
@@ -66,6 +67,10 @@ var _chapter_heading: Label
 var _chapter_stage: Label
 var _chapter_hint: Label
 var _chapter_timer: float = 0.0
+var _attribute_panel: PanelContainer
+var _attribute_header: Label
+var _attribute_summary: Label
+var _attribute_buttons: Dictionary = {}
 ## Hold the message clock while the world is paused. Set by main.gd through
 ## set_time_frozen().
 var _message_frozen: bool = false
@@ -101,6 +106,7 @@ var title_sequence_active: bool = false
 
 func _ready() -> void:
 	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_visual_settings()
 	_load_run_settings()
 	_load_audio_settings()
@@ -111,6 +117,7 @@ func _ready() -> void:
 	_build_message()
 	_build_chapter_card()
 	_build_panels()
+	_build_attribute_panel()
 	_build_help()
 	_apply_visual_settings()
 	_apply_audio_settings()
@@ -882,12 +889,28 @@ func set_objective(text: String) -> void:
 	_objective_backplate.visible = not text.is_empty()
 
 
-func set_character_progress(level: int, xp: int, next_level_xp: int) -> void:
+func set_character_progress(level: int, xp: int, next_level_xp: int, points: int = 0) -> void:
 	if _hero_level_label == null or _hero_xp_bar == null:
 		return
 	_hero_level_label.text = "LV %02d" % level
+	if points > 0:
+		_hero_level_label.text += " · %d" % points
 	_hero_xp_bar.max_value = maxi(1, next_level_xp)
 	_hero_xp_bar.value = clampi(xp, 0, next_level_xp)
+
+
+func show_attribute_choices(points: int, might: int, vitality: int, agility: int) -> void:
+	_attribute_header.text = "LEVEL UP · %d ATTRIBUTE POINT(S)" % points
+	_attribute_summary.text = "Choose a lasting build direction.\nChanges apply to the next run."
+	_attribute_buttons["might"].text = "MIGHT  ·  %d\n+1 sword damage every 3 points" % might
+	_attribute_buttons["vitality"].text = "VITALITY  ·  %d\n+1 maximum heart every 2 points" % vitality
+	_attribute_buttons["agility"].text = "AGILITY  ·  %d\n+1 dash charge every 4 points" % agility
+	_attribute_panel.show()
+
+
+func hide_attribute_choices() -> void:
+	if _attribute_panel != null:
+		_attribute_panel.hide()
 
 
 func _build_character_progress() -> void:
@@ -933,6 +956,50 @@ func _build_objective() -> void:
 	_objective_label.size = Vector2(460, 24)
 	_objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_objective_label.hide()
+
+
+func _build_attribute_panel() -> void:
+	_attribute_panel = PanelContainer.new()
+	_attribute_panel.name = "AttributeAllocationPanel"
+	_attribute_panel.position = Vector2(326, 158)
+	_attribute_panel.size = Vector2(500, 340)
+	_attribute_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.025, 0.035, 0.055, 0.98)
+	style.border_color = Color(0.82, 0.56, 0.24, 0.95)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 24.0
+	style.content_margin_right = 24.0
+	style.content_margin_top = 18.0
+	style.content_margin_bottom = 18.0
+	_attribute_panel.add_theme_stylebox_override("panel", style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	_attribute_panel.add_child(column)
+	_attribute_header = Label.new()
+	_attribute_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_attribute_header.add_theme_font_size_override("font_size", 22)
+	column.add_child(_attribute_header)
+	_attribute_summary = Label.new()
+	_attribute_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_attribute_summary.add_theme_font_size_override("font_size", 15)
+	column.add_child(_attribute_summary)
+	var choices := [
+		{"id": "might", "text": "MIGHT", "signal": &"might"},
+		{"id": "vitality", "text": "VITALITY", "signal": &"vitality"},
+		{"id": "agility", "text": "AGILITY", "signal": &"agility"},
+	]
+	for choice in choices:
+		var button := Button.new()
+		button.name = "Choose_%s" % choice["text"]
+		button.custom_minimum_size = Vector2(0, 56)
+		button.add_theme_font_size_override("font_size", 16)
+		button.pressed.connect(attribute_chosen.emit.bind(choice["signal"]))
+		column.add_child(button)
+		_attribute_buttons[choice["id"]] = button
+	_attribute_panel.hide()
+	add_child(_attribute_panel)
 
 
 func _build_chapter_card() -> void:

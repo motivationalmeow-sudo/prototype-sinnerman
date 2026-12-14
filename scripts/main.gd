@@ -104,6 +104,7 @@ var _wins: int = 0
 var _pending_win_stats: String = ""
 var _pending_dead_stats: String = ""
 var _campaign_stage_marked: bool = false
+var _start_after_attributes: bool = false
 var _campaign_outro_playing: bool = false
 var _campaign_outro_finished: bool = false
 var _campaign_resume_loaded: bool = false
@@ -199,6 +200,7 @@ func _ready() -> void:
 	portal.player_entered.connect(_on_portal_entered)
 	portal.player_arrived.connect(_on_gate_reached)
 	hud.start_requested.connect(_on_start_requested)
+	hud.attribute_chosen.connect(_on_attribute_chosen)
 	hud.continue_requested.connect(_on_continue_requested)
 	hud.rebind_requested.connect(_on_rebind_requested)
 	hud.restart_requested.connect(_on_restart_requested)
@@ -740,19 +742,62 @@ func _campaign_mechanic_hint(stage: CampaignStage) -> String:
 	return ""
 
 
-func _apply_hero_progression(levels_gained: int = 0) -> void:
+func _apply_hero_progression() -> void:
 	player.max_hp = 3 + CampaignState.hero_health_bonus()
 	player.attack_damage = 1 + sharpen_level + CampaignState.hero_attack_bonus()
+	player.dash_charges = 3 + CampaignState.hero_dash_bonus()
 	player.set_sharpness(sharpen_level)
-	if levels_gained > 0:
-		player.current_hp = mini(player.max_hp, player.current_hp + levels_gained)
-		player.health_changed.emit(player.current_hp, player.max_hp)
 	hud.set_character_progress(
-		CampaignState.hero_level, CampaignState.hero_xp, CampaignState.xp_for_next_level()
+		CampaignState.hero_level,
+		CampaignState.hero_xp,
+		CampaignState.xp_for_next_level(),
+		CampaignState.unspent_attribute_points
 	)
 
 
+func _notify_level_up(levels_gained: int) -> void:
+	if levels_gained <= 0:
+		return
+	var unit := "point" if CampaignState.unspent_attribute_points == 1 else "points"
+	hud.show_message(
+		"LEVEL UP · %d · %d attribute %s to spend before the next run."
+		% [CampaignState.hero_level, CampaignState.unspent_attribute_points, unit],
+		3.0
+	)
+
+
+func _on_attribute_chosen(attribute: StringName) -> void:
+	if not CampaignState.spend_attribute_point(attribute):
+		return
+	_apply_hero_progression()
+	if CampaignState.unspent_attribute_points > 0:
+		hud.show_attribute_choices(
+			CampaignState.unspent_attribute_points,
+			CampaignState.might,
+			CampaignState.vitality,
+			CampaignState.agility
+		)
+		return
+	hud.hide_attribute_choices()
+	get_tree().paused = false
+	if _start_after_attributes:
+		_start_after_attributes = false
+		call_deferred("start_run")
+
+
 func start_run() -> void:
+	if test_stage == null and CampaignState.unspent_attribute_points > 0:
+		_start_after_attributes = true
+		state = State.MENU
+		hud.hide_panels()
+		hud.show_attribute_choices(
+			CampaignState.unspent_attribute_points,
+			CampaignState.might,
+			CampaignState.vitality,
+			CampaignState.agility
+		)
+		get_tree().paused = true
+		return
 	player.set_test_invincible(test_stage != null and test_invincible)
 	if campaign_stage != null and test_stage == null:
 		CampaignState.set_current_stage(campaign_stage.id)
@@ -1347,9 +1392,8 @@ func _finish_ending() -> void:
 	if campaign_stage != null and not _campaign_stage_marked:
 		var stage_xp := 125 if campaign_stage.boss_stage else 45
 		var levels_gained := CampaignState.award_hero_xp(stage_xp)
-		_apply_hero_progression(levels_gained)
-		if levels_gained > 0:
-			hud.show_message("LEVEL UP · %d · Your strength has grown." % CampaignState.hero_level, 3.0)
+		_apply_hero_progression()
+		_notify_level_up(levels_gained)
 		CampaignState.record_stage_result(
 			campaign_stage.id, run_time, clean_waves, director.total_waves(), _hits_taken
 		)
@@ -1775,17 +1819,16 @@ func _on_bite_telegraph_started() -> void:
 
 
 func _on_hound_killed(_hound: Enemy) -> void:
+	if state != State.PLAYING:
+		return
 	## Kills now advance a persistent character profile in campaign play.
 	if test_stage == null:
 		var levels_gained := CampaignState.award_hero_xp(15)
-		_apply_hero_progression(levels_gained)
-		if levels_gained > 0:
-			hud.show_message("LEVEL UP · %d · Your strength has grown." % CampaignState.hero_level, 3.0)
+		_apply_hero_progression()
+		_notify_level_up(levels_gained)
 	## A kill is worth a soul. This fuses the two loops that used to be separate:
 	## you no longer collect souls by running around hounds, you collect them by
 	## fighting them - and spend them at the shrine before the next arena.
-	if state != State.PLAYING:
-		return
 	souls_collected += souls_per_kill
 	# Two sounds, deliberately: the BODY falling under the CHIME of the soul it
 	# just paid out. The chime alone made a kill sound like picking up a coin;
