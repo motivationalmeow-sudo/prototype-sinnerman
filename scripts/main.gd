@@ -539,6 +539,9 @@ func _apply_biome_definition() -> void:
 
 
 func _on_campaign_stage_selected(stage: CampaignStage) -> void:
+	# Stage selection can come from the inter-world map while the prior boss is
+	# still in WIN; intro cutscenes only hand off to start_run from MENU.
+	state = State.MENU
 	if not _install_campaign_stage(stage):
 		return
 	_stage_selected_manually = true
@@ -1359,6 +1362,10 @@ func _advance_campaign_stage(next_stage: CampaignStage) -> void:
 			!= campaign_map.world_index_for_stage(next_stage)
 		)
 	):
+		# Once the prior world is complete, leave WIN before opening the travel
+		# map so selecting the next world's intro can hand off into a new run.
+		state = State.MENU
+		player.active = false
 		hud.hide_panels()
 		campaign_map.open_map_for_stage(next_stage)
 		return
