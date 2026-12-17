@@ -765,6 +765,12 @@ func _character_sheet_summary() -> String:
 	lines.append("Might %d  ·  Vitality %d  ·  Agility %d" % [
 		CampaignState.might, CampaignState.vitality, CampaignState.agility
 	])
+	var combat := _equipped_gear_bonuses()
+	lines.append("Sword %d dmg  ·  %d max hearts  ·  %d dash charges" % [
+		1 + CampaignState.hero_attack_bonus() + int(combat["attack"]),
+		3 + CampaignState.hero_health_bonus() + int(combat["health"]),
+		3 + CampaignState.hero_dash_bonus() + int(combat["dash"]),
+	])
 	lines.append("\nEQUIPPED")
 	for slot in [&"weapon", &"armor", &"boots"]:
 		var item_id := str(CampaignState.equipped_gear.get(String(slot), ""))

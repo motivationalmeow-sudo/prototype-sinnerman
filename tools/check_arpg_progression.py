@@ -92,6 +92,9 @@ def main() -> int:
         failures.append("bosses do not guarantee rare equipment")
     if "func _character_sheet_summary()" not in MAIN or "Character & Equipment" not in HUD:
         failures.append("the character sheet does not expose equipment and attributes")
+    summary = function(MAIN, "_character_sheet_summary")
+    if "Sword %d dmg" not in summary or "%d max hearts" not in summary or "%d dash charges" not in summary:
+        failures.append("the character sheet does not summarize effective combat stats")
 
     if failures:
         for failure in failures:
