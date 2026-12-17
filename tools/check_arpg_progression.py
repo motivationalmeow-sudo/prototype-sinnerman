@@ -76,6 +76,8 @@ def main() -> int:
         failures.append("the reliquary has no functional equipment selection")
     if "_character_sheet_selected_slot" not in HUD or '"slot": slot' not in MAIN:
         failures.append("owned gear is not organized by equipment slot")
+    if '"rarity": item.rarity' not in MAIN or '"power": item.power' not in MAIN:
+        failures.append("the character sheet inventory omits gear rarity or power")
     if "enum Kind { SOUL, HEART, GEAR }" not in PICKUP or "@export var gear: GearDefinition" not in PICKUP:
         failures.append("gear has no collectible pickup representation")
     if "elif kind == Kind.HEART:" not in PICKUP or '"GearCollectBurst"' not in PICKUP:

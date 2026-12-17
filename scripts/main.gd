@@ -796,6 +796,8 @@ func _character_gear_items() -> Array[Dictionary]:
 			"id": String(item.id),
 			"name": item.display_name,
 			"slot": slot,
+			"power": item.power,
+			"rarity": item.rarity,
 			"summary": item.bonus_summary(),
 			"equipped": str(CampaignState.equipped_gear.get(slot, "")) == String(item.id),
 		})
