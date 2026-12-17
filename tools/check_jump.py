@@ -67,8 +67,12 @@ def check_walk_band() -> list[str]:
     # The band must be DERIVED from the walk pace and must start above it.
     # A hardcoded threshold under the walk pace is exactly the original bug:
     # the character walks everywhere and plays the run clip the whole time.
-    band = re.search(r"var threshold: float = walk_speed_scale \\\n"
-                     r"\t\t\+ RUN_BAND_UP \* \(1\.0 - walk_speed_scale\)", text)
+    band = re.search(
+        r"var threshold: float = walk_speed_scale\s*"
+        r"(?:\\\s*)?\+\s*RUN_BAND_UP\s*\*\s*"
+        r"\(1\.0\s*-\s*walk_speed_scale\)",
+        text,
+    )
     if band is None:
         problems.append(
             "player.gd: the walk/run threshold is not derived from "
@@ -172,7 +176,7 @@ def check_walk_key() -> list[str]:
                         "key the HUD advertises does nothing")
 
     # --- the look: the walk must not be a scaled-down run -----------------
-    gait = re.search(r"func _update_gait\([\s\S]*?\n\n\n", text)
+    gait = re.search(r"^func _update_gait\([\s\S]*?(?=^func |\Z)", text, re.M)
     if gait is None:
         problems.append("player.gd: cannot find _update_gait()")
     else:
