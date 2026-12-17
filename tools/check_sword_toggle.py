@@ -113,7 +113,7 @@ def main() -> int:
         problems.append(
             "player.gd: the strike does not consult the sword state, so a swing "
             "would still kill with the blade away - sheathing would be free")
-    elif not re.search(r"if armed and hound\.hurt\(", player_code):
+    elif not re.search(r"if\s*\(\s*armed\s+and\s+hound\.hurt\(", player_code):
         problems.append(
             "player.gd: the kill is not gated on the sword state at the point "
             "the hound is damaged")

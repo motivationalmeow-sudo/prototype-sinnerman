@@ -77,6 +77,9 @@ var _attribute_buttons: Dictionary = {}
 var _character_panel: PanelContainer
 var _character_summary: Label
 var _character_gear_list: VBoxContainer
+var _character_sheet_scroll: ScrollContainer
+var _character_sheet_items: Array[Dictionary] = []
+var _character_sheet_selected_slot: String = "weapon"
 ## Hold the message clock while the world is paused. Set by main.gd through
 ## set_time_frozen().
 var _message_frozen: bool = false
@@ -922,21 +925,46 @@ func hide_attribute_choices() -> void:
 
 func show_character_sheet(summary: String, gear_items: Array[Dictionary]) -> void:
 	_character_summary.text = summary
+	_character_sheet_items = gear_items
+	_render_character_gear()
+	_character_panel.show()
+
+
+func _render_character_gear() -> void:
 	for child in _character_gear_list.get_children():
 		child.queue_free()
-	for item in gear_items:
+	var slot_tabs := HBoxContainer.new()
+	for slot in ["weapon", "armor", "boots"]:
+		var tab := Button.new()
+		tab.text = slot.capitalize()
+		tab.toggle_mode = true
+		tab.button_pressed = slot == _character_sheet_selected_slot
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(func() -> void:
+			_character_sheet_selected_slot = slot
+			_render_character_gear())
+		slot_tabs.add_child(tab)
+	_character_gear_list.add_child(slot_tabs)
+	var found := 0
+	for item in _character_sheet_items:
+		if str(item.get("slot", "")) != _character_sheet_selected_slot:
+			continue
+		found += 1
 		var button := Button.new()
-		button.text = "%s  ·  %s%s" % [
-			str(item.get("name", "Unknown")),
-			str(item.get("summary", "")),
-			"  ·  EQUIPPED" if bool(item.get("equipped", false)) else "  ·  Equip",
-		]
+		var gear_name := str(item.get("name", "Unknown"))
+		var stats := str(item.get("summary", "No bonus"))
+		var marker := "EQUIPPED" if bool(item.get("equipped", false)) else "Equip"
+		button.text = "%s  ·  %s  ·  %s" % [gear_name, stats, marker]
 		button.disabled = bool(item.get("equipped", false))
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.pressed.connect(func() -> void: gear_equip_requested.emit(str(item.get("id", ""))))
+		button.pressed.connect(func() -> void:
+			gear_equip_requested.emit(str(item.get("id", ""))))
 		_character_gear_list.add_child(button)
-	_character_panel.show()
+	if found == 0:
+		var empty := Label.new()
+		empty.text = "No %s relics discovered yet." % _character_sheet_selected_slot
+		_character_gear_list.add_child(empty)
 
 
 func _build_character_progress() -> void:
@@ -1052,14 +1080,14 @@ func _build_character_panel() -> void:
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_theme_font_size_override("font_size", 24)
 	column.add_child(heading)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size.y = 310.0
-	column.add_child(scroll)
+	_character_sheet_scroll = ScrollContainer.new()
+	_character_sheet_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_character_sheet_scroll.custom_minimum_size.y = 310.0
+	column.add_child(_character_sheet_scroll)
 	var sheet_content := VBoxContainer.new()
 	sheet_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sheet_content.add_theme_constant_override("separation", 8)
-	scroll.add_child(sheet_content)
+	_character_sheet_scroll.add_child(sheet_content)
 	_character_summary = Label.new()
 	_character_summary.name = "CharacterSummary"
 	_character_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1072,6 +1100,7 @@ func _build_character_panel() -> void:
 	sheet_content.add_child(gear_heading)
 	_character_gear_list = VBoxContainer.new()
 	_character_gear_list.add_theme_constant_override("separation", 5)
+	_character_gear_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sheet_content.add_child(_character_gear_list)
 	var close := Button.new()
 	close.text = "Return"

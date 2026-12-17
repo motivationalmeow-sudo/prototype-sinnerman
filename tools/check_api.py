@@ -531,7 +531,12 @@ def check_dead_code(path: Path, raw: str, msgs: list[str]) -> None:
     for m in re.finditer(r"^signal\s+([A-Za-z_]\w*)", body, re.M):
         name = m.group(1)
         line_no = body[:m.start()].count("\n") + 1
-        if not re.search(rf"(?<![\w]){re.escape(name)}\.emit\(", body):
+        emits_directly = re.search(
+            rf"(?<![\w]){re.escape(name)}\.emit\(", body)
+        emits_as_callable = re.search(
+            rf"(?<![\w]){re.escape(name)}\.emit\.bind\(", body
+        )
+        if not emits_directly and not emits_as_callable:
             msgs.append(f"{rel}:{line_no}: signal '{name}' is declared but never "
                         f"emitted - anything connected to it is dead")
         elif not _signal_is_connected(name):
@@ -564,6 +569,10 @@ def check_script(path: Path, classes: dict[str, dict], by_class: dict[str, str],
         return
     known = local_names(raw)
     for line_no, line in enumerate(text.split("\n"), 1):
+        # A leading `.method(...)` continues a receiver expression opened on
+        # the previous line. It is not an unqualified self-call.
+        if re.match(r"^\s*\.\s*[A-Za-z_]\w*\s*\(", line):
+            continue
         stripped = line.strip()
         if not stripped or stripped.startswith(("func ", "static func ")):
             # a declaration's own name is not a call; args still are, but the
@@ -701,7 +710,7 @@ def load_globals(classes: dict[str, dict]) -> None:
 # --------------------------------------------------------------------------
 
 DECL_RE = re.compile(
-    r"^(?:@\w+\s+)?(?:static\s+)?(?:func\s+(\w+)|var\s+(\w+)|"
+    r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:static\s+)?(?:func\s+(\w+)|var\s+(\w+)|"
     r"const\s+(\w+)|signal\s+(\w+))", re.M)
 
 
