@@ -12,6 +12,7 @@ MAIN = (ROOT / "scripts" / "main.gd").read_text(encoding="utf-8")
 HUD = (ROOT / "scripts" / "hud.gd").read_text(encoding="utf-8")
 PICKUP = (ROOT / "scripts" / "pickup.gd").read_text(encoding="utf-8")
 PLAYER = (ROOT / "scripts" / "player.gd").read_text(encoding="utf-8")
+ENEMY = (ROOT / "scripts" / "enemy.gd").read_text(encoding="utf-8")
 GEAR = (ROOT / "scripts" / "gear_definition.gd").read_text(encoding="utf-8")
 
 
@@ -74,6 +75,14 @@ def main() -> int:
         failures.append("the player cannot manually equip owned gear")
     if "gear_equip_requested" not in HUD or "_on_gear_equip_requested" not in MAIN:
         failures.append("the reliquary has no functional equipment selection")
+    if "_character_sheet_selected_slot" not in HUD or '"slot": slot' not in MAIN:
+        failures.append("owned gear is not organized by equipment slot")
+    if '"rarity": item.rarity' not in MAIN or '"power": item.power' not in MAIN:
+        failures.append("the character sheet inventory omits gear rarity or power")
+    if "func _gear_comparison(gear: GearDefinition) -> String:" not in MAIN or '"comparison": _gear_comparison(item)' not in MAIN:
+        failures.append("gear is not compared with the equipped item in its slot")
+    if 'item.get("comparison", "")' not in HUD or "Compared with equipped:" not in HUD:
+        failures.append("the reliquary does not show per-stat replacement comparisons")
     if "enum Kind { SOUL, HEART, GEAR }" not in PICKUP or "@export var gear: GearDefinition" not in PICKUP:
         failures.append("gear has no collectible pickup representation")
     if "elif kind == Kind.HEART:" not in PICKUP or '"GearCollectBurst"' not in PICKUP:
@@ -84,10 +93,19 @@ def main() -> int:
         failures.append("gear rarity is not weighted across common, rare, and legendary drops")
     if "rarity_names" not in PICKUP or "gear.bonus_summary()" not in PICKUP:
         failures.append("dropped gear does not show its rarity and stat bonuses")
+    if "_equipped_weapon_gear()" not in PLAYER or "hound.apply_slow(" not in PLAYER:
+        failures.append("weapon effects are not applied to living hounds on hit")
+    if "func apply_slow(duration: float, factor: float) -> void:" not in ENEMY or "_slow_factor" not in ENEMY:
+        failures.append("the enemy has no timed slow effect for weapon affixes")
+    if "func _tick_dash_charge(delta: float) -> void:" not in PLAYER or "WINDSTEP_GEAR.dash_recharge_bonus" not in PLAYER:
+        failures.append("equipped boots cannot modify dash recovery speed")
     if "_spawn_gear_pickup(_lord.global_position, true)" not in function(MAIN, "_on_lord_defeated"):
         failures.append("bosses do not guarantee rare equipment")
     if "func _character_sheet_summary()" not in MAIN or "Character & Equipment" not in HUD:
         failures.append("the character sheet does not expose equipment and attributes")
+    summary = function(MAIN, "_character_sheet_summary")
+    if "Sword %d dmg" not in summary or "%d max hearts" not in summary or "%d dash charges" not in summary:
+        failures.append("the character sheet does not summarize effective combat stats")
 
     if failures:
         for failure in failures:

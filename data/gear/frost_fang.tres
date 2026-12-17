@@ -12,4 +12,6 @@ attack_bonus = 2
 health_bonus = 0
 dash_bonus = 0
 rarity = 1
+slow_duration = 2.0
+slow_factor = 0.72
 accent = Color(0.48, 0.79, 1, 1)

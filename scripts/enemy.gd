@@ -67,6 +67,8 @@ var _dying: bool = false
 
 var _speed: float = 4.1
 var _stun_left: float = 0.0
+var _slow_left: float = 0.0
+var _slow_factor: float = 1.0
 var _wobble_phase: float = 0.0
 var _hop_cooldown: float = 0.0
 var _stagger_side: float = 1.0
@@ -153,6 +155,13 @@ func _ready() -> void:
 func set_speed(value: float) -> void:
 	base_speed = value
 	_speed = value * randf_range(0.9, 1.1)
+
+
+func apply_slow(duration: float, factor: float) -> void:
+	if dead or _dying or duration <= 0.0:
+		return
+	_slow_left = maxf(_slow_left, duration)
+	_slow_factor = minf(_slow_factor, clampf(factor, 0.1, 1.0))
 
 
 func is_target_in_range() -> bool:
@@ -359,6 +368,10 @@ func _gap_ahead(dir_x: float, reach: float = 4.0) -> float:
 
 
 func _physics_process(delta: float) -> void:
+	if _slow_left > 0.0:
+		_slow_left = maxf(0.0, _slow_left - delta)
+		if _slow_left <= 0.0:
+			_slow_factor = 1.0
 	if _dying:
 		if is_on_floor():
 			velocity.y = -0.1
@@ -451,7 +464,9 @@ func _physics_process(delta: float) -> void:
 			# Reeling at the lip: hold still and look at the player rather than
 			# pacing back and forth across it.
 			velocity.x = move_toward(velocity.x, 0.0, acceleration * 2.0 * delta)
-	velocity.x = move_toward(velocity.x, want_x * _speed * speed_scale, acceleration * delta)
+	velocity.x = move_toward(
+		velocity.x, want_x * _speed * speed_scale * _slow_factor, acceleration * delta
+	)
 	# Keep the pack on the play plane.
 	velocity.z = move_toward(velocity.z, 0.0, 6.0 * delta)
 
