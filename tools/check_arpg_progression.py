@@ -12,6 +12,7 @@ MAIN = (ROOT / "scripts" / "main.gd").read_text(encoding="utf-8")
 HUD = (ROOT / "scripts" / "hud.gd").read_text(encoding="utf-8")
 PICKUP = (ROOT / "scripts" / "pickup.gd").read_text(encoding="utf-8")
 PLAYER = (ROOT / "scripts" / "player.gd").read_text(encoding="utf-8")
+ENEMY = (ROOT / "scripts" / "enemy.gd").read_text(encoding="utf-8")
 GEAR = (ROOT / "scripts" / "gear_definition.gd").read_text(encoding="utf-8")
 
 
@@ -92,6 +93,10 @@ def main() -> int:
         failures.append("gear rarity is not weighted across common, rare, and legendary drops")
     if "rarity_names" not in PICKUP or "gear.bonus_summary()" not in PICKUP:
         failures.append("dropped gear does not show its rarity and stat bonuses")
+    if "_equipped_weapon_gear()" not in PLAYER or "hound.apply_slow(" not in PLAYER:
+        failures.append("weapon effects are not applied to living hounds on hit")
+    if "func apply_slow(duration: float, factor: float) -> void:" not in ENEMY or "_slow_factor" not in ENEMY:
+        failures.append("the enemy has no timed slow effect for weapon affixes")
     if "_spawn_gear_pickup(_lord.global_position, true)" not in function(MAIN, "_on_lord_defeated"):
         failures.append("bosses do not guarantee rare equipment")
     if "func _character_sheet_summary()" not in MAIN or "Character & Equipment" not in HUD:

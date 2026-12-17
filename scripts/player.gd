@@ -66,6 +66,7 @@ const ATTACK_FALLBACK_SECONDS: float = 0.15
 ## the band cannot end up under the walk pace - which is the failure that makes
 ## a walking character play the run clip forever.
 const RUN_BAND_UP := 0.60
+const FROST_FANG_GEAR: GearDefinition = preload("res://data/gear/frost_fang.tres")
 ## The same, on the way back down, so the switch has hysteresis and cannot
 ## flicker. Lower than RUN_BAND_UP on purpose.
 const RUN_BAND_DOWN := 0.30
@@ -1590,6 +1591,11 @@ func _spawn_sword_trail() -> void:
 	get_tree().create_timer(0.5).timeout.connect(slash.queue_free)
 
 
+func _equipped_weapon_gear() -> GearDefinition:
+	var gear_id := str(CampaignState.equipped_gear.get("weapon", ""))
+	return FROST_FANG_GEAR if gear_id == String(FROST_FANG_GEAR.id) else null
+
+
 func _apply_attack_hit() -> void:
 	## One strike: everything close and roughly ahead gets knocked back. The
 	## billboard faces the camera, so "ahead" is along X, frozen at the swing.
@@ -1613,12 +1619,15 @@ func _apply_attack_hit() -> void:
 			continue  # behind the swing
 		# A killed hound is gone, not knocked: main.gd pays a soul for it, and a
 		# corpse that still collided would let him hide behind what he killed.
-		if (
-			armed
-			and hound.hurt(attack_damage, global_position.x, attack_knockback, attack_stun_time)
-		):
-			struck += 1
-			continue
+		if armed:
+			if hound.hurt(
+				attack_damage, global_position.x, attack_knockback, attack_stun_time
+			):
+				struck += 1
+				continue
+			var weapon_gear := _equipped_weapon_gear()
+			if weapon_gear != null and weapon_gear.slow_duration > 0.0:
+				hound.apply_slow(weapon_gear.slow_duration, weapon_gear.slow_factor)
 		var push: Vector3 = facing if distance <= 0.01 else to_hound.normalized()
 		hound.knock(push * attack_knockback * push_scale, attack_stun_time)
 		struck += 1

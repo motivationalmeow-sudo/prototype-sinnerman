@@ -74,6 +74,11 @@ def main() -> int:
         failures.append("boss drops must exclude common items")
     if "class_name GearDefinition" not in GEAR_SCRIPT or "func bonus_summary()" not in GEAR_SCRIPT:
         failures.append("gear resources lack the shared definition and stat summary")
+    frostfang = (GEAR_DIR / "frost_fang.tres").read_text(encoding="utf-8")
+    if "slow_duration = 2.0" not in frostfang or "slow_factor = 0.72" not in frostfang:
+        failures.append("Frostfang must carry its authored hound-slowing weapon effect")
+    if "slow_duration" not in GEAR_SCRIPT or "slows hounds" not in GEAR_SCRIPT:
+        failures.append("the shared gear definition does not expose effect summaries")
 
     if failures:
         for failure in failures:
