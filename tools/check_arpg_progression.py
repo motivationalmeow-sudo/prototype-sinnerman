@@ -78,6 +78,10 @@ def main() -> int:
         failures.append("owned gear is not organized by equipment slot")
     if '"rarity": item.rarity' not in MAIN or '"power": item.power' not in MAIN:
         failures.append("the character sheet inventory omits gear rarity or power")
+    if "func _gear_comparison(gear: GearDefinition) -> String:" not in MAIN or '"comparison": _gear_comparison(item)' not in MAIN:
+        failures.append("gear is not compared with the equipped item in its slot")
+    if 'item.get("comparison", "")' not in HUD or "Compared with equipped:" not in HUD:
+        failures.append("the reliquary does not show per-stat replacement comparisons")
     if "enum Kind { SOUL, HEART, GEAR }" not in PICKUP or "@export var gear: GearDefinition" not in PICKUP:
         failures.append("gear has no collectible pickup representation")
     if "elif kind == Kind.HEART:" not in PICKUP or '"GearCollectBurst"' not in PICKUP:

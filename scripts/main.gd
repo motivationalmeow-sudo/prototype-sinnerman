@@ -791,6 +791,22 @@ func _character_sheet_summary() -> String:
 	return "\n".join(lines)
 
 
+func _gear_comparison(gear: GearDefinition) -> String:
+	var equipped_id := str(CampaignState.equipped_gear.get(String(gear.slot_name()), ""))
+	var current := _gear_by_id(equipped_id)
+	var current_attack := current.attack_bonus if current != null else 0
+	var current_health := current.health_bonus if current != null else 0
+	var current_dash := current.dash_bonus if current != null else 0
+	return "Damage %s%d · Hearts %s%d · Dash %s%d" % [
+		"+" if gear.attack_bonus >= current_attack else "",
+		gear.attack_bonus - current_attack,
+		"+" if gear.health_bonus >= current_health else "",
+		gear.health_bonus - current_health,
+		"+" if gear.dash_bonus >= current_dash else "",
+		gear.dash_bonus - current_dash,
+	]
+
+
 func _character_gear_items() -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
 	for gear_id in CampaignState.gear_inventory:
@@ -805,6 +821,7 @@ func _character_gear_items() -> Array[Dictionary]:
 			"power": item.power,
 			"rarity": item.rarity,
 			"summary": item.bonus_summary(),
+			"comparison": _gear_comparison(item),
 			"equipped": str(CampaignState.equipped_gear.get(slot, "")) == String(item.id),
 		})
 	return items

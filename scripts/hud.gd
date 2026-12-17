@@ -957,12 +957,13 @@ func _render_character_gear() -> void:
 		var rarity := clampi(int(item.get("rarity", 0)), 0, tiers.size() - 1)
 		var power := int(item.get("power", 1))
 		var marker := "EQUIPPED" if bool(item.get("equipped", false)) else "Equip"
-		button.text = "%s  ·  %s  ·  P%d\n%s  ·  %s" % [
-			gear_name, tiers[rarity], power, stats, marker
+		var comparison := str(item.get("comparison", ""))
+		button.text = "%s  ·  %s  ·  P%d\n%s  ·  %s  ·  %s" % [
+			gear_name, tiers[rarity], power, stats, comparison, marker
 		]
 		button.custom_minimum_size.y = 48.0
-		button.tooltip_text = "%s\n%s\nPower %d · %s" % [
-			gear_name, stats, power, tiers[rarity]
+		button.tooltip_text = "%s\n%s\nPower %d · %s\nCompared with equipped: %s" % [
+			gear_name, stats, power, tiers[rarity], comparison
 		]
 		button.disabled = bool(item.get("equipped", false))
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
