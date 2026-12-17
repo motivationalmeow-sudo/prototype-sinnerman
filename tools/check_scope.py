@@ -106,7 +106,9 @@ def declared_in_line(line: str) -> list[tuple[str, str]]:
         found.append((match.group(1), (match.group(2) or "").strip()))
     for match in re.finditer(r"\bconst\s+([A-Za-z_]\w*)", line):
         found.append((match.group(1), ""))
-    for match in re.finditer(r"\bfor\s+([A-Za-z_]\w*)\s+in\b", line):
+    for match in re.finditer(
+            r"\bfor\s+([A-Za-z_]\w*)(?:\s*:\s*[A-Za-z_]\w*(?:\[[^]]+\])?)?\s+in\b",
+            line):
         found.append((match.group(1), ""))
     return found
 
@@ -161,7 +163,10 @@ def check_block_scope(path: Path) -> list[str]:
         if "(" not in sig or ")" not in sig:
             continue
         inner = sig[sig.index("(") + 1:sig.rindex(")")]
-        end = block_end(lines, i) if i < len(lines) else len(lines)
+        # For wrapped signatures, the closing `) -> Type:` may align with
+        # `func` at column zero; use that final signature line as block start
+        # so it is not mistaken for the function's end.
+        end = block_end(lines, j) if j < len(lines) else len(lines)
         for param in inner.split(","):
             pname = param.split(":")[0].split("=")[0].strip()
             if re.fullmatch(r"[A-Za-z_]\w*", pname):

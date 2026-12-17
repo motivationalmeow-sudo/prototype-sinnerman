@@ -765,6 +765,12 @@ func _character_sheet_summary() -> String:
 	lines.append("Might %d  ·  Vitality %d  ·  Agility %d" % [
 		CampaignState.might, CampaignState.vitality, CampaignState.agility
 	])
+	var combat := _equipped_gear_bonuses()
+	lines.append("Sword %d dmg  ·  %d max hearts  ·  %d dash charges" % [
+		1 + CampaignState.hero_attack_bonus() + int(combat["attack"]),
+		3 + CampaignState.hero_health_bonus() + int(combat["health"]),
+		3 + CampaignState.hero_dash_bonus() + int(combat["dash"]),
+	])
 	lines.append("\nEQUIPPED")
 	for slot in [&"weapon", &"armor", &"boots"]:
 		var item_id := str(CampaignState.equipped_gear.get(String(slot), ""))
@@ -785,6 +791,25 @@ func _character_sheet_summary() -> String:
 	return "\n".join(lines)
 
 
+func _gear_comparison(gear: GearDefinition) -> String:
+	var equipped_id := str(CampaignState.equipped_gear.get(String(gear.slot_name()), ""))
+	var current := _gear_by_id(equipped_id)
+	var current_attack := current.attack_bonus if current != null else 0
+	var current_health := current.health_bonus if current != null else 0
+	var current_dash := current.dash_bonus if current != null else 0
+	var comparison := "Damage %s%d · Hearts %s%d · Dash %s%d" % [
+		"+" if gear.attack_bonus >= current_attack else "",
+		gear.attack_bonus - current_attack,
+		"+" if gear.health_bonus >= current_health else "",
+		gear.health_bonus - current_health,
+		"+" if gear.dash_bonus >= current_dash else "",
+		gear.dash_bonus - current_dash,
+	]
+	if gear.dash_recharge_bonus > 0.0:
+		comparison += " · %.0f%% faster recharge" % (gear.dash_recharge_bonus * 100.0)
+	return comparison
+
+
 func _character_gear_items() -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
 	for gear_id in CampaignState.gear_inventory:
@@ -795,7 +820,11 @@ func _character_gear_items() -> Array[Dictionary]:
 		items.append({
 			"id": String(item.id),
 			"name": item.display_name,
+			"slot": slot,
+			"power": item.power,
+			"rarity": item.rarity,
 			"summary": item.bonus_summary(),
+			"comparison": _gear_comparison(item),
 			"equipped": str(CampaignState.equipped_gear.get(slot, "")) == String(item.id),
 		})
 	return items
@@ -1386,8 +1415,10 @@ func _on_player_died() -> void:
 	if _boss_checkpoint_unlocked:
 		death_footer += "\nPress B to retry the Lord's arena with your current build."
 	_pending_dead_stats = (
-		"The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nHits taken:  %d\n"
-		+ "Time:  %s\nSeed:  %08d\n\n%s\n\n%s"
+		(
+			"The hounds took you.\nSouls carried:  %d\nClean rooms:  %d\nHits taken:  %d\n"
+			+ "Time:  %s\nSeed:  %08d\n\n%s\n\n%s"
+		)
 		% [
 			souls_collected,
 			clean_waves,

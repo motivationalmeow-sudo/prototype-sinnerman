@@ -97,8 +97,13 @@ for name in hidden:
 # Later assigned stages keep the shared route, but carry restrained, authored
 # regional palette overrides so their visual emphasis is not identical.
 variant_palettes = []
-for stage_name in ("crossing", "narrowing", "last_road", "bellwarden_arena"):
-    stage_scene = (ROOT / "scenes" / "levels" / f"broken_march_{stage_name}.tscn").read_text()
+for stage_name, scene_file in (
+        ("crossing", "level02.tscn"),
+        ("narrowing", "level03.tscn"),
+        ("last_road", "level04.tscn"),
+        ("bellwarden_arena", "level05.tscn"),
+):
+    stage_scene = (ROOT / "scenes" / "levels" / scene_file).read_text()
     colors = []
     for zone in range(4):
         color = re.search(
